@@ -301,6 +301,18 @@ var __morbis_bg = (() => {
         name: "Antrian Farmasi Voice",
         description: "Display farmasi: fallback polling saat WS mati + TTS panggil pasien (nomor + nama + depo, 2\xD7)"
       },
+      antrianPoliklinikDisplay: {
+        enabled: true,
+        allowedRoles: ["admin", "pendaftaran", "casemix", "kasir", "dokter", "apotek", "labor", "igd"],
+        name: "Papan Antrian Poliklinik (per Poli)",
+        description: "Ubah display antrian poliklinik jadi kartu per poli: nomor panggilan dominan, tab/filter, sisa antrian, rotasi TV opsional, nama pasien disamarkan"
+      },
+      ketersediaanBedDisplay: {
+        enabled: true,
+        allowedRoles: ["admin", "pendaftaran", "casemix", "kasir", "dokter", "apotek", "labor", "igd"],
+        name: "Papan Ketersediaan Bed",
+        description: "Tampilan publik ketersediaan tempat tidur: ringkasan kapasitas, status tersedia/terbatas/penuh, filter, dan pembaruan otomatis"
+      },
       antrolKirimOtomatis: {
         enabled: true,
         allowedRoles: ["apotek", "admin"],

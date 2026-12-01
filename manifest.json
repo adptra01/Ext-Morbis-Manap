@@ -302,6 +302,32 @@
     },
     {
       "matches": [
+        "http://103.147.236.140/public/display/antrian-poliklinik*",
+        "http://103.147.236.138/public/display/antrian-poliklinik*",
+        "http://192.168.8.4/public/display/antrian-poliklinik*",
+        "http://dev.rsudkotajambi.id/public/display/antrian-poliklinik*"
+      ],
+      "js": [
+        "features/antrianPoliklinikDisplay.js"
+      ],
+      "run_at": "document_start",
+      "all_frames": false
+    },
+    {
+      "matches": [
+        "http://103.147.236.140/public/ketersediaan-bed*",
+        "http://103.147.236.138/public/ketersediaan-bed*",
+        "http://192.168.8.4/public/ketersediaan-bed*",
+        "http://dev.rsudkotajambi.id/public/ketersediaan-bed*"
+      ],
+      "js": [
+        "features/ketersediaanBedDisplay.js"
+      ],
+      "run_at": "document_start",
+      "all_frames": false
+    },
+    {
+      "matches": [
         "http://103.147.236.140/public/antrian-farmasi-v2/view-call-websocet-v2*",
         "http://103.147.236.138/public/antrian-farmasi-v2/view-call-websocet-v2*",
         "http://192.168.8.4/public/antrian-farmasi-v2/view-call-websocet-v2*",

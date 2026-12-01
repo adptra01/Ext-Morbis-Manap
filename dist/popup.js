@@ -1,4 +1,4 @@
-import { C as __toESM, S as require_react, _ as RotateCcw, a as SelectTrigger, b as createLucideIcon, c as Switch, d as ErrorBoundary, f as require_jsx_runtime, g as Search, h as X, i as SelectItem, l as Button, m as sendMessage, n as Select, o as SelectValue, p as MessageTypes, r as SelectContent, s as Input, t as getVersionBadge, u as cn, v as RefreshCw, x as require_client, y as Plus } from "./chunks/version-a-YZ5nVm.js";
+import { C as __toESM, S as require_react, _ as RotateCcw, a as SelectTrigger, b as createLucideIcon, c as Switch, d as ErrorBoundary, f as require_jsx_runtime, g as Search, h as X, i as SelectItem, l as Button, m as sendMessage, n as Select, o as SelectValue, p as MessageTypes, r as SelectContent, s as Input, t as getVersionBadge, u as cn, v as RefreshCw, x as require_client, y as Plus } from "./chunks/version-C6_aYAjB.js";
 //#region node_modules/lucide-react/dist/esm/icons/zap.mjs
 /**
 * @license lucide-react v1.49.0 - ISC
@@ -126,6 +126,8 @@ var FARMASI = [
 	"/view-call-websocet",
 	"/inventory/resep/penerimaan"
 ];
+var DISPLAY_POLI = ["/public/display/antrian-poliklinik"];
+var KETERSEDIAAN_BED = ["/public/ketersediaan-bed"];
 var META = {
 	openDetailInNewTab: {
 		category: "mklaim",
@@ -274,6 +276,14 @@ var META = {
 	antrianFarmasi: {
 		category: "antrian",
 		urlPatterns: FARMASI
+	},
+	antrianPoliklinikDisplay: {
+		category: "antrian",
+		urlPatterns: DISPLAY_POLI
+	},
+	ketersediaanBedDisplay: {
+		category: "antrian",
+		urlPatterns: KETERSEDIAAN_BED
 	},
 	antrolKirimOtomatis: {
 		category: "antrian",

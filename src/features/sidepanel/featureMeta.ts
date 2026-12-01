@@ -28,6 +28,8 @@ const RESEP = ['/admisi/pelaksanaan_pelayanan/resep', '/inventory/resep/penerima
 const LAB = ['/laboratorium'];
 const ANTRIAN = ['/antrian', '/view-antrian', '/admisi/pelaksanaan_pelayanan/antrian'];
 const FARMASI = ['/antrian-farmasi', '/view-call-websocet', '/inventory/resep/penerimaan'];
+const DISPLAY_POLI = ['/public/display/antrian-poliklinik'];
+const KETERSEDIAAN_BED = ['/public/ketersediaan-bed'];
 
 const META: Record<string, FeatureMeta> = {
   // M-Klaim & Billing
@@ -97,6 +99,8 @@ const META: Record<string, FeatureMeta> = {
   // Antrian & MJKN
   antrianTools: { category: 'antrian', urlPatterns: ANTRIAN },
   antrianFarmasi: { category: 'antrian', urlPatterns: FARMASI },
+  antrianPoliklinikDisplay: { category: 'antrian', urlPatterns: DISPLAY_POLI },
+  ketersediaanBedDisplay: { category: 'antrian', urlPatterns: KETERSEDIAAN_BED },
   antrolKirimOtomatis: { category: 'antrian', urlPatterns: FARMASI },
   ttsServer: { category: 'antrian', urlPatterns: [] },
 };

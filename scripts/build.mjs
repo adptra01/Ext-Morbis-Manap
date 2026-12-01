@@ -72,6 +72,8 @@ async function compileFeatureFiles() {
 
     'antrianFarmasiDisplayApp.ts',
     'antrianFarmasiOperator.ts',
+    'antrianPoliklinikDisplay.ts',
+    'ketersediaanBedDisplay.ts',
 
     'antrolKirimWatch.ts',
 

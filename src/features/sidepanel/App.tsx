@@ -126,6 +126,18 @@ const FALLBACK_FEATURES: FeatureConfig[] = [
     roles: ['apotek'],
   },
   {
+    key: 'antrianPoliklinikDisplay',
+    name: 'Papan Antrian Poliklinik (per Poli)',
+    desc: 'Display TV antrian per poli: kartu, tab filter, rotasi, nama disamarkan',
+    roles: ['admin', 'pendaftaran'],
+  },
+  {
+    key: 'ketersediaanBedDisplay',
+    name: 'Papan Ketersediaan Bed',
+    desc: 'Display publik ketersediaan tempat tidur: ringkasan, status, filter, update otomatis',
+    roles: ['admin', 'pendaftaran'],
+  },
+  {
     key: 'antrolKirimOtomatis',
     name: 'Antrol Kirim Otomatis (MJKN)',
     desc: 'Kirim otomatis data MJKN (update_bulk) saat antrian farmasi selesai, di belakang layar',
