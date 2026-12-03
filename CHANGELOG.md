@@ -15,6 +15,7 @@
 
 ### 📌 misc
 
+- perbaiki posisi rich editor Saran/Catatan form atas PA (`38a08bb`)
 - aktifkan rich editor Saran dan Catatan input PA (`e3f4c8d`)
 - rapikan baris kosong rich editor dan format Catatan/Saran (`8d59c86`)
 - render rich editor dan hanging indent Kesimpulan (`bf0df71`)
@@ -2436,4 +2437,4 @@
 
 - first commit (`a943d05`)
 
-<!-- changelog-upto: 14b6e5ad5a797e92cf1dd8176461101995213936 -->
+<!-- changelog-upto: 0beaa106e144e1e41c75cd408f0a7020117fbd62 -->

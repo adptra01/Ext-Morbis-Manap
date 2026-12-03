@@ -297,7 +297,7 @@ var __morbis_feature = (() => {
   function serializeEditorToText(editorEl) {
     const lines = [];
     const walkInline = (node) => {
-      if (node.nodeType === Node.TEXT_NODE) return node.textContent ?? "";
+      if (node.nodeType === Node.TEXT_NODE) return (node.textContent ?? "").replace(/\u200B/g, "");
       if (node.nodeType !== Node.ELEMENT_NODE) return "";
       const el = node;
       const tag = el.tagName.toLowerCase();
@@ -327,7 +327,7 @@ var __morbis_feature = (() => {
       const indent = parseInt(div.dataset.indent || "0", 10);
       const pad = "  ".repeat(Math.max(0, indent));
       const text = walkInline(div).replace(/\n+$/, "");
-      lines.push(pad + text);
+      lines.push(pad + text.replace(/\n/g, "\n" + pad));
     });
     return lines.join("\n");
   }
@@ -371,6 +371,32 @@ var __morbis_feature = (() => {
     }
     replaceLineMarker(div, getNextMarkerForLevel(div, indent, kind));
   }
+  function insertLineBreak(editorEl) {
+    const sel = window.getSelection();
+    if (!sel || sel.rangeCount === 0) return;
+    const range = sel.getRangeAt(0);
+    if (!editorEl.contains(range.commonAncestorContainer)) return;
+    range.deleteContents();
+    const br = document.createElement("br");
+    range.insertNode(br);
+    const next = br.nextSibling;
+    const isAtBlockEnd = !next || next.nodeType === Node.TEXT_NODE && !(next.nodeValue || "").replace(/\u200B/g, "").trim() && !next.nextSibling;
+    if (isAtBlockEnd) {
+      const anchor = document.createTextNode("\u200B");
+      br.after(anchor);
+      const nextRange = document.createRange();
+      nextRange.setStart(anchor, 1);
+      nextRange.collapse(true);
+      sel.removeAllRanges();
+      sel.addRange(nextRange);
+    } else {
+      const nextRange = document.createRange();
+      nextRange.setStartAfter(br);
+      nextRange.collapse(true);
+      sel.removeAllRanges();
+      sel.addRange(nextRange);
+    }
+  }
   function attachPaRichEditor(textarea) {
     if (!textarea || textarea.dataset.paRichAttached === "1") return;
     textarea.dataset.paRichAttached = "1";
@@ -386,12 +412,15 @@ var __morbis_feature = (() => {
       parentTd.style.verticalAlign = "top";
     }
     const wrapper = document.createElement("div");
-    wrapper.style.cssText = "display:block; width:100%; max-width:100%; box-sizing:border-box; border:1px solid #cbd5e1; border-radius:6px; background:#fff; margin-top:4px; font-family:Arial,sans-serif; font-weight:normal; text-align:left; position:static; float:none; clear:both;";
+    wrapper.className = "ext-pa-rich-editor";
+    wrapper.style.cssText = "display:block !important; width:100% !important; max-width:100% !important; box-sizing:border-box !important; border:1px solid #cbd5e1; border-radius:6px; background:#fff; margin:4px 0 0 0 !important; font-family:Arial,sans-serif; font-weight:normal; text-align:left; position:static !important; float:none !important; clear:both !important; top:auto !important; right:auto !important; bottom:auto !important; left:auto !important; inset:auto !important; transform:none !important; z-index:auto !important;";
     const toolbar = document.createElement("div");
-    toolbar.style.cssText = "display:flex; flex-wrap:wrap; gap:4px; padding:5px 6px; background:#f8fafc; border-bottom:1px solid #e2e8f0; border-radius:6px 6px 0 0;";
+    toolbar.className = "ext-pa-rich-toolbar";
+    toolbar.style.cssText = "display:flex !important; flex-wrap:wrap; gap:4px; padding:5px 6px; background:#f8fafc; border-bottom:1px solid #e2e8f0; border-radius:6px 6px 0 0; position:static !important; float:none !important; top:auto !important; right:auto !important; bottom:auto !important; left:auto !important; inset:auto !important; transform:none !important; width:auto !important; max-width:100% !important; box-sizing:border-box !important;";
     const editor = document.createElement("div");
+    editor.className = "ext-pa-rich-content";
     editor.contentEditable = "true";
-    editor.style.cssText = "min-height:95px; max-height:360px; overflow-y:auto; padding:8px 10px; font-size:13px; line-height:1.5; color:#0f172a; outline:none;";
+    editor.style.cssText = "display:block !important; position:static !important; float:none !important; top:auto !important; right:auto !important; bottom:auto !important; left:auto !important; inset:auto !important; transform:none !important; min-height:95px; max-height:360px; overflow-y:auto; padding:8px 10px; font-size:13px; line-height:1.5; color:#0f172a; outline:none; width:auto !important; max-width:100% !important; box-sizing:border-box !important;";
     editor.innerHTML = parseTextToEditorHtml(textarea.value);
     const syncToTextarea = () => {
       if (textarea.disabled) return;
@@ -464,6 +493,11 @@ var __morbis_feature = (() => {
         label: "\xB1",
         title: "Sisipkan simbol \xB1",
         action: () => document.execCommand("insertText", false, "\xB1")
+      },
+      {
+        label: "\u21B5",
+        title: "Baris baru (<br>) tanpa membuat poin baru (Shift+Enter)",
+        action: () => insertLineBreak(editor)
       }
     ];
     buttons.forEach((btn) => {
@@ -506,6 +540,12 @@ var __morbis_feature = (() => {
         }
         syncToTextarea();
       } else if (event.key === "Enter") {
+        if (event.shiftKey) {
+          event.preventDefault();
+          insertLineBreak(editor);
+          syncToTextarea();
+          return;
+        }
         if (detected && !bodyOnly) {
           event.preventDefault();
           if (indent > 0) {
