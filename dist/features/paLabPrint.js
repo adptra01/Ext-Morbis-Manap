@@ -326,19 +326,14 @@ var __morbis_feature = (() => {
         ).replace(/\b(?:Notice|Warning)\s*:\s*Undefined\s+(?:index|variable)\s*:.*$/gi, " ");
         return decodePaEntities(decodePaEntities(cleaned)).replace(/\s+/g, " ").trim();
       }
-      function cleanRichEditorHtml(html) {
+      const RICH_SECTIONS = ["makroskopik", "mikroskopik", "kesimpulan", "catatan", "saran"];
+      function normalizeRichFragment(html) {
         const out = fixRsName(html).replace(
           /\b(?:Notice|Warning|Fatal error|Parse error|Deprecated)\s*:[\s\S]*?\.php\s*on\s*line\s*\d+/gi,
           ""
-        ).replace(/\b(?:Notice|Warning)\s*:\s*Undefined\s+(?:index|variable)\s*:[^<\n]*/gi, "");
+        ).replace(/\b(?:Notice|Warning)\s*:\s*Undefined\s+(?:index|variable)\s*:[^<\n]*/gi, "").replace(/\r\n?/g, "\n").replace(/([^>\n])\n(?=[^<\n])/g, "$1<br>");
         const wrap = document.createElement("div");
         wrap.innerHTML = out;
-        let cut = false;
-        Array.from(wrap.childNodes).forEach((node) => {
-          const t = (node.textContent || "").trim();
-          if (!cut && (/^catatan\s*:/i.test(t) || /^icd[\s-]*o\b\s*:/i.test(t))) cut = true;
-          if (cut) node.remove();
-        });
         wrap.querySelectorAll("[style]").forEach((el) => {
           el.style.removeProperty("font-family");
           el.style.removeProperty("font-size");
@@ -349,7 +344,108 @@ var __morbis_feature = (() => {
           f.removeAttribute("face");
           f.removeAttribute("size");
         });
-        return wrap.innerHTML.trim();
+        wrap.querySelectorAll("p, div").forEach((block) => {
+          if (block.closest("li")) return;
+          const text = (block.textContent || "").replace(/\u00a0/g, "").trim();
+          const hasMedia = block.querySelector("img, table, hr");
+          if (!text && !hasMedia) {
+            const spacer = document.createElement("div");
+            spacer.className = "rich-blank";
+            spacer.innerHTML = "&nbsp;";
+            block.replaceWith(spacer);
+            return;
+          }
+          const trailingBrs = [];
+          let child = block.lastChild;
+          while (child) {
+            if (child.nodeType === Node.TEXT_NODE && !(child.textContent || "").trim()) {
+              child = child.previousSibling;
+              continue;
+            }
+            if (child.nodeType === Node.ELEMENT_NODE && child.tagName === "BR") {
+              trailingBrs.push(child);
+              child = child.previousSibling;
+              continue;
+            }
+            break;
+          }
+          for (const br of trailingBrs) br.remove();
+          for (let k = 0; k < trailingBrs.length; k++) {
+            const spacer = document.createElement("div");
+            spacer.className = "rich-blank";
+            spacer.innerHTML = "&nbsp;";
+            block.after(spacer);
+          }
+        });
+        return wrap.innerHTML.replace(/(<br\s*\/?>\s*){2,}/gi, (match) => {
+          const count = (match.match(/<br/gi) || []).length;
+          return "<br>" + '<span class="rich-br-gap">&nbsp;</span><br>'.repeat(count - 1);
+        }).trim();
+      }
+      function stripLeadingSectionLabel(node, labelRe) {
+        const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+        let firstText = null;
+        while (walker.nextNode()) {
+          const t = walker.currentNode;
+          if ((t.nodeValue || "").trim()) {
+            firstText = t;
+            break;
+          }
+        }
+        if (!firstText || !firstText.nodeValue) return;
+        firstText.nodeValue = firstText.nodeValue.replace(labelRe, "");
+        if (!firstText.nodeValue.trim()) {
+          const parent = firstText.parentElement;
+          firstText.remove();
+          if (parent && parent !== node && !(parent.textContent || "").trim() && !parent.querySelector("img")) {
+            parent.remove();
+          }
+        }
+        if (node instanceof Element) {
+          while (node.firstChild?.nodeName === "BR") node.firstChild.remove();
+        }
+      }
+      function splitRichHtmlByMarkers(html, baseTitle) {
+        const wrap = document.createElement("div");
+        wrap.innerHTML = html;
+        const baseKey = normTitle(baseTitle);
+        const buckets = {
+          [baseKey]: document.createElement("div")
+        };
+        let curKey = baseKey;
+        Array.from(wrap.childNodes).forEach((node) => {
+          const text = (node.textContent || "").trim();
+          if (/^catatan\s*:/i.test(text)) {
+            curKey = "catatan";
+            buckets[curKey] ?? (buckets[curKey] = document.createElement("div"));
+            const clone = node.cloneNode(true);
+            stripLeadingSectionLabel(clone, /^\s*catatan\s*:\s*/i);
+            if ((clone.textContent || "").trim() || clone instanceof Element && !!clone.querySelector("img, br")) {
+              buckets[curKey].appendChild(clone);
+            }
+            return;
+          }
+          if (/^saran\s*:/i.test(text)) {
+            curKey = "saran";
+            buckets[curKey] ?? (buckets[curKey] = document.createElement("div"));
+            const clone = node.cloneNode(true);
+            stripLeadingSectionLabel(clone, /^\s*saran\s*:\s*/i);
+            if ((clone.textContent || "").trim() || clone instanceof Element && !!clone.querySelector("img, br")) {
+              buckets[curKey].appendChild(clone);
+            }
+            return;
+          }
+          if (/^icd[\s-]*o\b\s*:/i.test(text)) {
+            curKey = "icdo";
+            return;
+          }
+          if (curKey !== "icdo") buckets[curKey].appendChild(node.cloneNode(true));
+        });
+        const result = {};
+        for (const [k, el] of Object.entries(buckets)) {
+          result[k] = normalizeRichFragment(el.innerHTML);
+        }
+        return result;
       }
       function esc(s) {
         return String(s ?? "").replace(
@@ -453,32 +549,59 @@ var __morbis_feature = (() => {
           finalItems[0] = "I. " + finalItems[0];
         }
         const ntSec = normTitle(title);
-        const isRichSection = ["makroskopik", "mikroskopik", "kesimpulan"].includes(ntSec);
-        let rawHtml = isRichSection ? cleanRichEditorHtml(tmp.innerHTML) : void 0;
-        if (rawHtml && !hasSt) {
-          const w = document.createElement("div");
-          w.innerHTML = rawHtml;
-          const firstEl = w.firstElementChild;
-          if (firstEl && normTitle(firstEl.textContent || "") === ntSec) {
-            firstEl.remove();
-            rawHtml = w.innerHTML.trim();
+        let rawHtml;
+        const extraRich = {};
+        if (RICH_SECTIONS.includes(ntSec)) {
+          const splitMap = splitRichHtmlByMarkers(tmp.innerHTML, title);
+          rawHtml = splitMap[ntSec] ?? "";
+          if (rawHtml && !hasSt) {
+            const w = document.createElement("div");
+            w.innerHTML = rawHtml;
+            const firstEl = w.firstElementChild;
+            if (firstEl && normTitle(firstEl.textContent || "") === ntSec) {
+              firstEl.remove();
+              rawHtml = w.innerHTML.trim();
+            }
+          }
+          const hasRichFormatting = (html) => /<(?:b|strong|i|em|u|ol|ul|li|blockquote|h[1-6])\b/i.test(html) || /\bstyle\s*=\s*["'][^"']*(?:font-weight|font-style|text-decoration|margin-left|padding-left)/i.test(
+            html
+          );
+          if (!rawHtml || !hasRichFormatting(rawHtml)) rawHtml = void 0;
+          for (const [k, v] of Object.entries(splitMap)) {
+            if (k === ntSec) continue;
+            if (v && hasRichFormatting(v)) extraRich[k] = v;
           }
         }
-        const hasRichFormatting = !!rawHtml && (/<(?:b|strong|i|em|u|ol|ul|li|blockquote|h[1-6])\b/i.test(rawHtml) || /\bstyle\s*=\s*["'][^"']*(?:font-weight|font-style|text-decoration|margin-left|padding-left)/i.test(
-          rawHtml
-        ));
-        if (!hasRichFormatting) rawHtml = void 0;
-        if (title) sections.push({ title, items: finalItems, para: paraIdx, rawHtml });
+        if (title) {
+          sections.push({
+            title,
+            items: finalItems,
+            para: paraIdx,
+            rawHtml,
+            ...Object.keys(extraRich).length > 0 ? { _extraRich: extraRich } : {}
+          });
+        }
       });
       const MARK_CATATAN = /^catatan\s*:?/i;
       const MARK_ICDO = /^icd[\s-]*o\b\s*:?/i;
       const splitSections = [];
       for (const s of sections) {
-        const parts = [{ title: s.title, items: [], para: [], rawHtml: s.rawHtml }];
+        const extraRich = s._extraRich || {};
+        const richFor = (t) => extraRich[normTitle(t)] || void 0;
+        const parts = [
+          {
+            title: s.title,
+            items: [],
+            para: [],
+            rawHtml: richFor(s.title) ?? s.rawHtml
+          }
+        ];
         let cur = parts[0];
         let openedVirtual = false;
         const open = (t, bare) => {
           cur = { title: t, items: [], para: [], bare };
+          const rich = richFor(t);
+          if (rich) cur.rawHtml = rich;
           parts.push(cur);
           openedVirtual = true;
         };
@@ -710,7 +833,7 @@ var __morbis_feature = (() => {
       const isSaran = (t) => /^saran/i.test(t.trim());
       const isSide = (t) => isCatatan(t) || isSaran(t);
       const sideLabel = (t) => isSaran(t) ? "Saran:" : "Catatan:";
-      const stripBullet = (it) => it.replace(/^(catatan|saran)\s*:?\s*/i, "").replace(/^[-•–—*]+\s*/, "").trim();
+      const stripBullet = (it) => it.trimStart().replace(/^(catatan|saran)\s*:?\s*/i, "").replace(/^[-•–—*]+\s*/, "").trim();
       const noPA = infoClean.find(([l]) => /^no\.?pa/i.test(l))?.[1].replace(/[^a-zA-Z0-9]+/g, "-") || "tanpa-no";
       function dataUrl(src) {
         if (/^data:/i.test(src)) return Promise.resolve(src);
@@ -740,14 +863,19 @@ var __morbis_feature = (() => {
           infoTbl += "<tr><td>" + esc(a2[0]) + "</td><td>:</td><td>" + esc(a2[1]) + "</td>" + (b ? "<td>" + esc(b[0]) + "</td><td>:</td><td>" + esc(b[1]) + "</td>" : "<td></td><td></td><td></td>") + "</tr>";
         }
         let hasilDoc = "";
+        const toWordRichHtml = (html) => html.replace(
+          /<div class="rich-blank">[\s\S]*?<\/div>/gi,
+          '<p style="margin:0 0 4pt 0;">&nbsp;</p>'
+        );
         for (const s of sections) {
           if (isSide(s.title)) {
             const rows = s.items.length ? s.items : ["Tidak ada"];
             const multi = rows.length > 1;
             const label = isSaran(s.title) ? "SARAN:" : "CATATAN:";
-            hasilDoc += '<table border="0" cellspacing="0" cellpadding="2"><tr><td valign="top" style="font-size:' + r.isi.fs + "pt;line-height:" + r.isi.lh + ';"><b>' + label + '</b></td><td valign="top" style="font-size:' + r.isi.fs + "pt;line-height:" + r.isi.lh + ';">' + rows.map(
-              (it) => (multi ? "- " : "") + "<b>" + applyInlineMarkdown(esc(stripBullet(it) || "Tidak ada")) + "</b>"
-            ).join("<br>") + "</td></tr></table>";
+            const bodyHtml = s.rawHtml && s.rawHtml.trim() ? toWordRichHtml(s.rawHtml) : rows.map(
+              (it) => (multi ? "- " : "") + applyInlineMarkdown(esc(stripBullet(it) || "Tidak ada"))
+            ).join("<br>");
+            hasilDoc += '<table border="0" cellspacing="0" cellpadding="2"><tr><td valign="top" style="font-size:' + r.isi.fs + "pt;line-height:" + r.isi.lh + ';"><b>' + label + '</b></td><td valign="top" style="font-size:' + r.isi.fs + "pt;line-height:" + r.isi.lh + ';">' + bodyHtml + "</td></tr></table>";
             continue;
           }
           if (s.bare) {
@@ -761,14 +889,14 @@ var __morbis_feature = (() => {
           hasilDoc += '<p style="margin:12pt 0 0 0;font-size:' + (isIcdoH ? r.isi.fs : r.judul.fs) + 'pt;"><b>' + (uOn ? "<u>" : "") + esc(s.title.toUpperCase()) + (uOn ? "</u>" : "") + "</b></p>";
           const isKesimpulan = normTitle(s.title) === "kesimpulan";
           const isIcdo = normTitle(s.title) === "icdo";
-          const boldAll = isKesimpulan || isIcdo || normTitle(s.title) === "saran";
+          const boldAll = isIcdo;
           const hasRomanSibling = s.items.some(
             (sibling) => /^[IVXLC]+\.\s+/i.test(parseIndentedListLine(sibling).trimmed)
           );
           const fs = isKesimpulan ? r.kesimpulan.fs : r.isi.fs;
           const lh = isKesimpulan ? r.kesimpulan.lh : r.isi.lh;
           if (s.rawHtml !== void 0) {
-            hasilDoc += '<div style="margin:0 0 6pt 0;font-size:' + fs + "pt;line-height:" + lh + ";text-align:justify;" + (isKesimpulan ? "font-weight:bold;" : "") + '">' + s.rawHtml + "</div>";
+            hasilDoc += '<div style="margin:0 0 6pt 0;font-size:' + fs + "pt;line-height:" + lh + ';text-align:justify;">' + toWordRichHtml(s.rawHtml) + "</div>";
             continue;
           }
           s.items.forEach((it, i) => {
@@ -802,16 +930,20 @@ var __morbis_feature = (() => {
       }
       const hasilHtml = sections.map((s) => {
         if (isSide(s.title)) {
+          const label = sideLabel(s.title);
+          if (s.rawHtml && s.rawHtml.trim()) {
+            return '<div class="section-catatan"><span class="catatan-label">' + label + '</span><div class="catatan-body rich-html">' + s.rawHtml + "</div></div>";
+          }
           const rows = s.items.length ? s.items : ["Tidak ada"];
           const multi = rows.length > 1;
-          return '<div class="section-catatan"><span class="catatan-label">' + sideLabel(s.title) + '</span><div class="catatan-list">' + rows.map((it) => {
+          return '<div class="section-catatan"><span class="catatan-label">' + label + '</span><div class="catatan-list">' + rows.map((it) => {
             const body = "<span>" + applyInlineMarkdown(esc(stripBullet(it) || "Tidak ada")) + "</span>";
             return multi ? '<div class="catatan-item"><span class="catatan-dash">-</span>' + body + "</div>" : '<div class="catatan-item">' + body + "</div>";
           }).join("") + "</div></div>";
         }
         const isKesimpulan = normTitle(s.title) === "kesimpulan";
         const isIcdo = normTitle(s.title) === "icdo";
-        const boldAll = isKesimpulan || isIcdo || normTitle(s.title) === "saran";
+        const boldAll = isIcdo;
         const hasRomanSibling = s.items.some(
           (sibling) => /^[IVXLC]+\.\s+/i.test(parseIndentedListLine(sibling).trimmed)
         );
@@ -1202,39 +1334,54 @@ var __morbis_feature = (() => {
         }
 
         /* Format penuh bawaan rich editor untuk Makroskopik, Mikroskopik,
-           dan Kesimpulan (ol/ul/li/p/blockquote + indentasi). */
-        .section-isi.rich-html p,
-        .section-isi.rich-html div {
-            margin: 0 0 6px 0;
+           Kesimpulan, Catatan, dan Saran (ol/ul/li/p/blockquote + indentasi). */
+        .rich-html p,
+        .rich-html div {
+            margin: 0 0 4px 0;
         }
 
-        .section-isi.rich-html ol,
-        .section-isi.rich-html ul {
+        .rich-html ol,
+        .rich-html ul {
             margin: 0 0 6px 0;
             padding-left: 22px;
         }
 
-        .section-isi.rich-html ol ol,
-        .section-isi.rich-html ol ul,
-        .section-isi.rich-html ul ol,
-        .section-isi.rich-html ul ul {
+        .rich-html ol ol,
+        .rich-html ol ul,
+        .rich-html ul ol,
+        .rich-html ul ul {
             margin: 4px 0 4px 0;
             padding-left: 20px;
         }
 
-        .section-isi.rich-html li {
+        .rich-html li {
             margin-bottom: 4px;
         }
 
-        .section-isi.rich-html blockquote {
+        .rich-html blockquote {
             margin: 0 0 6px 22px;
             padding: 0;
             border: none;
         }
 
-        /* Kesimpulan tetap bold seperti standar laporan PA */
+        /* Baris kosong dari Enter / <p><br></p> / <p>&nbsp;</p>. */
+        .rich-html .rich-blank {
+            height: 1em;
+            line-height: inherit;
+            margin: 0 0 4px 0;
+            user-select: none;
+        }
+
+        /* Jeda dari <br><br> beruntun agar tidak kolaps. */
+        .rich-html .rich-br-gap {
+            display: inline-block;
+            height: 1em;
+        }
+
+        /* Kesimpulan tidak lagi hardcode bold \u2014 murni mengikuti bold/
+           italic/underline dari rich editor. */
         .section-isi.rich-html.section-kesimpulan {
-            font-weight: bold;
+            font-weight: normal;
         }
 
         /* Isi ICD-O yang dirender server DENGAN judul section sendiri:
@@ -1316,18 +1463,16 @@ var __morbis_feature = (() => {
             padding: 0;
         }
 
-        /* CATATAN & SARAN: label + list gantung \u2014 baris lanjutan rata di bawah
-           dash pertama ("Catatan: - \u2026" lalu "- \u2026" sejajar di bawahnya).
-           Header dan isi menyatu dalam satu baris, jadi keduanya memakai
-           grup Isi yang sama (\u2699\uFE0F Gaya \u2192 Isi), sama besar dengan isi \u2014
-           sesuai permintaan user 2026-11-06. Seluruh isinya bold. */
+        /* CATATAN & SARAN: label di kiri tetap bold, isi di kanan murni
+           mengikuti rich editor. Fallback halaman lama tetap memakai list
+           gantung (baris lanjutan rata di bawah dash pertama). */
         .section-catatan {
             display: flex;
             align-items: flex-start;
             gap: 8px;
             margin-top: 12px;
             font-size: var(--pa-isi-fs, 5pt);
-            font-weight: bold;
+            font-weight: normal;
             line-height: var(--pa-isi-lh, 1.25);
             text-align: justify;
         }
@@ -1340,12 +1485,18 @@ var __morbis_feature = (() => {
             text-transform: uppercase;
         }
 
+        .catatan-body {
+            flex: 1;
+            min-width: 0;
+            font-weight: normal;
+        }
+
         .catatan-list {
             display: flex;
             flex-direction: column;
             gap: 4px;
             min-width: 0;
-            font-weight: bold;
+            font-weight: normal;
         }
 
         .catatan-item {

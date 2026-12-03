@@ -15,6 +15,7 @@
 
 ### 📌 misc
 
+- render rich editor dan hanging indent Kesimpulan (`bf0df71`)
 - rapikan indentasi sub-poin hasil PA (`4ad868d`)
 - perbaikan block I. (`9ef78c9`)
 
@@ -2433,4 +2434,4 @@
 
 - first commit (`a943d05`)
 
-<!-- changelog-upto: 6a9f5ffb306cd868dce632775412bca19b588821 -->
+<!-- changelog-upto: edf3ceb6c418188fd2dc0bc9a9fde3145df4c01b -->

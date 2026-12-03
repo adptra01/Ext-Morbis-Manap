@@ -141,30 +141,32 @@ whenFeatureEnabled('paLabPrint', function () {
       return decodePaEntities(decodePaEntities(cleaned)).replace(/\s+/g, ' ').trim();
     }
 
+    // Section yang memakai HTML rich editor apa adanya (format bold/italic/
+    // underline/list/indentasi + baris kosong). Catatan & Saran ikut agar
+    // keduanya tidak lagi dipaksa bold dan tetap mengikuti editor.
+    const RICH_SECTIONS = ['makroskopik', 'mikroskopik', 'kesimpulan', 'catatan', 'saran'];
+
     /**
-     * Bersihkan HTML section Makroskopik/Mikroskopik/Kesimpulan dari sampah
-     * PHP dan atribut font copy-paste, TANPA membuang tag rich editor
-     * (<ol>, <ul>, <li>, <p>, <b>, <i>, <u>, indentasi inline).
-     * Blok CATATAN/ICD-O yang menempel di dalam KESIMPULAN dipotong agar
-     * tidak dobel dengan section virtual hasil splitSections.
+     * Normalisasi fragmen HTML rich editor:
+     * - buang notice/warning PHP,
+     * - ubah newline mentah menjadi <br>,
+     * - buang font-family/font-size/line-height copy-paste (tetap ikut ⚙️ Gaya),
+     * - ubah paragraf kosong & trailing <br> menjadi .rich-blank agar jeda
+     *   baris tidak kolaps saat dicetak,
+     * - beri penyangga pada <br><br> beruntun agar baris kosong tetap terlihat.
      */
-    function cleanRichEditorHtml(html: string): string {
+    function normalizeRichFragment(html: string): string {
       const out = fixRsName(html)
         .replace(
           /\b(?:Notice|Warning|Fatal error|Parse error|Deprecated)\s*:[\s\S]*?\.php\s*on\s*line\s*\d+/gi,
           '',
         )
-        .replace(/\b(?:Notice|Warning)\s*:\s*Undefined\s+(?:index|variable)\s*:[^<\n]*/gi, '');
+        .replace(/\b(?:Notice|Warning)\s*:\s*Undefined\s+(?:index|variable)\s*:[^<\n]*/gi, '')
+        .replace(/\r\n?/g, '\n')
+        .replace(/([^>\n])\n(?=[^<\n])/g, '$1<br>');
 
       const wrap = document.createElement('div');
       wrap.innerHTML = out;
-      // Potong semua node mulai dari CATATAN:/ICD-O: pertama (top-level).
-      let cut = false;
-      Array.from(wrap.childNodes).forEach((node) => {
-        const t = (node.textContent || '').trim();
-        if (!cut && (/^catatan\s*:/i.test(t) || /^icd[\s-]*o\b\s*:/i.test(t))) cut = true;
-        if (cut) node.remove();
-      });
 
       // Font/spasi tetap dikontrol panel ⚙️ Gaya (bukan style copy-paste).
       wrap.querySelectorAll<HTMLElement>('[style]').forEach((el) => {
@@ -178,7 +180,143 @@ whenFeatureEnabled('paLabPrint', function () {
         f.removeAttribute('size');
       });
 
-      return wrap.innerHTML.trim();
+      // Baris kosong (<p><br></p>, <p>&nbsp;</p>, <p></p>, <div><br></div>)
+      // dan trailing <br> di akhir paragraf → spacer setinggi satu baris.
+      wrap.querySelectorAll('p, div').forEach((block) => {
+        if (block.closest('li')) return;
+        const text = (block.textContent || '').replace(/\u00a0/g, '').trim();
+        const hasMedia = block.querySelector('img, table, hr');
+        if (!text && !hasMedia) {
+          const spacer = document.createElement('div');
+          spacer.className = 'rich-blank';
+          spacer.innerHTML = '&nbsp;';
+          block.replaceWith(spacer);
+          return;
+        }
+        // Trailing <br> hanya jika benar-benar node terakhir (abaikan text
+        // node spasi). Jangan pakai lastElementChild: <p>Text<br>Lanjut</p>
+        // juga punya <br> sebagai elemen terakhir, padahal lanjutan teks
+        // setelahnya harus tetap di baris baru.
+        const trailingBrs: Element[] = [];
+        let child: ChildNode | null = block.lastChild;
+        while (child) {
+          if (child.nodeType === Node.TEXT_NODE && !(child.textContent || '').trim()) {
+            child = child.previousSibling;
+            continue;
+          }
+          if (child.nodeType === Node.ELEMENT_NODE && (child as Element).tagName === 'BR') {
+            trailingBrs.push(child as Element);
+            child = child.previousSibling;
+            continue;
+          }
+          break;
+        }
+        for (const br of trailingBrs) br.remove();
+        for (let k = 0; k < trailingBrs.length; k++) {
+          const spacer = document.createElement('div');
+          spacer.className = 'rich-blank';
+          spacer.innerHTML = '&nbsp;';
+          block.after(spacer);
+        }
+      });
+
+      // <br> beruntun di luar blok: beri penyangga agar <br> kedua tidak
+      // kolaps menjadi satu baris saat dirender browser/Word.
+      return wrap.innerHTML
+        .replace(/(<br\s*\/?>\s*){2,}/gi, (match) => {
+          const count = (match.match(/<br/gi) || []).length;
+          return '<br>' + '<span class="rich-br-gap">&nbsp;</span><br>'.repeat(count - 1);
+        })
+        .trim();
+    }
+
+    /** Buang label "CATATAN:" / "SARAN:" di awal fragmen (termasuk <br> sesudahnya). */
+    function stripLeadingSectionLabel(node: Node, labelRe: RegExp): void {
+      const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+      let firstText: Text | null = null;
+      while (walker.nextNode()) {
+        const t = walker.currentNode as Text;
+        if ((t.nodeValue || '').trim()) {
+          firstText = t;
+          break;
+        }
+      }
+      if (!firstText || !firstText.nodeValue) return;
+      firstText.nodeValue = firstText.nodeValue.replace(labelRe, '');
+      if (!firstText.nodeValue.trim()) {
+        const parent = firstText.parentElement;
+        firstText.remove();
+        if (
+          parent &&
+          parent !== node &&
+          !(parent.textContent || '').trim() &&
+          !parent.querySelector('img')
+        ) {
+          parent.remove();
+        }
+      }
+      // Hapus <br> tepat setelah label (mis. "<p><b>CATATAN:</b><br>Isi...</p>").
+      if (node instanceof Element) {
+        while (node.firstChild?.nodeName === 'BR') node.firstChild.remove();
+      }
+    }
+
+    /**
+     * Pisahkan HTML rich section menjadi bucket per section: isi utama,
+     * Catatan, Saran, dan ICD-O. CATATAN/SARAN yang dirender server di dalam
+     * <td> KESIMPULAN ikut dipindahkan ke section virtualnya masing-masing.
+     */
+    function splitRichHtmlByMarkers(html: string, baseTitle: string): Record<string, string> {
+      const wrap = document.createElement('div');
+      wrap.innerHTML = html;
+
+      const baseKey = normTitle(baseTitle);
+      const buckets: Record<string, HTMLElement> = {
+        [baseKey]: document.createElement('div'),
+      };
+      let curKey = baseKey;
+
+      Array.from(wrap.childNodes).forEach((node) => {
+        const text = (node.textContent || '').trim();
+        if (/^catatan\s*:/i.test(text)) {
+          curKey = 'catatan';
+          buckets[curKey] ??= document.createElement('div');
+          const clone = node.cloneNode(true);
+          stripLeadingSectionLabel(clone, /^\s*catatan\s*:\s*/i);
+          if (
+            (clone.textContent || '').trim() ||
+            (clone instanceof Element && !!clone.querySelector('img, br'))
+          ) {
+            buckets[curKey].appendChild(clone);
+          }
+          return;
+        }
+        if (/^saran\s*:/i.test(text)) {
+          curKey = 'saran';
+          buckets[curKey] ??= document.createElement('div');
+          const clone = node.cloneNode(true);
+          stripLeadingSectionLabel(clone, /^\s*saran\s*:\s*/i);
+          if (
+            (clone.textContent || '').trim() ||
+            (clone instanceof Element && !!clone.querySelector('img, br'))
+          ) {
+            buckets[curKey].appendChild(clone);
+          }
+          return;
+        }
+        if (/^icd[\s-]*o\b\s*:/i.test(text)) {
+          // ICD-O ditangani section virtual (bare) dari pemrosesan items.
+          curKey = 'icdo';
+          return;
+        }
+        if (curKey !== 'icdo') buckets[curKey].appendChild(node.cloneNode(true));
+      });
+
+      const result: Record<string, string> = {};
+      for (const [k, el] of Object.entries(buckets)) {
+        result[k] = normalizeRichFragment(el.innerHTML);
+      }
+      return result;
     }
 
     function esc(s: unknown): string {
@@ -290,6 +428,8 @@ whenFeatureEnabled('paLabPrint', function () {
       para: number[];
       bare?: boolean;
       rawHtml?: string;
+      /** Bucket HTML rich per section (isi utama, catatan, saran, icdo). */
+      _extraRich?: Record<string, string>;
     }> = [];
     document.querySelectorAll('.contentlab td').forEach((td) => {
       // Judul = .section-title bila ada. Server baru kadang merender
@@ -378,35 +518,58 @@ whenFeatureEnabled('paLabPrint', function () {
       if (shouldRestoreInitialRomanMarker(finalItems)) {
         finalItems[0] = 'I. ' + finalItems[0];
       }
-      // Simpan HTML mentah (rich editor) untuk tiga section utama agar
-      // format penomoran/list/bold/italic/underline dari editor tidak
-      // dipecah ulang menjadi teks polos.
+      // Simpan HTML mentah (rich editor) untuk Makroskopik, Mikroskopik,
+      // Kesimpulan, Catatan, dan Saran agar penomoran/list/bold/italic/
+      // underline/baris kosong dari editor tidak dipecah ulang menjadi teks
+      // polos. CATATAN/SARAN/ICD-O yang menempel di dalam satu <td> ikut
+      // dipisah ke bucket masing-masing.
       const ntSec = normTitle(title);
-      const isRichSection = ['makroskopik', 'mikroskopik', 'kesimpulan'].includes(ntSec);
-      let rawHtml = isRichSection ? cleanRichEditorHtml(tmp.innerHTML) : undefined;
-      // Judul fallback (tanpa .section-title) ikut terparse sebagai elemen
-      // pertama di rawHtml — buang agar tidak dobel dengan judul section.
-      if (rawHtml && !hasSt) {
-        const w = document.createElement('div');
-        w.innerHTML = rawHtml;
-        const firstEl = w.firstElementChild;
-        if (firstEl && normTitle(firstEl.textContent || '') === ntSec) {
-          firstEl.remove();
-          rawHtml = w.innerHTML.trim();
+      let rawHtml: string | undefined;
+      const extraRich: Record<string, string> = {};
+      if (RICH_SECTIONS.includes(ntSec)) {
+        const splitMap = splitRichHtmlByMarkers(tmp.innerHTML, title);
+        rawHtml = splitMap[ntSec] ?? '';
+
+        // Judul fallback (tanpa .section-title) ikut terparse sebagai elemen
+        // pertama di rawHtml — buang agar tidak dobel dengan judul section.
+        if (rawHtml && !hasSt) {
+          const w = document.createElement('div');
+          w.innerHTML = rawHtml;
+          const firstEl = w.firstElementChild;
+          if (firstEl && normTitle(firstEl.textContent || '') === ntSec) {
+            firstEl.remove();
+            rawHtml = w.innerHTML.trim();
+          }
+        }
+
+        // Pakai jalur rich hanya bila HTML memang membawa format editor
+        // (bold/italic/underline/list/indent). Teks polos + markdown dari
+        // textarea tetap lewat pemrosesan item agar penomoran/hanging indent
+        // dan **bold**/__underline__ tetap dirender.
+        const hasRichFormatting = (html: string): boolean =>
+          /<(?:b|strong|i|em|u|ol|ul|li|blockquote|h[1-6])\b/i.test(html) ||
+          /\bstyle\s*=\s*["'][^"']*(?:font-weight|font-style|text-decoration|margin-left|padding-left)/i.test(
+            html,
+          );
+        if (!rawHtml || !hasRichFormatting(rawHtml)) rawHtml = undefined;
+
+        // Bucket Catatan/Saran/ICD-O hanya dipakai bila benar-benar berisi
+        // format rich; bucket kosong (mis. ICD-O yang ditangani section
+        // virtual) jangan menimpa jalur list dengan HTML kosong.
+        for (const [k, v] of Object.entries(splitMap)) {
+          if (k === ntSec) continue;
+          if (v && hasRichFormatting(v)) extraRich[k] = v;
         }
       }
-      // Pakai jalur rich hanya bila HTML memang membawa format editor
-      // (bold/italic/underline/list/indent). Teks polos + markdown dari
-      // textarea tetap lewat pemrosesan item agar penomoran/hanging indent
-      // dan **bold**/__underline__ tetap dirender.
-      const hasRichFormatting =
-        !!rawHtml &&
-        (/<(?:b|strong|i|em|u|ol|ul|li|blockquote|h[1-6])\b/i.test(rawHtml) ||
-          /\bstyle\s*=\s*["'][^"']*(?:font-weight|font-style|text-decoration|margin-left|padding-left)/i.test(
-            rawHtml,
-          ));
-      if (!hasRichFormatting) rawHtml = undefined;
-      if (title) sections.push({ title, items: finalItems, para: paraIdx, rawHtml });
+      if (title) {
+        sections.push({
+          title,
+          items: finalItems,
+          para: paraIdx,
+          rawHtml,
+          ...(Object.keys(extraRich).length > 0 ? { _extraRich: extraRich } : {}),
+        });
+      }
     });
 
     // Server merender "CATATAN:" dan "ICD-O" DI DALAM <td> section lain
@@ -426,17 +589,28 @@ whenFeatureEnabled('paLabPrint', function () {
       rawHtml?: string;
     }> = [];
     for (const s of sections) {
+      const extraRich = s._extraRich || {};
+      const richFor = (t: string): string | undefined => extraRich[normTitle(t)] || undefined;
       const parts: Array<{
         title: string;
         items: string[];
         para: number[];
         bare?: boolean;
         rawHtml?: string;
-      }> = [{ title: s.title, items: [], para: [], rawHtml: s.rawHtml }];
+      }> = [
+        {
+          title: s.title,
+          items: [],
+          para: [],
+          rawHtml: richFor(s.title) ?? s.rawHtml,
+        },
+      ];
       let cur = parts[0];
       let openedVirtual = false;
       const open = (t: string, bare?: boolean): void => {
         cur = { title: t, items: [], para: [], bare };
+        const rich = richFor(t);
+        if (rich) cur.rawHtml = rich;
         parts.push(cur);
         openedVirtual = true;
       };
@@ -800,6 +974,7 @@ whenFeatureEnabled('paLabPrint', function () {
 
     const stripBullet = (it: string): string =>
       it
+        .trimStart()
         .replace(/^(catatan|saran)\s*:?\s*/i, '')
         .replace(/^[-•–—*]+\s*/, '')
         .trim();
@@ -857,6 +1032,13 @@ whenFeatureEnabled('paLabPrint', function () {
           '</tr>';
       }
       let hasilDoc = '';
+      // Word menghapus <div> kosong meski diberi &nbsp; — ubah spacer baris
+      // kosong menjadi paragraf dengan tinggi eksplisit agar tidak hilang.
+      const toWordRichHtml = (html: string): string =>
+        html.replace(
+          /<div class="rich-blank">[\s\S]*?<\/div>/gi,
+          '<p style="margin:0 0 4pt 0;">&nbsp;</p>',
+        );
       for (const s of sections) {
         if (isSide(s.title)) {
           const rows = s.items.length ? s.items : ['Tidak ada'];
@@ -864,6 +1046,16 @@ whenFeatureEnabled('paLabPrint', function () {
           // Header + isi Saran/Catatan menyatu → grup Isi yang sama (user 2026-11-06).
           const multi = rows.length > 1;
           const label = isSaran(s.title) ? 'SARAN:' : 'CATATAN:';
+          const bodyHtml =
+            s.rawHtml && s.rawHtml.trim()
+              ? toWordRichHtml(s.rawHtml)
+              : rows
+                  .map(
+                    (it) =>
+                      (multi ? '- ' : '') +
+                      applyInlineMarkdown(esc(stripBullet(it) || 'Tidak ada')),
+                  )
+                  .join('<br>');
           hasilDoc +=
             '<table border="0" cellspacing="0" cellpadding="2"><tr>' +
             '<td valign="top" style="font-size:' +
@@ -877,15 +1069,7 @@ whenFeatureEnabled('paLabPrint', function () {
             'pt;line-height:' +
             r.isi.lh +
             ';">' +
-            rows
-              .map(
-                (it) =>
-                  (multi ? '- ' : '') +
-                  '<b>' +
-                  applyInlineMarkdown(esc(stripBullet(it) || 'Tidak ada')) +
-                  '</b>',
-              )
-              .join('<br>') +
+            bodyHtml +
             '</td></tr></table>';
           continue;
         }
@@ -918,29 +1102,27 @@ whenFeatureEnabled('paLabPrint', function () {
           esc(s.title.toUpperCase()) +
           (uOn ? '</u>' : '') +
           '</b></p>';
-        // Isi KESIMPULAN selalu bold seluruhnya (permintaan user).
-        // (SARAN sudah tampil side-by-side seperti Catatan di atas.)
+        // Hanya ICD-O yang dipaksa bold. Kesimpulan, Catatan, dan Saran
+        // mengikuti bold/italic/underline dari rich editor.
         const isKesimpulan = normTitle(s.title) === 'kesimpulan';
         const isIcdo = normTitle(s.title) === 'icdo';
-        const boldAll = isKesimpulan || isIcdo || normTitle(s.title) === 'saran';
+        const boldAll = isIcdo;
         const hasRomanSibling = s.items.some((sibling) =>
           /^[IVXLC]+\.\s+/i.test(parseIndentedListLine(sibling).trimmed),
         );
         // Kesimpulan ikut grup sendiri; ICD-O ikut Isi (menyatu).
         const fs = isKesimpulan ? r.kesimpulan.fs : r.isi.fs;
         const lh = isKesimpulan ? r.kesimpulan.lh : r.isi.lh;
-        // Rich editor: render HTML mentah agar penomoran/list/format dari
-        // editor tetap utuh di Word (font/spasi tetap dari ⚙️ Gaya).
+        // Rich editor: render HTML mentah agar penomoran/list/format/baris
+        // kosong dari editor tetap utuh di Word (font/spasi tetap ⚙️ Gaya).
         if (s.rawHtml !== undefined) {
           hasilDoc +=
             '<div style="margin:0 0 6pt 0;font-size:' +
             fs +
             'pt;line-height:' +
             lh +
-            ';text-align:justify;' +
-            (isKesimpulan ? 'font-weight:bold;' : '') +
-            '">' +
-            s.rawHtml +
+            ';text-align:justify;">' +
+            toWordRichHtml(s.rawHtml) +
             '</div>';
           continue;
         }
@@ -1059,12 +1241,27 @@ whenFeatureEnabled('paLabPrint', function () {
         // Bullet dinormalisasi ke "- " HANYA bila >1 baris; value
         // 1 baris tampil polos tanpa "-" (permintaan user 2026-11-06).
         if (isSide(s.title)) {
+          const label = sideLabel(s.title);
+          // Rich editor: isi Catatan/Saran dirender apa adanya; label tetap
+          // bold kapital. Tanpa rawHtml (halaman lama) pakai list gantung.
+          if (s.rawHtml && s.rawHtml.trim()) {
+            return (
+              '<div class="section-catatan">' +
+              '<span class="catatan-label">' +
+              label +
+              '</span>' +
+              '<div class="catatan-body rich-html">' +
+              s.rawHtml +
+              '</div>' +
+              '</div>'
+            );
+          }
           const rows = s.items.length ? s.items : ['Tidak ada'];
           const multi = rows.length > 1;
           return (
             '<div class="section-catatan">' +
             '<span class="catatan-label">' +
-            sideLabel(s.title) +
+            label +
             '</span>' +
             '<div class="catatan-list">' +
             rows
@@ -1086,16 +1283,16 @@ whenFeatureEnabled('paLabPrint', function () {
         // "ICD-O : …" tanpa dobel judul "ICD-0" — tipografi bold kapital
         // lewat .section-isi-bare, memakai grup Isi (⚙️ Gaya → Isi),
         // sama dengan Catatan/Saran yang menyatu.
-        // Isi KESIMPULAN selalu bold seluruhnya (permintaan user).
-        // SARAN tampil side-by-side seperti Catatan (isSide di atas),
-        // bukan lewat jalur ini.
+        // Isi KESIMPULAN mengikuti bold/italic/underline rich editor;
+        // hanya ICD-O yang tetap dipaksa bold. SARAN tampil side-by-side
+        // seperti Catatan (isSide di atas), bukan lewat jalur ini.
         // hanging indent untuk baris bernomor/berpoin (permintaan user):
         // penanda ("1.", "II.", "-") di kolom kiri tetap, teks lanjutan
         // sejajar di bawah teks — bukan di bawah penanda. Section
         // 1 baris ber-dash tampil polos tanpa penanda (user 2026-11-06).
         const isKesimpulan = normTitle(s.title) === 'kesimpulan';
         const isIcdo = normTitle(s.title) === 'icdo';
-        const boldAll = isKesimpulan || isIcdo || normTitle(s.title) === 'saran';
+        const boldAll = isIcdo;
         const hasRomanSibling = s.items.some((sibling) =>
           /^[IVXLC]+\.\s+/i.test(parseIndentedListLine(sibling).trimmed),
         );
@@ -1652,39 +1849,54 @@ whenFeatureEnabled('paLabPrint', function () {
         }
 
         /* Format penuh bawaan rich editor untuk Makroskopik, Mikroskopik,
-           dan Kesimpulan (ol/ul/li/p/blockquote + indentasi). */
-        .section-isi.rich-html p,
-        .section-isi.rich-html div {
-            margin: 0 0 6px 0;
+           Kesimpulan, Catatan, dan Saran (ol/ul/li/p/blockquote + indentasi). */
+        .rich-html p,
+        .rich-html div {
+            margin: 0 0 4px 0;
         }
 
-        .section-isi.rich-html ol,
-        .section-isi.rich-html ul {
+        .rich-html ol,
+        .rich-html ul {
             margin: 0 0 6px 0;
             padding-left: 22px;
         }
 
-        .section-isi.rich-html ol ol,
-        .section-isi.rich-html ol ul,
-        .section-isi.rich-html ul ol,
-        .section-isi.rich-html ul ul {
+        .rich-html ol ol,
+        .rich-html ol ul,
+        .rich-html ul ol,
+        .rich-html ul ul {
             margin: 4px 0 4px 0;
             padding-left: 20px;
         }
 
-        .section-isi.rich-html li {
+        .rich-html li {
             margin-bottom: 4px;
         }
 
-        .section-isi.rich-html blockquote {
+        .rich-html blockquote {
             margin: 0 0 6px 22px;
             padding: 0;
             border: none;
         }
 
-        /* Kesimpulan tetap bold seperti standar laporan PA */
+        /* Baris kosong dari Enter / <p><br></p> / <p>&nbsp;</p>. */
+        .rich-html .rich-blank {
+            height: 1em;
+            line-height: inherit;
+            margin: 0 0 4px 0;
+            user-select: none;
+        }
+
+        /* Jeda dari <br><br> beruntun agar tidak kolaps. */
+        .rich-html .rich-br-gap {
+            display: inline-block;
+            height: 1em;
+        }
+
+        /* Kesimpulan tidak lagi hardcode bold — murni mengikuti bold/
+           italic/underline dari rich editor. */
         .section-isi.rich-html.section-kesimpulan {
-            font-weight: bold;
+            font-weight: normal;
         }
 
         /* Isi ICD-O yang dirender server DENGAN judul section sendiri:
@@ -1766,18 +1978,16 @@ whenFeatureEnabled('paLabPrint', function () {
             padding: 0;
         }
 
-        /* CATATAN & SARAN: label + list gantung — baris lanjutan rata di bawah
-           dash pertama ("Catatan: - …" lalu "- …" sejajar di bawahnya).
-           Header dan isi menyatu dalam satu baris, jadi keduanya memakai
-           grup Isi yang sama (⚙️ Gaya → Isi), sama besar dengan isi —
-           sesuai permintaan user 2026-11-06. Seluruh isinya bold. */
+        /* CATATAN & SARAN: label di kiri tetap bold, isi di kanan murni
+           mengikuti rich editor. Fallback halaman lama tetap memakai list
+           gantung (baris lanjutan rata di bawah dash pertama). */
         .section-catatan {
             display: flex;
             align-items: flex-start;
             gap: 8px;
             margin-top: 12px;
             font-size: var(--pa-isi-fs, 5pt);
-            font-weight: bold;
+            font-weight: normal;
             line-height: var(--pa-isi-lh, 1.25);
             text-align: justify;
         }
@@ -1790,12 +2000,18 @@ whenFeatureEnabled('paLabPrint', function () {
             text-transform: uppercase;
         }
 
+        .catatan-body {
+            flex: 1;
+            min-width: 0;
+            font-weight: normal;
+        }
+
         .catatan-list {
             display: flex;
             flex-direction: column;
             gap: 4px;
             min-width: 0;
-            font-weight: bold;
+            font-weight: normal;
         }
 
         .catatan-item {
