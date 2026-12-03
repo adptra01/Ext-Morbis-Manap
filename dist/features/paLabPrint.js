@@ -699,20 +699,23 @@ var __morbis_feature = (() => {
           const isKesimpulan = normTitle(s.title) === "kesimpulan";
           const isIcdo = normTitle(s.title) === "icdo";
           const boldAll = isKesimpulan || isIcdo || normTitle(s.title) === "saran";
+          const hasRomanSibling = !isKesimpulan && s.items.some((sibling) => /^[IVXLC]+\.\s+/i.test(parseIndentedListLine(sibling).trimmed));
           const fs = isKesimpulan ? r.kesimpulan.fs : r.isi.fs;
           const lh = isKesimpulan ? r.kesimpulan.lh : r.isi.lh;
           s.items.forEach((it, i) => {
             const parsed = parseIndentedListLine(it);
             const itemText = isKesimpulan ? parsed.trimmed.trimStart() : parsed.trimmed;
             const mk = isKesimpulan ? null : splitListMarker(itemText);
+            const isSubDash = !isKesimpulan && hasRomanSibling && parsed.indentLevel === 0 && mk !== null && /^[-•–—*]$/.test(mk[0]);
+            const effectiveIndent = isSubDash ? 1 : parsed.indentLevel;
             const hasNumberedSibling = s.items.some((sibling) => {
               const siblingParsed = parseIndentedListLine(sibling);
               return /^[\dIVXLCa-z]+[.)]\s+/i.test(siblingParsed.trimmed);
             });
-            const dashOnly = parsed.indentLevel === 0 && mk !== null && /^[-•–—*]$/.test(mk[0]) && !hasNumberedSibling;
+            const dashOnly = effectiveIndent === 0 && mk !== null && /^[-•–—*]$/.test(mk[0]) && !hasNumberedSibling;
             const plain = dashOnly ? stripBullet(itemText) || mk[1] : itemText;
             const body = boldAll ? "<b>" + applyInlineMarkdown(esc(plain)) + "</b>" : fmtItem(plain);
-            const hang = mk && !dashOnly ? `margin-left:${18 + parsed.indentLevel * 18}pt;text-indent:-18pt;` : parsed.indentLevel > 0 ? `margin-left:${parsed.indentLevel * 18}pt;` : "";
+            const hang = mk && !dashOnly ? `margin-left:${18 + effectiveIndent * 18}pt;text-indent:-18pt;` : effectiveIndent > 0 ? `margin-left:${effectiveIndent * 18}pt;` : "";
             hasilDoc += '<p style="margin:' + (s.para.includes(i) ? "4pt" : "0") + " 0 6pt 0;font-size:" + fs + "pt;line-height:" + lh + ";text-align:justify;" + hang + '">' + body + "</p>";
           });
         }
@@ -740,21 +743,24 @@ var __morbis_feature = (() => {
         const isKesimpulan = normTitle(s.title) === "kesimpulan";
         const isIcdo = normTitle(s.title) === "icdo";
         const boldAll = isKesimpulan || isIcdo || normTitle(s.title) === "saran";
+        const hasRomanSibling = !isKesimpulan && s.items.some((sibling) => /^[IVXLC]+\.\s+/i.test(parseIndentedListLine(sibling).trimmed));
         const isi = '<div class="' + (s.bare ? "section-isi section-isi-bare" : "section-isi") + (isKesimpulan ? " section-kesimpulan" : "") + (isIcdo && !s.bare ? " section-icdo" : "") + '">' + s.items.map((it, i) => {
           const paraCls = s.para.includes(i) ? " item-para" : "";
           const parsed = parseIndentedListLine(it);
-          const indentStyle = parsed.indentLevel > 0 ? ` style="margin-left:${parsed.indentLevel * 18}px;"` : "";
           const itemText = isKesimpulan ? parsed.trimmed.trimStart() : parsed.trimmed;
           const mk = isKesimpulan ? null : splitListMarker(itemText);
+          const isSubDash = !isKesimpulan && hasRomanSibling && parsed.indentLevel === 0 && mk !== null && /^[-•–—*]$/.test(mk[0]);
+          const effectiveIndent = isSubDash ? 1 : parsed.indentLevel;
+          const indentStyle = effectiveIndent > 0 ? ` style="margin-left:${effectiveIndent * 2.8}ch;"` : "";
           const isIntro = !isKesimpulan && !mk && /:\s*$/.test(itemText) && i + 1 < s.items.length && !!splitListMarker(s.items[i + 1]) && s.para.includes(i + 1);
           const hasNumberedSibling = s.items.some((sibling) => {
             const siblingParsed = parseIndentedListLine(sibling);
             return /^[\dIVXLCa-z]+[.)]\s+/i.test(siblingParsed.trimmed);
           });
-          const hideSingleBullet = parsed.indentLevel === 0 && /^[-•–—*]$/.test(mk?.[0] || "") && !hasNumberedSibling;
+          const hideSingleBullet = effectiveIndent === 0 && /^[-•–—*]$/.test(mk?.[0] || "") && !hasNumberedSibling;
           if (mk && !hideSingleBullet) {
             const rest = boldAll ? "<strong>" + applyInlineMarkdown(esc(mk[1])) + "</strong>" : fmtItem(mk[1]);
-            return '<div class="item-list has-marker' + paraCls + '"' + indentStyle + '><span class="item-marker">' + (boldAll ? "<strong>" + esc(mk[0]) + "</strong>" : esc(mk[0])) + "</span><span>" + rest + "</span></div>";
+            return '<div class="item-list has-marker' + (isSubDash ? " sub-dash" : "") + paraCls + '"' + indentStyle + '><span class="item-marker">' + (boldAll ? "<strong>" + esc(mk[0]) + "</strong>" : esc(mk[0])) + "</span><span>" + rest + "</span></div>";
           }
           return '<div class="item-list' + paraCls + (isIntro ? " item-intro" : "") + '"' + indentStyle + ">" + (boldAll ? "<strong>" + applyInlineMarkdown(esc(itemText)) + "</strong>" : fmtItem(itemText)) + "</div>";
         }).join("") + "</div>";
@@ -1143,6 +1149,12 @@ var __morbis_feature = (() => {
            baris lanjutan & antar item sejajar meski lebar penanda beda. */
         .item-list.has-marker {
             position: relative;
+            padding-left: 2.8ch;
+        }
+
+        /* Sub-poin "-" di dalam section Romawi: penanda ikut gutter 2.8ch,
+           teks lanjutan menggantung di 4.8ch (2.8ch + 2ch). */
+        .item-list.has-marker.sub-dash {
             padding-left: 2ch;
         }
 
@@ -1157,7 +1169,7 @@ var __morbis_feature = (() => {
            "Diterima 2 buah jaringan..." di Makroskopik) ikut terindent
            agar sejajar dengan teks setelah Romawi. */
         .section-isi:has(.item-list.has-marker) .item-list:not(.has-marker) {
-            padding-left: 2ch;
+            padding-left: 2.8ch;
         }
 
         /* Baris pengantar yang dipisah baris kosong \u2192 rata kiri. */

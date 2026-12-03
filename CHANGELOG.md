@@ -7,6 +7,16 @@
 
 ---
 
+## 2026-12-03
+
+### ✨ feat
+
+- add PA rich text mixed lists (`2e0d181`)
+
+### 📌 misc
+
+- perbaikan block I. (`9ef78c9`)
+
 ## 2026-12-01
 
 ### ✨ feat
@@ -2422,4 +2432,4 @@
 
 - first commit (`a943d05`)
 
-<!-- changelog-upto: 932d0755dbc29667cb0e4c5ae151d35b66f4830a -->
+<!-- changelog-upto: e8a7c46b4c9c2801f9da5ec420b54063c4a26e32 -->
