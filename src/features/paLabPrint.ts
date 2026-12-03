@@ -1417,13 +1417,30 @@ whenFeatureEnabled('paLabPrint', function () {
             })
             .join('');
           if (isCatatan(s.title)) {
+            const rowsRaw = s.items.length ? s.items : ['Tidak ada'];
+            const catBody = rowsRaw
+              .map((it, i) => {
+                const paraCls = s.para.includes(i) ? ' item-para' : '';
+                const text = stripBullet(it) || 'Tidak ada';
+                return (
+                  '<div class="catatan-item' +
+                  paraCls +
+                  '">' +
+                  '<span class="catatan-dash">-</span>' +
+                  '<span><strong>' +
+                  applyInlineMarkdown(esc(text)) +
+                  '</strong></span>' +
+                  '</div>'
+                );
+              })
+              .join('');
             return (
               '<div class="section-catatan">' +
               '<span class="catatan-label">' +
               esc(label.toUpperCase()) +
               ':</span>' +
-              '<div class="catatan-body">' +
-              bodyHtml +
+              '<div class="catatan-list">' +
+              catBody +
               '</div>' +
               '</div>'
             );

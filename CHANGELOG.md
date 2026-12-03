@@ -15,6 +15,7 @@
 
 ### 📌 misc
 
+- tampilkan nilai Catatan dan ICD-O di samping judul (`0ab993d`)
 - perketat hint PA, panduan, dan dukung marker --- (`66d680a`)
 - tambah panduan input PA dan flush baris DD setelah paragraf (`804273c`)
 - rapikan judul Catatan/Saran/ICD-O dan baris kosong cetak PA (`c800c92`)
@@ -2449,4 +2450,4 @@
 
 - first commit (`a943d05`)
 
-<!-- changelog-upto: 21f82f11f050e4e551aa5a4ce60299e36293c223 -->
+<!-- changelog-upto: 88ef2644a8804b51f3d36ff2f3926add38268212 -->
