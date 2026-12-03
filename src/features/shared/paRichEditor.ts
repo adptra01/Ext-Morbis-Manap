@@ -183,21 +183,23 @@ export function attachPaRichEditor(textarea: HTMLTextAreaElement): void {
   if (!textarea || textarea.dataset.paRichAttached === '1') return;
   textarea.dataset.paRichAttached = '1';
 
+  const inDistribusi = !!textarea.closest('#tblDistribusi');
+
   const parentDiv = textarea.parentElement;
-  if (parentDiv?.classList.contains('flex')) {
+  if (inDistribusi && parentDiv?.classList.contains('flex')) {
     parentDiv.style.width = '100%';
     parentDiv.style.display = 'block';
   }
 
   const parentTd = textarea.closest('td');
-  if (parentTd) {
+  if (inDistribusi && parentTd) {
     parentTd.style.minWidth = '420px';
     parentTd.style.verticalAlign = 'top';
   }
 
   const wrapper = document.createElement('div');
   wrapper.style.cssText =
-    'width:100%; box-sizing:border-box; border:1px solid #cbd5e1; border-radius:6px; background:#fff; margin-top:4px; font-family:Arial,sans-serif; font-weight:normal; text-align:left;';
+    'display:block; width:100%; max-width:100%; box-sizing:border-box; border:1px solid #cbd5e1; border-radius:6px; background:#fff; margin-top:4px; font-family:Arial,sans-serif; font-weight:normal; text-align:left; position:static; float:none; clear:both;';
 
   const toolbar = document.createElement('div');
   toolbar.style.cssText =
@@ -377,7 +379,7 @@ export function attachPaRichEditor(textarea: HTMLTextAreaElement): void {
   textarea.style.display = 'none';
   wrapper.appendChild(toolbar);
   wrapper.appendChild(editor);
-  textarea.parentNode?.insertBefore(wrapper, textarea.nextSibling);
+  textarea.insertAdjacentElement('beforebegin', wrapper);
 
   const disabledObserver = new MutationObserver(syncFromExternalTextarea);
   disabledObserver.observe(textarea, {
