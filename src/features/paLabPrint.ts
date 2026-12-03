@@ -1187,35 +1187,25 @@ whenFeatureEnabled('paLabPrint', function () {
       for (const s of sections) {
         if (isSide(s.title)) {
           const rows = s.items.length ? s.items : ['Tidak ada'];
-          // value 1 baris → tanpa "-" (permintaan user); >1 baris → "- ".
-          // Header + isi Saran/Catatan menyatu → grup Isi yang sama (user 2026-11-06).
-          const multi = rows.length > 1;
-          const label = isSaran(s.title) ? 'SARAN:' : 'CATATAN:';
-          const bodyHtml =
-            s.rawHtml && s.rawHtml.trim()
-              ? toWordRichHtml(s.rawHtml)
-              : rows
-                  .map(
-                    (it) =>
-                      (multi ? '- ' : '') +
-                      applyInlineMarkdown(esc(stripBullet(it) || 'Tidak ada')),
-                  )
-                  .join('<br>');
+          const label = isSaran(s.title) ? 'SARAN' : 'CATATAN';
+          const bodyHtml = rows
+            .map((it) => '<b>' + applyInlineMarkdown(esc(stripBullet(it) || 'Tidak ada')) + '</b>')
+            .join('<br>');
           hasilDoc +=
-            '<table border="0" cellspacing="0" cellpadding="2"><tr>' +
-            '<td valign="top" style="font-size:' +
-            r.isi.fs +
+            '<p style="margin:12pt 0 0 0;font-size:' +
+            r.judul.fs +
             'pt;line-height:' +
-            r.isi.lh +
-            ';"><b>' +
+            r.judul.lh +
+            ';"><b><u>' +
             label +
-            '</b></td><td valign="top" style="font-size:' +
+            '</u></b></p>' +
+            '<div style="margin:0 0 6pt 0;font-size:' +
             r.isi.fs +
             'pt;line-height:' +
             r.isi.lh +
-            ';font-weight:bold;">' +
+            ';font-weight:bold;text-align:justify;">' +
             bodyHtml +
-            '</td></tr></table>';
+            '</div>';
           continue;
         }
         if (s.bare) {
@@ -1234,15 +1224,16 @@ whenFeatureEnabled('paLabPrint', function () {
           });
           continue;
         }
-        // Header Makroskopik/Mikroskopik/Kesimpulan bergaris bawah di Word
-        // juga (user 2026-11-06) — section lain tetap tanpa garis.
-        // Header ICD-O menyatu dengan isinya → grup Isi (bukan Judul).
-        const uOn = ['makroskopik', 'mikroskopik', 'kesimpulan'].includes(normTitle(s.title));
-        const isIcdoH = normTitle(s.title) === 'icdo';
+        // Header section utama bergaris bawah dan sejajar kiri seperti judul lain.
+        const uOn = ['makroskopik', 'mikroskopik', 'kesimpulan', 'icdo'].includes(
+          normTitle(s.title),
+        );
         hasilDoc +=
           '<p style="margin:12pt 0 0 0;font-size:' +
-          (isIcdoH ? r.isi.fs : r.judul.fs) +
-          'pt;"><b>' +
+          r.judul.fs +
+          'pt;line-height:' +
+          r.judul.lh +
+          ';"><b>' +
           (uOn ? '<u>' : '') +
           esc(s.title.toUpperCase()) +
           (uOn ? '</u>' : '') +
@@ -1295,19 +1286,27 @@ whenFeatureEnabled('paLabPrint', function () {
             const siblingParsed = parseIndentedListLine(sibling);
             return /^[\dIVXLCa-z]+[.)]\s+/i.test(siblingParsed.trimmed);
           });
+          const isPara = s.para.includes(i);
           const dashOnly =
             effectiveIndent === 0 && mk !== null && /^[-•–—*]$/.test(mk[0]) && !hasNumberedSibling;
           const plain = dashOnly ? stripBullet(itemText) || mk[1] : itemText;
           const body = boldAll ? '<b>' + applyInlineMarkdown(esc(plain)) + '</b>' : fmtItem(plain);
+          const isIntro =
+            (!mk &&
+              /:\s*$/.test(itemText) &&
+              i + 1 < s.items.length &&
+              !!splitListMarker(s.items[i + 1]) &&
+              s.para.includes(i + 1)) ||
+            (isPara && !mk);
           const hang =
             mk && !dashOnly
               ? `margin-left:${18 + effectiveIndent * 18}pt;text-indent:-18pt;`
-              : effectiveIndent > 0
+              : effectiveIndent > 0 && !isIntro
                 ? `margin-left:${effectiveIndent * 18}pt;`
                 : '';
           hasilDoc +=
             '<p style="margin:' +
-            (s.para.includes(i) ? '4pt' : '0') +
+            (isPara ? '10pt' : '0') +
             ' 0 6pt 0;font-size:' +
             fs +
             'pt;line-height:' +
@@ -1395,41 +1394,29 @@ whenFeatureEnabled('paLabPrint', function () {
         // Bullet dinormalisasi ke "- " HANYA bila >1 baris; value
         // 1 baris tampil polos tanpa "-" (permintaan user 2026-11-06).
         if (isSide(s.title)) {
-          const label = sideLabel(s.title);
-          // Rich editor: isi Catatan/Saran dirender apa adanya; label tetap
-          // bold kapital. Tanpa rawHtml (halaman lama) pakai list gantung.
-          if (s.rawHtml && s.rawHtml.trim()) {
-            return (
-              '<div class="section-catatan">' +
-              '<span class="catatan-label">' +
-              label +
-              '</span>' +
-              '<div class="catatan-body rich-html">' +
-              s.rawHtml +
-              '</div>' +
-              '</div>'
-            );
-          }
+          const label = sideLabel(s.title).replace(/:$/, '');
           const rows = s.items.length ? s.items : ['Tidak ada'];
-          const multi = rows.length > 1;
           return (
-            '<div class="section-catatan">' +
-            '<span class="catatan-label">' +
-            label +
-            '</span>' +
-            '<div class="catatan-list">' +
+            '<div class="section-judul u">' +
+            esc(label.toUpperCase()) +
+            '</div>' +
+            '<div class="section-isi section-kesimpulan">' +
             rows
-              .map((it) => {
-                const body =
-                  '<span>' + applyInlineMarkdown(esc(stripBullet(it) || 'Tidak ada')) + '</span>';
-                return multi
-                  ? '<div class="catatan-item"><span class="catatan-dash">-</span>' +
-                      body +
-                      '</div>'
-                  : '<div class="catatan-item">' + body + '</div>';
+              .map((it, i) => {
+                const paraCls = s.para.includes(i) ? ' item-para' : '';
+                const text = stripBullet(it) || 'Tidak ada';
+                return (
+                  '<div class="item-list' +
+                  paraCls +
+                  (paraCls ? ' item-intro' : '') +
+                  '">' +
+                  '<strong>' +
+                  applyInlineMarkdown(esc(text)) +
+                  '</strong>' +
+                  '</div>'
+                );
               })
               .join('') +
-            '</div>' +
             '</div>'
           );
         }
@@ -1490,11 +1477,12 @@ whenFeatureEnabled('paLabPrint', function () {
                 // bernomor berikutnya → rata kiri (tidak ikut indent).
                 // Bila tanpa baris kosong, tetap mengikuti indent item.
                 const isIntro =
-                  !mk &&
-                  /:\s*$/.test(itemText) &&
-                  i + 1 < s.items.length &&
-                  !!splitListMarker(s.items[i + 1]) &&
-                  s.para.includes(i + 1);
+                  (!mk &&
+                    /:\s*$/.test(itemText) &&
+                    i + 1 < s.items.length &&
+                    !!splitListMarker(s.items[i + 1]) &&
+                    s.para.includes(i + 1)) ||
+                  (!!paraCls && !mk);
                 // Section 1 baris ber-dash → tampil polos tanpa "-"
                 // (permintaan user 2026-11-06).
                 const hasNumberedSibling = s.items.some((sibling) => {
@@ -1537,10 +1525,9 @@ whenFeatureEnabled('paLabPrint', function () {
             '</div>';
         }
         if (s.bare) return isi;
-        // Header Makroskopik/Mikroskopik/Kesimpulan bergaris bawah (user 2026-11-06).
-        // Header ICD-O menyatu dengan isinya → grup Isi (kelas 'i').
+        // Header section utama bergaris bawah dan sejajar kiri seperti judul lain.
         const nt = normTitle(s.title);
-        const u = ['makroskopik', 'mikroskopik', 'kesimpulan'].includes(nt) ? ' u' : '';
+        const u = ['makroskopik', 'mikroskopik', 'kesimpulan', 'icdo'].includes(nt) ? ' u' : '';
         const icls = nt === 'icdo' ? ' i' : '';
         return '<div class="section-judul' + u + icls + '">' + esc(s.title) + '</div>' + isi;
       })
@@ -2063,11 +2050,10 @@ whenFeatureEnabled('paLabPrint', function () {
             line-height: var(--pa-isi-lh, 1.25);
         }
 
-        /* Header ICD-O berjudul menyatu dengan isinya → grup Isi
-           (bukan Judul), supaya header+isi sama besar. */
+        /* Header ICD-O sejajar dengan judul section lain. */
         .section-judul.i {
-            font-size: var(--pa-isi-fs, 5pt);
-            line-height: var(--pa-isi-lh, 1.25);
+            font-size: var(--pa-judul-fs, 6pt);
+            line-height: var(--pa-judul-lh, 1.2);
         }
 
         /* Hanging indent: baris bernomor/berpoin — penanda di kolom
@@ -2109,9 +2095,9 @@ whenFeatureEnabled('paLabPrint', function () {
             margin-bottom: 6px;
         }
 
-        /* Awal paragraf baru (baris kosong di input): gap rapat. */
+        /* Awal paragraf baru (baris kosong di input): jeda baris kosong. */
         .item-list.item-para {
-            margin-top: 4px;
+            margin-top: 10px;
         }
 
         /* ICD-O tanpa judul (bare, id=154696): "ICD-O : …" saja tanpa

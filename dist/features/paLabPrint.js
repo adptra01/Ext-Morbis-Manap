@@ -972,12 +972,9 @@ var __morbis_feature = (() => {
         for (const s of sections) {
           if (isSide(s.title)) {
             const rows = s.items.length ? s.items : ["Tidak ada"];
-            const multi = rows.length > 1;
-            const label = isSaran(s.title) ? "SARAN:" : "CATATAN:";
-            const bodyHtml = s.rawHtml && s.rawHtml.trim() ? toWordRichHtml(s.rawHtml) : rows.map(
-              (it) => (multi ? "- " : "") + applyInlineMarkdown(esc(stripBullet(it) || "Tidak ada"))
-            ).join("<br>");
-            hasilDoc += '<table border="0" cellspacing="0" cellpadding="2"><tr><td valign="top" style="font-size:' + r.isi.fs + "pt;line-height:" + r.isi.lh + ';"><b>' + label + '</b></td><td valign="top" style="font-size:' + r.isi.fs + "pt;line-height:" + r.isi.lh + ';font-weight:bold;">' + bodyHtml + "</td></tr></table>";
+            const label = isSaran(s.title) ? "SARAN" : "CATATAN";
+            const bodyHtml = rows.map((it) => "<b>" + applyInlineMarkdown(esc(stripBullet(it) || "Tidak ada")) + "</b>").join("<br>");
+            hasilDoc += '<p style="margin:12pt 0 0 0;font-size:' + r.judul.fs + "pt;line-height:" + r.judul.lh + ';"><b><u>' + label + '</u></b></p><div style="margin:0 0 6pt 0;font-size:' + r.isi.fs + "pt;line-height:" + r.isi.lh + ';font-weight:bold;text-align:justify;">' + bodyHtml + "</div>";
             continue;
           }
           if (s.bare) {
@@ -986,9 +983,10 @@ var __morbis_feature = (() => {
             });
             continue;
           }
-          const uOn = ["makroskopik", "mikroskopik", "kesimpulan"].includes(normTitle(s.title));
-          const isIcdoH = normTitle(s.title) === "icdo";
-          hasilDoc += '<p style="margin:12pt 0 0 0;font-size:' + (isIcdoH ? r.isi.fs : r.judul.fs) + 'pt;"><b>' + (uOn ? "<u>" : "") + esc(s.title.toUpperCase()) + (uOn ? "</u>" : "") + "</b></p>";
+          const uOn = ["makroskopik", "mikroskopik", "kesimpulan", "icdo"].includes(
+            normTitle(s.title)
+          );
+          hasilDoc += '<p style="margin:12pt 0 0 0;font-size:' + r.judul.fs + "pt;line-height:" + r.judul.lh + ';"><b>' + (uOn ? "<u>" : "") + esc(s.title.toUpperCase()) + (uOn ? "</u>" : "") + "</b></p>";
           const isKesimpulan = normTitle(s.title) === "kesimpulan";
           const isIcdo = normTitle(s.title) === "icdo";
           const boldAll = isIcdo || isKesimpulan;
@@ -1013,11 +1011,13 @@ var __morbis_feature = (() => {
               const siblingParsed = parseIndentedListLine(sibling);
               return /^[\dIVXLCa-z]+[.)]\s+/i.test(siblingParsed.trimmed);
             });
+            const isPara = s.para.includes(i);
             const dashOnly = effectiveIndent === 0 && mk !== null && /^[-•–—*]$/.test(mk[0]) && !hasNumberedSibling;
             const plain = dashOnly ? stripBullet(itemText) || mk[1] : itemText;
             const body = boldAll ? "<b>" + applyInlineMarkdown(esc(plain)) + "</b>" : fmtItem(plain);
-            const hang = mk && !dashOnly ? `margin-left:${18 + effectiveIndent * 18}pt;text-indent:-18pt;` : effectiveIndent > 0 ? `margin-left:${effectiveIndent * 18}pt;` : "";
-            hasilDoc += '<p style="margin:' + (s.para.includes(i) ? "4pt" : "0") + " 0 6pt 0;font-size:" + fs + "pt;line-height:" + lh + ";text-align:justify;" + hang + '">' + body + "</p>";
+            const isIntro = !mk && /:\s*$/.test(itemText) && i + 1 < s.items.length && !!splitListMarker(s.items[i + 1]) && s.para.includes(i + 1) || isPara && !mk;
+            const hang = mk && !dashOnly ? `margin-left:${18 + effectiveIndent * 18}pt;text-indent:-18pt;` : effectiveIndent > 0 && !isIntro ? `margin-left:${effectiveIndent * 18}pt;` : "";
+            hasilDoc += '<p style="margin:' + (isPara ? "10pt" : "0") + " 0 6pt 0;font-size:" + fs + "pt;line-height:" + lh + ";text-align:justify;" + hang + '">' + body + "</p>";
           });
         }
         const doc = '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8"><title>' + esc(judul) + '</title></head><body style="font-family:Arial,sans-serif;font-size:' + r.isi.fs + "pt;line-height:" + r.isi.lh + ';"><table border="0" width="100%" cellspacing="0" cellpadding="4"><tr><td width="110" valign="middle"><img src="' + logo + '" width="90"></td><td align="center">' + kopLines.slice(0, 3).map((l) => '<b style="font-size:' + r.kop.fs + 'pt;">' + esc(l) + "</b>").join("<br>") + '<br><span style="font-size:' + r.alamatFs + 'pt;">' + addrLines.map((l) => esc(l)).join("<br>") + '</span></td></tr></table><hr><p align="center" style="font-size:' + r.judulLapFs + 'pt;"><b><u>' + esc(judul.toUpperCase()) + '</u></b></p><table border="0" cellspacing="0" cellpadding="2" style="font-size:' + r.pasien.fs + "pt;line-height:" + r.pasien.lh + ';">' + infoTbl + "</table>" + hasilDoc + '<table border="0" width="100%" cellspacing="0" cellpadding="0" style="font-size:' + r.ttd.fs + "pt;line-height:" + r.ttd.lh + ';"><tr><td width="60%"></td><td align="center"><p style="margin:0 0 6pt 0;">' + esc(thanks) + '</p><p style="margin:0 0 6pt 0;">' + esc(dateLine) + "</p>" + (qr ? '<p style="margin:0 0 6pt 0;"><img src="' + qr + '" width="80" height="80"></p>' : "") + '<p style="margin:0 0 6pt 0;"><b>' + esc(docName) + '</b></p><p style="margin:0 0 6pt 0;">' + esc(nip) + "</p></td></tr></table></body></html>";
@@ -1034,16 +1034,13 @@ var __morbis_feature = (() => {
       }
       const hasilHtml = sections.map((s) => {
         if (isSide(s.title)) {
-          const label = sideLabel(s.title);
-          if (s.rawHtml && s.rawHtml.trim()) {
-            return '<div class="section-catatan"><span class="catatan-label">' + label + '</span><div class="catatan-body rich-html">' + s.rawHtml + "</div></div>";
-          }
+          const label = sideLabel(s.title).replace(/:$/, "");
           const rows = s.items.length ? s.items : ["Tidak ada"];
-          const multi = rows.length > 1;
-          return '<div class="section-catatan"><span class="catatan-label">' + label + '</span><div class="catatan-list">' + rows.map((it) => {
-            const body = "<span>" + applyInlineMarkdown(esc(stripBullet(it) || "Tidak ada")) + "</span>";
-            return multi ? '<div class="catatan-item"><span class="catatan-dash">-</span>' + body + "</div>" : '<div class="catatan-item">' + body + "</div>";
-          }).join("") + "</div></div>";
+          return '<div class="section-judul u">' + esc(label.toUpperCase()) + '</div><div class="section-isi section-kesimpulan">' + rows.map((it, i) => {
+            const paraCls = s.para.includes(i) ? " item-para" : "";
+            const text = stripBullet(it) || "Tidak ada";
+            return '<div class="item-list' + paraCls + (paraCls ? " item-intro" : "") + '"><strong>' + applyInlineMarkdown(esc(text)) + "</strong></div>";
+          }).join("") + "</div>";
         }
         const isKesimpulan = normTitle(s.title) === "kesimpulan";
         const isIcdo = normTitle(s.title) === "icdo";
@@ -1065,7 +1062,7 @@ var __morbis_feature = (() => {
             const isSubDash = hasRomanSibling && parsed.indentLevel === 0 && isSingleDash && !isDoubleDash;
             const effectiveIndent = isDoubleDash ? hasRomanSibling ? 2 : 1 : isSubDash ? 1 : parsed.indentLevel;
             const indentStyle = effectiveIndent > 0 ? ` style="margin-left:${effectiveIndent * 2.8}ch;"` : "";
-            const isIntro = !mk && /:\s*$/.test(itemText) && i + 1 < s.items.length && !!splitListMarker(s.items[i + 1]) && s.para.includes(i + 1);
+            const isIntro = !mk && /:\s*$/.test(itemText) && i + 1 < s.items.length && !!splitListMarker(s.items[i + 1]) && s.para.includes(i + 1) || !!paraCls && !mk;
             const hasNumberedSibling = s.items.some((sibling) => {
               const siblingParsed = parseIndentedListLine(sibling);
               return /^[\dIVXLCa-z]+[.)]\s+/i.test(siblingParsed.trimmed);
@@ -1080,7 +1077,7 @@ var __morbis_feature = (() => {
         }
         if (s.bare) return isi;
         const nt = normTitle(s.title);
-        const u = ["makroskopik", "mikroskopik", "kesimpulan"].includes(nt) ? " u" : "";
+        const u = ["makroskopik", "mikroskopik", "kesimpulan", "icdo"].includes(nt) ? " u" : "";
         const icls = nt === "icdo" ? " i" : "";
         return '<div class="section-judul' + u + icls + '">' + esc(s.title) + "</div>" + isi;
       }).join("");
@@ -1500,11 +1497,10 @@ var __morbis_feature = (() => {
             line-height: var(--pa-isi-lh, 1.25);
         }
 
-        /* Header ICD-O berjudul menyatu dengan isinya \u2192 grup Isi
-           (bukan Judul), supaya header+isi sama besar. */
+        /* Header ICD-O sejajar dengan judul section lain. */
         .section-judul.i {
-            font-size: var(--pa-isi-fs, 5pt);
-            line-height: var(--pa-isi-lh, 1.25);
+            font-size: var(--pa-judul-fs, 6pt);
+            line-height: var(--pa-judul-lh, 1.2);
         }
 
         /* Hanging indent: baris bernomor/berpoin \u2014 penanda di kolom
@@ -1546,9 +1542,9 @@ var __morbis_feature = (() => {
             margin-bottom: 6px;
         }
 
-        /* Awal paragraf baru (baris kosong di input): gap rapat. */
+        /* Awal paragraf baru (baris kosong di input): jeda baris kosong. */
         .item-list.item-para {
-            margin-top: 4px;
+            margin-top: 10px;
         }
 
         /* ICD-O tanpa judul (bare, id=154696): "ICD-O : \u2026" saja tanpa
