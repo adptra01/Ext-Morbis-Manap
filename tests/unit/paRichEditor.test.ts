@@ -65,22 +65,40 @@ describe('paRichEditor', () => {
     expect(detectLineKind('• Hasil')).toEqual({ kind: 'dot', value: '•' });
   });
 
-  it('hanya meningkatkan tiga textarea hasil PA dalam tblDistribusi', () => {
+  it('meningkatkan textarea hasil PA yang didukung, termasuk saran dan catatan', () => {
     document.body.innerHTML = `
       <table id="tblDistribusi">
         <tr><td><textarea name="hasil[1][makroskopis]"></textarea></td></tr>
         <tr><td><textarea name="hasil[2][mikroskopis]"></textarea></td></tr>
         <tr><td><textarea name="hasil[1][kesimpulan]"></textarea></td></tr>
         <tr><td><textarea name="hasil[1][saran]"></textarea></td></tr>
+        <tr><td><textarea name="hasil[1][catatan]"></textarea></td></tr>
       </table>
       <textarea name="keterangan_klinis"></textarea>`;
 
     initPaRichEditors();
 
     const textareas = Array.from(document.querySelectorAll('textarea'));
-    expect(textareas.slice(0, 3).every((textarea) => textarea.style.display === 'none')).toBe(true);
-    expect(textareas.slice(3).every((textarea) => textarea.style.display !== 'none')).toBe(true);
-    expect(document.querySelectorAll('#tblDistribusi [contenteditable="true"]')).toHaveLength(3);
+    expect(textareas.slice(0, 5).every((textarea) => textarea.style.display === 'none')).toBe(true);
+    expect(textareas[5].style.display).not.toBe('none');
+    expect(document.querySelectorAll('#tblDistribusi [contenteditable="true"]')).toHaveLength(5);
+  });
+
+  it('meningkatkan textarea Saran dan Catatan form atas di luar tblDistribusi', () => {
+    document.body.innerHTML = `
+      <table class="form-atas">
+        <tr><td>Saran</td><td><textarea name="saran"></textarea></td></tr>
+        <tr><td>Catatan</td><td><textarea id="catatan" name="catatan"></textarea></td></tr>
+        <tr><td>Keterangan Klinis</td><td><textarea name="keterangan_klinis"></textarea></td></tr>
+      </table>`;
+
+    initPaRichEditors();
+
+    const [saran, catatan, klinis] = Array.from(document.querySelectorAll('textarea'));
+    expect(saran.style.display).toBe('none');
+    expect(catatan.style.display).toBe('none');
+    expect(klinis.style.display).not.toBe('none');
+    expect(document.querySelectorAll('[contenteditable="true"]')).toHaveLength(2);
   });
 
   it('mereset style bawaan dan mengikuti status/value yang diubah Morbis', async () => {

@@ -239,7 +239,13 @@ var __morbis_feature = (() => {
   var VALID_PA_EDITOR_SELECTOR = [
     '#tblDistribusi textarea[name$="[makroskopis]"]',
     '#tblDistribusi textarea[name$="[mikroskopis]"]',
-    '#tblDistribusi textarea[name$="[kesimpulan]"]'
+    '#tblDistribusi textarea[name$="[kesimpulan]"]',
+    '#tblDistribusi textarea[name$="[catatan]"]',
+    '#tblDistribusi textarea[name$="[saran]"]',
+    'textarea[name="catatan"]',
+    'textarea[name="saran"]',
+    "textarea#catatan",
+    "textarea#saran"
   ].join(", ");
   function detectLineKind(text) {
     const match = text.match(MARKER_REGEX);
@@ -551,11 +557,29 @@ var __morbis_feature = (() => {
     }
     syncFromExternalTextarea();
   }
+  function isFormAtasPaNoteTextarea(textarea) {
+    if (textarea.closest("#tblDistribusi")) return false;
+    const name = (textarea.name || "").toLowerCase();
+    const id = (textarea.id || "").toLowerCase();
+    if (/(^|[_.[\]-])(catatan|saran)([_.[\]-]|$)/.test(name + " " + id)) return true;
+    const idEsc = typeof CSS !== "undefined" && CSS.escape ? CSS.escape(textarea.id) : textarea.id;
+    const labelText = ((textarea.id ? document.querySelector(`label[for="${idEsc}"]`)?.textContent : "") || "").trim().toLowerCase();
+    if (/^(catatan|saran)\b/.test(labelText)) return true;
+    const cellLabel = (textarea.closest("tr")?.querySelector("td,th")?.textContent || "").trim().toLowerCase();
+    return /^(catatan|saran)\b/.test(cellLabel);
+  }
   function initPaRichEditors(root = document) {
-    root.querySelectorAll(VALID_PA_EDITOR_SELECTOR).forEach((textarea) => {
+    const seen = /* @__PURE__ */ new Set();
+    const consider = (textarea) => {
+      if (seen.has(textarea)) return;
+      seen.add(textarea);
       if (!textarea.isConnected || textarea.style.display === "none") return;
       if (textarea.dataset.paRichAttached === "1") return;
       attachPaRichEditor(textarea);
+    };
+    root.querySelectorAll(VALID_PA_EDITOR_SELECTOR).forEach(consider);
+    root.querySelectorAll("textarea").forEach((textarea) => {
+      if (isFormAtasPaNoteTextarea(textarea)) consider(textarea);
     });
   }
 

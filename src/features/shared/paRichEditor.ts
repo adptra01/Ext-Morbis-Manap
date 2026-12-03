@@ -6,6 +6,12 @@ const VALID_PA_EDITOR_SELECTOR = [
   '#tblDistribusi textarea[name$="[makroskopis]"]',
   '#tblDistribusi textarea[name$="[mikroskopis]"]',
   '#tblDistribusi textarea[name$="[kesimpulan]"]',
+  '#tblDistribusi textarea[name$="[catatan]"]',
+  '#tblDistribusi textarea[name$="[saran]"]',
+  'textarea[name="catatan"]',
+  'textarea[name="saran"]',
+  'textarea#catatan',
+  'textarea#saran',
 ].join(', ');
 
 export function detectLineKind(text: string): { kind: ListKind; value: string } | null {
@@ -391,10 +397,39 @@ export function attachPaRichEditor(textarea: HTMLTextAreaElement): void {
   syncFromExternalTextarea();
 }
 
+function isFormAtasPaNoteTextarea(textarea: HTMLTextAreaElement): boolean {
+  if (textarea.closest('#tblDistribusi')) return false;
+  const name = (textarea.name || '').toLowerCase();
+  const id = (textarea.id || '').toLowerCase();
+  if (/(^|[_.[\]-])(catatan|saran)([_.[\]-]|$)/.test(name + ' ' + id)) return true;
+
+  const idEsc = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(textarea.id) : textarea.id;
+  const labelText = (
+    (textarea.id ? document.querySelector(`label[for="${idEsc}"]`)?.textContent : '') || ''
+  )
+    .trim()
+    .toLowerCase();
+  if (/^(catatan|saran)\b/.test(labelText)) return true;
+
+  const cellLabel = (textarea.closest('tr')?.querySelector('td,th')?.textContent || '')
+    .trim()
+    .toLowerCase();
+  return /^(catatan|saran)\b/.test(cellLabel);
+}
+
 export function initPaRichEditors(root: ParentNode = document): void {
-  root.querySelectorAll<HTMLTextAreaElement>(VALID_PA_EDITOR_SELECTOR).forEach((textarea) => {
+  const seen = new Set<HTMLTextAreaElement>();
+  const consider = (textarea: HTMLTextAreaElement): void => {
+    if (seen.has(textarea)) return;
+    seen.add(textarea);
     if (!textarea.isConnected || textarea.style.display === 'none') return;
     if (textarea.dataset.paRichAttached === '1') return;
     attachPaRichEditor(textarea);
+  };
+
+  root.querySelectorAll<HTMLTextAreaElement>(VALID_PA_EDITOR_SELECTOR).forEach(consider);
+
+  root.querySelectorAll<HTMLTextAreaElement>('textarea').forEach((textarea) => {
+    if (isFormAtasPaNoteTextarea(textarea)) consider(textarea);
   });
 }

@@ -15,6 +15,7 @@
 
 ### 📌 misc
 
+- rapikan baris kosong rich editor dan format Catatan/Saran (`8d59c86`)
 - render rich editor dan hanging indent Kesimpulan (`bf0df71`)
 - rapikan indentasi sub-poin hasil PA (`4ad868d`)
 - perbaikan block I. (`9ef78c9`)
@@ -2434,4 +2435,4 @@
 
 - first commit (`a943d05`)
 
-<!-- changelog-upto: edf3ceb6c418188fd2dc0bc9a9fde3145df4c01b -->
+<!-- changelog-upto: 8bfcceb414ec0b630f3885dffbe6347b85660b4d -->
