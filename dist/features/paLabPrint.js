@@ -183,7 +183,15 @@ var __morbis_feature = (() => {
   }
 
   // src/features/shared/paList.ts
-  var MARKER_RE = /^(\(?[IVXLC]+[.)]|\d+[.)]|[-•–—*])\s+/;
+  var MARKER_RE = /^(\(?[IVXLC]+[.)]|\d+[.)]|[a-z][.)]|[-•–—*])\s+/i;
+  function parseIndentedListLine(rawLine) {
+    const leadingSpaces = rawLine.match(/^( +)/)?.[1].length ?? 0;
+    const indentLevel = Math.floor(leadingSpaces / 2);
+    return {
+      indentLevel,
+      trimmed: rawLine.slice(indentLevel * 2)
+    };
+  }
   function splitListMarker(text) {
     const t = text ?? "";
     const m = t.match(MARKER_RE);
@@ -246,6 +254,11 @@ var __morbis_feature = (() => {
       }
       return NAMED_ENTITIES[body.toLowerCase()] ?? match;
     });
+  }
+
+  // src/features/shared/paInline.ts
+  function applyInlineMarkdown(escapedHtml) {
+    return escapedHtml.replace(/\*\*\*(.+?)\*\*\*/g, "<strong><em>$1</em></strong>").replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>").replace(/(?<!\*)\*(?!\s)([^*\n]+?)(?<!\s)\*(?!\*)/g, "<em>$1</em>").replace(/__(.+?)__/g, "<u>$1</u>");
   }
 
   // src/features/paLabPrint.ts
@@ -381,7 +394,13 @@ var __morbis_feature = (() => {
         tmp.innerHTML = td.innerHTML;
         tmp.querySelector(".section-title")?.remove();
         const paras = tmp.innerHTML.replace(/\r\n?/g, "\n").replace(/<br\s*\/?>[ \t]*\n?/gi, "\n").replace(/\n(?:[ \t]*\n)+/g, "\u2028").split("\u2028").map(
-          (block) => block.split(/<br\s*\/?>|\n/).map((l) => cleanPhpNoise(l.replace(/<[^>]+>/g, " "))).filter(Boolean)
+          (block) => block.split(/<br\s*\/?>|\n/).map((l) => {
+            const plain = l.replace(/&nbsp;/gi, " ").replace(/&#160;/gi, " ").replace(/<[^>]+>/g, " ");
+            const leading = plain.match(/^( +)/)?.[1].length ?? 0;
+            const indentLevel = Math.floor(leading / 2);
+            const cleaned = cleanPhpNoise(plain.trimStart());
+            return indentLevel > 0 ? "  ".repeat(indentLevel) + cleaned : cleaned;
+          }).filter(Boolean)
         ).filter((b) => b.length);
         const items = [];
         const paraIdx = [];
@@ -580,7 +599,7 @@ var __morbis_feature = (() => {
       ).join("");
       const fmtItem = (it) => (
         // Baris ICD-O tampil bold seperti prototype (ICD-0: 8210/0 …).
-        /^icd-?o\s*:/i.test(it) ? "<strong>" + esc(it) + "</strong>" : esc(it)
+        /^icd-?o\s*:/i.test(it) ? "<strong>" + applyInlineMarkdown(esc(it)) + "</strong>" : applyInlineMarkdown(esc(it))
       );
       const isCatatan = (t) => /^catatan/i.test(t.trim());
       const isSaran = (t) => /^saran/i.test(t.trim());
@@ -622,7 +641,7 @@ var __morbis_feature = (() => {
             const multi = rows.length > 1;
             const label = isSaran(s.title) ? "SARAN:" : "CATATAN:";
             hasilDoc += '<table border="0" cellspacing="0" cellpadding="2"><tr><td valign="top" style="font-size:' + r.isi.fs + "pt;line-height:" + r.isi.lh + ';"><b>' + label + '</b></td><td valign="top" style="font-size:' + r.isi.fs + "pt;line-height:" + r.isi.lh + ';">' + rows.map(
-              (it) => (multi ? "- " : "") + "<b>" + esc(stripBullet(it) || "Tidak ada") + "</b>"
+              (it) => (multi ? "- " : "") + "<b>" + applyInlineMarkdown(esc(stripBullet(it) || "Tidak ada")) + "</b>"
             ).join("<br>") + "</td></tr></table>";
             continue;
           }
@@ -641,12 +660,17 @@ var __morbis_feature = (() => {
           const fs = isKesimpulan ? r.kesimpulan.fs : r.isi.fs;
           const lh = isKesimpulan ? r.kesimpulan.lh : r.isi.lh;
           s.items.forEach((it, i) => {
-            const itemText = isKesimpulan ? it.trimStart() : it;
+            const parsed = parseIndentedListLine(it);
+            const itemText = isKesimpulan ? parsed.trimmed.trimStart() : parsed.trimmed;
             const mk = isKesimpulan ? null : splitListMarker(itemText);
-            const dashOnly = s.items.length === 1 && mk !== null && /^[-•–—*]$/.test(mk[0]);
+            const hasNumberedSibling = s.items.some((sibling) => {
+              const siblingParsed = parseIndentedListLine(sibling);
+              return /^[\dIVXLCa-z]+[.)]\s+/i.test(siblingParsed.trimmed);
+            });
+            const dashOnly = parsed.indentLevel === 0 && mk !== null && /^[-•–—*]$/.test(mk[0]) && !hasNumberedSibling;
             const plain = dashOnly ? stripBullet(itemText) || mk[1] : itemText;
-            const body = boldAll ? "<b>" + esc(plain) + "</b>" : fmtItem(plain);
-            const hang = mk && !dashOnly ? "margin-left:18pt;text-indent:-18pt;" : "";
+            const body = boldAll ? "<b>" + applyInlineMarkdown(esc(plain)) + "</b>" : fmtItem(plain);
+            const hang = mk && !dashOnly ? `margin-left:${18 + parsed.indentLevel * 18}pt;text-indent:-18pt;` : parsed.indentLevel > 0 ? `margin-left:${parsed.indentLevel * 18}pt;` : "";
             hasilDoc += '<p style="margin:' + (s.para.includes(i) ? "4pt" : "0") + " 0 6pt 0;font-size:" + fs + "pt;line-height:" + lh + ";text-align:justify;" + hang + '">' + body + "</p>";
           });
         }
@@ -667,7 +691,7 @@ var __morbis_feature = (() => {
           const rows = s.items.length ? s.items : ["Tidak ada"];
           const multi = rows.length > 1;
           return '<div class="section-catatan"><span class="catatan-label">' + sideLabel(s.title) + '</span><div class="catatan-list">' + rows.map((it) => {
-            const body = "<span>" + esc(stripBullet(it) || "Tidak ada") + "</span>";
+            const body = "<span>" + applyInlineMarkdown(esc(stripBullet(it) || "Tidak ada")) + "</span>";
             return multi ? '<div class="catatan-item"><span class="catatan-dash">-</span>' + body + "</div>" : '<div class="catatan-item">' + body + "</div>";
           }).join("") + "</div></div>";
         }
@@ -676,14 +700,21 @@ var __morbis_feature = (() => {
         const boldAll = isKesimpulan || isIcdo || normTitle(s.title) === "saran";
         const isi = '<div class="' + (s.bare ? "section-isi section-isi-bare" : "section-isi") + (isKesimpulan ? " section-kesimpulan" : "") + (isIcdo && !s.bare ? " section-icdo" : "") + '">' + s.items.map((it, i) => {
           const paraCls = s.para.includes(i) ? " item-para" : "";
-          const itemText = isKesimpulan ? it.trimStart() : it;
+          const parsed = parseIndentedListLine(it);
+          const indentStyle = parsed.indentLevel > 0 ? ` style="margin-left:${parsed.indentLevel * 18}px;"` : "";
+          const itemText = isKesimpulan ? parsed.trimmed.trimStart() : parsed.trimmed;
           const mk = isKesimpulan ? null : splitListMarker(itemText);
           const isIntro = !isKesimpulan && !mk && /:\s*$/.test(itemText) && i + 1 < s.items.length && !!splitListMarker(s.items[i + 1]) && s.para.includes(i + 1);
-          if (mk && !(s.items.length === 1 && /^[-•–—*]$/.test(mk[0]))) {
-            const rest = boldAll ? "<strong>" + esc(mk[1]) + "</strong>" : fmtItem(mk[1]);
-            return '<div class="item-list has-marker' + paraCls + '"><span class="item-marker">' + (boldAll ? "<strong>" + esc(mk[0]) + "</strong>" : esc(mk[0])) + "</span><span>" + rest + "</span></div>";
+          const hasNumberedSibling = s.items.some((sibling) => {
+            const siblingParsed = parseIndentedListLine(sibling);
+            return /^[\dIVXLCa-z]+[.)]\s+/i.test(siblingParsed.trimmed);
+          });
+          const hideSingleBullet = parsed.indentLevel === 0 && /^[-•–—*]$/.test(mk?.[0] || "") && !hasNumberedSibling;
+          if (mk && !hideSingleBullet) {
+            const rest = boldAll ? "<strong>" + applyInlineMarkdown(esc(mk[1])) + "</strong>" : fmtItem(mk[1]);
+            return '<div class="item-list has-marker' + paraCls + '"' + indentStyle + '><span class="item-marker">' + (boldAll ? "<strong>" + esc(mk[0]) + "</strong>" : esc(mk[0])) + "</span><span>" + rest + "</span></div>";
           }
-          return '<div class="item-list' + paraCls + (isIntro ? " item-intro" : "") + '">' + (boldAll ? "<strong>" + esc(itemText) + "</strong>" : fmtItem(itemText)) + "</div>";
+          return '<div class="item-list' + paraCls + (isIntro ? " item-intro" : "") + '"' + indentStyle + ">" + (boldAll ? "<strong>" + applyInlineMarkdown(esc(itemText)) + "</strong>" : fmtItem(itemText)) + "</div>";
         }).join("") + "</div>";
         if (s.bare) return isi;
         const nt = normTitle(s.title);

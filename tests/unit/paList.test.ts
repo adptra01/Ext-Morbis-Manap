@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { splitListMarker } from '../../src/features/shared/paList.js';
+import { parseIndentedListLine, splitListMarker } from '../../src/features/shared/paList.js';
 
 describe('paList — splitListMarker', () => {
   it('mengenali penomoran angka', () => {
@@ -16,6 +16,15 @@ describe('paList — splitListMarker', () => {
   it('mengenali poin dash/bullet', () => {
     expect(splitListMarker('- Tidak ada keganasan')).toEqual(['-', 'Tidak ada keganasan']);
     expect(splitListMarker('• Catatan dokter')).toEqual(['•', 'Catatan dokter']);
+  });
+
+  it('mengenali alfabet dan indentasi spasi', () => {
+    expect(splitListMarker('a. Poin alfabet')).toEqual(['a.', 'Poin alfabet']);
+    expect(splitListMarker('• Bullet dot')).toEqual(['•', 'Bullet dot']);
+    expect(parseIndentedListLine('    1. Sub item')).toEqual({
+      indentLevel: 2,
+      trimmed: '1. Sub item',
+    });
   });
 
   it('bukan penanda → null (teks polos utuh)', () => {

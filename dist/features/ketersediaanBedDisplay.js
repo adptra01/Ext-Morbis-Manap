@@ -81,8 +81,8 @@ var __morbis_feature = (() => {
       const nameEl = node.querySelector("p");
       const rawName = (nameEl?.textContent || "").replace(/\s+/g, " ").trim();
       const br = nameEl?.querySelector("br");
-      let room = "";
-      let kelas = "";
+      let room;
+      let kelas;
       if (br && nameEl) {
         const parts = [];
         nameEl.childNodes.forEach((n) => {

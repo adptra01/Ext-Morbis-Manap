@@ -9,8 +9,9 @@ import {
   TYPO_GROUPS,
   type PaTypo,
 } from './shared/paTypo.js';
-import { splitListMarker } from './shared/paList.js';
+import { parseIndentedListLine, splitListMarker } from './shared/paList.js';
 import { decodePaEntities } from './shared/paEntities.js';
+import { applyInlineMarkdown } from './shared/paInline.js';
 whenFeatureEnabled('paLabPrint', function () {
   'use strict';
 
@@ -280,7 +281,16 @@ whenFeatureEnabled('paLabPrint', function () {
         .map((block) =>
           block
             .split(/<br\s*\/?>|\n/)
-            .map((l) => cleanPhpNoise(l.replace(/<[^>]+>/g, ' ')))
+            .map((l) => {
+              const plain = l
+                .replace(/&nbsp;/gi, ' ')
+                .replace(/&#160;/gi, ' ')
+                .replace(/<[^>]+>/g, ' ');
+              const leading = plain.match(/^( +)/)?.[1].length ?? 0;
+              const indentLevel = Math.floor(leading / 2);
+              const cleaned = cleanPhpNoise(plain.trimStart());
+              return indentLevel > 0 ? '  '.repeat(indentLevel) + cleaned : cleaned;
+            })
             .filter(Boolean),
         )
         .filter((b) => b.length);
@@ -586,7 +596,9 @@ whenFeatureEnabled('paLabPrint', function () {
 
     const fmtItem = (it: string): string =>
       // Baris ICD-O tampil bold seperti prototype (ICD-0: 8210/0 …).
-      /^icd-?o\s*:/i.test(it) ? '<strong>' + esc(it) + '</strong>' : esc(it);
+      /^icd-?o\s*:/i.test(it)
+        ? '<strong>' + applyInlineMarkdown(esc(it)) + '</strong>'
+        : applyInlineMarkdown(esc(it));
 
     const isCatatan = (t: string): boolean => /^catatan/i.test(t.trim());
     const isSaran = (t: string): boolean => /^saran/i.test(t.trim());
@@ -677,7 +689,11 @@ whenFeatureEnabled('paLabPrint', function () {
             ';">' +
             rows
               .map(
-                (it) => (multi ? '- ' : '') + '<b>' + esc(stripBullet(it) || 'Tidak ada') + '</b>',
+                (it) =>
+                  (multi ? '- ' : '') +
+                  '<b>' +
+                  applyInlineMarkdown(esc(stripBullet(it) || 'Tidak ada')) +
+                  '</b>',
               )
               .join('<br>') +
             '</td></tr></table>';
@@ -721,16 +737,30 @@ whenFeatureEnabled('paLabPrint', function () {
         const fs = isKesimpulan ? r.kesimpulan.fs : r.isi.fs;
         const lh = isKesimpulan ? r.kesimpulan.lh : r.isi.lh;
         s.items.forEach((it, i) => {
+          const parsed = parseIndentedListLine(it);
           // Kesimpulan: rata kiri apa adanya, TANPA hanging indent penomoran
           // (user 2026-11-26). "I dan II. …" / "III.…" dipertahankan persis.
-          const itemText = isKesimpulan ? it.trimStart() : it;
+          const itemText = isKesimpulan ? parsed.trimmed.trimStart() : parsed.trimmed;
           const mk = isKesimpulan ? null : splitListMarker(itemText);
           // Section 1 baris ber-dash ("- …") → tampil polos tanpa "-"
           // (permintaan user 2026-11-06).
-          const dashOnly = s.items.length === 1 && mk !== null && /^[-•–—*]$/.test(mk[0]);
+          const hasNumberedSibling = s.items.some((sibling) => {
+            const siblingParsed = parseIndentedListLine(sibling);
+            return /^[\dIVXLCa-z]+[.)]\s+/i.test(siblingParsed.trimmed);
+          });
+          const dashOnly =
+            parsed.indentLevel === 0 &&
+            mk !== null &&
+            /^[-•–—*]$/.test(mk[0]) &&
+            !hasNumberedSibling;
           const plain = dashOnly ? stripBullet(itemText) || mk[1] : itemText;
-          const body = boldAll ? '<b>' + esc(plain) + '</b>' : fmtItem(plain);
-          const hang = mk && !dashOnly ? 'margin-left:18pt;text-indent:-18pt;' : '';
+          const body = boldAll ? '<b>' + applyInlineMarkdown(esc(plain)) + '</b>' : fmtItem(plain);
+          const hang =
+            mk && !dashOnly
+              ? `margin-left:${18 + parsed.indentLevel * 18}pt;text-indent:-18pt;`
+              : parsed.indentLevel > 0
+                ? `margin-left:${parsed.indentLevel * 18}pt;`
+                : '';
           hasilDoc +=
             '<p style="margin:' +
             (s.para.includes(i) ? '4pt' : '0') +
@@ -831,7 +861,8 @@ whenFeatureEnabled('paLabPrint', function () {
             '<div class="catatan-list">' +
             rows
               .map((it) => {
-                const body = '<span>' + esc(stripBullet(it) || 'Tidak ada') + '</span>';
+                const body =
+                  '<span>' + applyInlineMarkdown(esc(stripBullet(it) || 'Tidak ada')) + '</span>';
                 return multi
                   ? '<div class="catatan-item"><span class="catatan-dash">-</span>' +
                       body +
@@ -866,11 +897,14 @@ whenFeatureEnabled('paLabPrint', function () {
           s.items
             .map((it, i) => {
               const paraCls = s.para.includes(i) ? ' item-para' : '';
+              const parsed = parseIndentedListLine(it);
+              const indentStyle =
+                parsed.indentLevel > 0 ? ` style="margin-left:${parsed.indentLevel * 18}px;"` : '';
               // Kesimpulan: rata kiri apa adanya — tidak masuk jalur
               // hanging indent/gutter penomoran. Spasi awal dibuang supaya
               // tiap baris sejajar vertikal di margin kiri (user 2026-11-26).
               // Section lain (Makroskopik/Mikroskopik) tidak berubah.
-              const itemText = isKesimpulan ? it.trimStart() : it;
+              const itemText = isKesimpulan ? parsed.trimmed.trimStart() : parsed.trimmed;
               const mk = isKesimpulan ? null : splitListMarker(itemText);
               // Baris pengantar yang dipisah baris kosong dari item
               // bernomor berikutnya → rata kiri (tidak ikut indent).
@@ -884,12 +918,22 @@ whenFeatureEnabled('paLabPrint', function () {
                 s.para.includes(i + 1);
               // Section 1 baris ber-dash → tampil polos tanpa "-"
               // (permintaan user 2026-11-06).
-              if (mk && !(s.items.length === 1 && /^[-•–—*]$/.test(mk[0]))) {
-                const rest = boldAll ? '<strong>' + esc(mk[1]) + '</strong>' : fmtItem(mk[1]);
+              const hasNumberedSibling = s.items.some((sibling) => {
+                const siblingParsed = parseIndentedListLine(sibling);
+                return /^[\dIVXLCa-z]+[.)]\s+/i.test(siblingParsed.trimmed);
+              });
+              const hideSingleBullet =
+                parsed.indentLevel === 0 && /^[-•–—*]$/.test(mk?.[0] || '') && !hasNumberedSibling;
+              if (mk && !hideSingleBullet) {
+                const rest = boldAll
+                  ? '<strong>' + applyInlineMarkdown(esc(mk[1])) + '</strong>'
+                  : fmtItem(mk[1]);
                 return (
                   '<div class="item-list has-marker' +
                   paraCls +
-                  '"><span class="item-marker">' +
+                  '"' +
+                  indentStyle +
+                  '><span class="item-marker">' +
                   (boldAll ? '<strong>' + esc(mk[0]) + '</strong>' : esc(mk[0])) +
                   '</span><span>' +
                   rest +
@@ -900,8 +944,12 @@ whenFeatureEnabled('paLabPrint', function () {
                 '<div class="item-list' +
                 paraCls +
                 (isIntro ? ' item-intro' : '') +
-                '">' +
-                (boldAll ? '<strong>' + esc(itemText) + '</strong>' : fmtItem(itemText)) +
+                '"' +
+                indentStyle +
+                '>' +
+                (boldAll
+                  ? '<strong>' + applyInlineMarkdown(esc(itemText)) + '</strong>'
+                  : fmtItem(itemText)) +
                 '</div>'
               );
             })

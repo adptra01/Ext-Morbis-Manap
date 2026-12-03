@@ -1,0 +1,23 @@
+import { describe, expect, it } from 'vitest';
+import { applyInlineMarkdown } from '../../src/features/shared/paInline.js';
+
+describe('paInline — Markdown ringan PA', () => {
+  it('mengubah bold, italic, underline, dan kombinasi', () => {
+    expect(applyInlineMarkdown('**tebal**')).toBe('<strong>tebal</strong>');
+    expect(applyInlineMarkdown('*miring*')).toBe('<em>miring</em>');
+    expect(applyInlineMarkdown('__garis bawah__')).toBe('<u>garis bawah</u>');
+    expect(applyInlineMarkdown('***tebal miring***')).toBe(
+      '<strong><em>tebal miring</em></strong>',
+    );
+  });
+
+  it('tidak mengubah teks lama tanpa marker', () => {
+    expect(applyInlineMarkdown('Diagnosis adenokarsinoma')).toBe('Diagnosis adenokarsinoma');
+  });
+
+  it('tetap aman setelah HTML di-escape', () => {
+    expect(applyInlineMarkdown('Tak ada &lt;tag&gt; dan **tebal**')).toBe(
+      'Tak ada &lt;tag&gt; dan <strong>tebal</strong>',
+    );
+  });
+});

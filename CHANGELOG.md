@@ -7,12 +7,23 @@
 
 ---
 
+## 2026-12-01
+
+### ✨ feat
+
+- redesign antrian poliklinik display + ketersediaan bed display (`146ff57`)
+
 ## 2026-11-28
 
 ### ✨ feat
 
+- **mKlaimMarks** — 1 tombol TANDAI + dropdown ke atas di footer detail klaim (`b06bbbb`)
 - **randomKodeGenerator** — format RWJ/RWI/LAB sesuai permintaan (`4704661`)
 - **randomKodeGenerator** — tombol kode acak unik di form layanan & pemeriksaan lab (`35f7095`)
+
+### 🧹 chore
+
+- hapus fitur billingAdjustment (source, config, manifest, dist) (`18fd4d6`)
 
 ## 2026-11-26
 
@@ -2411,4 +2422,4 @@
 
 - first commit (`a943d05`)
 
-<!-- changelog-upto: 7866d3c85794ad4d6de62dea74ed481bdbe2b7f1 -->
+<!-- changelog-upto: 932d0755dbc29667cb0e4c5ae151d35b66f4830a -->

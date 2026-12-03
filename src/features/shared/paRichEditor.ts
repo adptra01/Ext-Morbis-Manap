@@ -1,0 +1,347 @@
+const ROMAN_NUMERALS = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
+type ListKind = 'roman' | 'number' | 'alpha' | 'dash' | 'dot';
+
+const MARKER_REGEX = /^\s*(?:([IVX]+)\.|([0-9]+)\.|([a-z])\.|(-)|(•))\s+/i;
+
+export function detectLineKind(text: string): { kind: ListKind; value: string } | null {
+  const match = text.match(MARKER_REGEX);
+  if (!match) return null;
+  if (match[1]) return { kind: 'roman', value: match[1].toUpperCase() };
+  if (match[2]) return { kind: 'number', value: match[2] };
+  if (match[3]) return { kind: 'alpha', value: match[3].toLowerCase() };
+  if (match[4]) return { kind: 'dash', value: '-' };
+  if (match[5]) return { kind: 'dot', value: '•' };
+  return null;
+}
+
+export function replaceLineMarker(div: HTMLElement, newMarker: string): void {
+  const walker = document.createTreeWalker(div, NodeFilter.SHOW_TEXT);
+  const firstText = walker.nextNode() as Text | null;
+  if (firstText?.nodeValue) {
+    firstText.nodeValue = firstText.nodeValue.replace(MARKER_REGEX, '');
+  }
+  if (newMarker) {
+    div.insertBefore(document.createTextNode(newMarker), div.firstChild);
+  }
+}
+
+export function getNextMarkerForLevel(
+  currentDiv: HTMLElement,
+  targetIndent: number,
+  kind: ListKind,
+): string {
+  if (kind === 'dash') return '- ';
+  if (kind === 'dot') return '• ';
+
+  let previous = currentDiv.previousElementSibling as HTMLElement | null;
+  while (previous) {
+    const previousIndent = parseInt(previous.dataset.indent || '0', 10);
+    if (previousIndent < targetIndent) break;
+
+    if (previousIndent === targetIndent) {
+      const detected = detectLineKind(previous.textContent ?? '');
+      if (detected?.kind === kind) {
+        if (kind === 'roman') {
+          const index = ROMAN_NUMERALS.indexOf(detected.value);
+          return index >= 0 && index + 1 < ROMAN_NUMERALS.length
+            ? `${ROMAN_NUMERALS[index + 1]}. `
+            : 'I. ';
+        }
+        if (kind === 'number') return `${parseInt(detected.value, 10) + 1}. `;
+        if (kind === 'alpha') {
+          const code = detected.value.charCodeAt(0);
+          return code >= 97 && code < 122 ? `${String.fromCharCode(code + 1)}. ` : 'a. ';
+        }
+      }
+    }
+    previous = previous.previousElementSibling as HTMLElement | null;
+  }
+
+  if (kind === 'roman') return 'I. ';
+  if (kind === 'number') return '1. ';
+  return 'a. ';
+}
+
+export function serializeEditorToText(editorEl: HTMLElement): string {
+  const lines: string[] = [];
+
+  const walkInline = (node: Node): string => {
+    if (node.nodeType === Node.TEXT_NODE) return node.textContent ?? '';
+    if (node.nodeType !== Node.ELEMENT_NODE) return '';
+
+    const el = node as HTMLElement;
+    const tag = el.tagName.toLowerCase();
+    if (tag === 'br') return '\n';
+
+    let inner = '';
+    el.childNodes.forEach((child) => {
+      inner += walkInline(child);
+    });
+    if (!inner) return '';
+
+    const style = el.style;
+    const isBold =
+      tag === 'b' ||
+      tag === 'strong' ||
+      style.fontWeight === 'bold' ||
+      Number(style.fontWeight) >= 600;
+    const isItalic = tag === 'i' || tag === 'em' || style.fontStyle === 'italic';
+    const isUnderline =
+      tag === 'u' || (style.textDecoration && style.textDecoration.includes('underline'));
+
+    if (isBold && isItalic) inner = `***${inner}***`;
+    else if (isBold) inner = `**${inner}**`;
+    else if (isItalic) inner = `*${inner}*`;
+    if (isUnderline) inner = `__${inner}__`;
+    return inner;
+  };
+
+  editorEl.childNodes.forEach((block) => {
+    if (block.nodeType === Node.TEXT_NODE) {
+      if (block.textContent?.trim()) lines.push(block.textContent);
+      return;
+    }
+    if (block.nodeType !== Node.ELEMENT_NODE) return;
+
+    const div = block as HTMLElement;
+    const indent = parseInt(div.dataset.indent || '0', 10);
+    const pad = '  '.repeat(Math.max(0, indent));
+    const text = walkInline(div).replace(/\n+$/, '');
+    lines.push(pad + text);
+  });
+
+  return lines.join('\n');
+}
+
+export function parseTextToEditorHtml(rawText: string): string {
+  if (!rawText) return '<div data-indent="0"><br></div>';
+
+  return rawText
+    .split('\n')
+    .map((line) => {
+      const matchSpaces = line.match(/^( +)/);
+      const indent = matchSpaces ? Math.floor(matchSpaces[1].length / 2) : 0;
+      let content = line.slice(indent * 2);
+
+      content = content.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+      content = content
+        .replace(/\*\*\*(.+?)\*\*\*/g, '<b><i>$1</i></b>')
+        .replace(/\*\*(.+?)\*\*/g, '<b>$1</b>')
+        .replace(/(?<!\*)\*(?!\s)([^*\n]+?)(?<!\s)\*(?!\*)/g, '<i>$1</i>')
+        .replace(/__(.+?)__/g, '<u>$1</u>');
+
+      return `<div data-indent="${indent}" style="padding-left:${indent * 20}px;">${content || '<br>'}</div>`;
+    })
+    .join('');
+}
+
+function getCurrentLineDiv(editorEl: HTMLElement): HTMLElement | null {
+  const sel = window.getSelection();
+  if (!sel || !sel.rangeCount) return null;
+  let node: Node | null = sel.anchorNode;
+  while (node && node !== editorEl) {
+    if (node.nodeType === Node.ELEMENT_NODE && node.parentElement === editorEl) {
+      return node as HTMLElement;
+    }
+    node = node.parentNode;
+  }
+  return null;
+}
+
+function setLineIndent(div: HTMLElement | null, delta: number): void {
+  if (!div) return;
+  const current = parseInt(div.dataset.indent || '0', 10);
+  const next = Math.max(0, Math.min(5, current + delta));
+  div.dataset.indent = String(next);
+  div.style.paddingLeft = `${next * 20}px`;
+}
+
+export function toggleListKind(div: HTMLElement | null, kind: ListKind): void {
+  if (!div) return;
+  const indent = parseInt(div.dataset.indent || '0', 10);
+  const current = detectLineKind(div.textContent ?? '');
+  if (current?.kind === kind) {
+    replaceLineMarker(div, '');
+    return;
+  }
+  replaceLineMarker(div, getNextMarkerForLevel(div, indent, kind));
+}
+
+export function attachPaRichEditor(textarea: HTMLTextAreaElement): void {
+  if (!textarea || textarea.dataset.paRichAttached === '1') return;
+  textarea.dataset.paRichAttached = '1';
+
+  const parentTd = textarea.closest('td');
+  if (parentTd) parentTd.style.minWidth = '420px';
+
+  const wrapper = document.createElement('div');
+  wrapper.style.cssText =
+    'border:1px solid #cbd5e1; border-radius:6px; background:#fff; margin-top:4px; font-family:Arial,sans-serif;';
+
+  const toolbar = document.createElement('div');
+  toolbar.style.cssText =
+    'display:flex; flex-wrap:wrap; gap:4px; padding:5px 6px; background:#f8fafc; border-bottom:1px solid #e2e8f0; border-radius:6px 6px 0 0;';
+
+  const editor = document.createElement('div');
+  editor.contentEditable = 'true';
+  editor.style.cssText =
+    'min-height:95px; max-height:360px; overflow-y:auto; padding:8px 10px; font-size:13px; line-height:1.5; color:#0f172a; outline:none;';
+  editor.innerHTML = parseTextToEditorHtml(textarea.value);
+
+  const syncToTextarea = (): void => {
+    textarea.value = serializeEditorToText(editor);
+    textarea.dispatchEvent(new Event('input', { bubbles: true }));
+    textarea.dispatchEvent(new Event('change', { bubbles: true }));
+    const jq = (
+      window as unknown as {
+        jQuery?: (el: HTMLElement) => { trigger: (event: string) => void };
+      }
+    ).jQuery;
+    if (jq) jq(textarea).trigger('change');
+  };
+
+  const buttons: Array<{ label: string; title: string; action: () => void }> = [
+    { label: '<b>B</b>', title: 'Bold (Ctrl+B)', action: () => document.execCommand('bold') },
+    { label: '<i>I</i>', title: 'Italic (Ctrl+I)', action: () => document.execCommand('italic') },
+    {
+      label: '<u>U</u>',
+      title: 'Underline (Ctrl+U)',
+      action: () => document.execCommand('underline'),
+    },
+    {
+      label: 'I. II.',
+      title: 'Poin Romawi',
+      action: () => toggleListKind(getCurrentLineDiv(editor), 'roman'),
+    },
+    {
+      label: '1. 2.',
+      title: 'Poin Angka',
+      action: () => toggleListKind(getCurrentLineDiv(editor), 'number'),
+    },
+    {
+      label: 'a. b.',
+      title: 'Poin Alfabet',
+      action: () => toggleListKind(getCurrentLineDiv(editor), 'alpha'),
+    },
+    {
+      label: '-',
+      title: 'Sub-poin (-)',
+      action: () => toggleListKind(getCurrentLineDiv(editor), 'dash'),
+    },
+    {
+      label: '•',
+      title: 'Bullet (•)',
+      action: () => toggleListKind(getCurrentLineDiv(editor), 'dot'),
+    },
+    {
+      label: '→',
+      title: 'Indent (Tab)',
+      action: () => setLineIndent(getCurrentLineDiv(editor), 1),
+    },
+    {
+      label: '←',
+      title: 'Outdent (Shift+Tab)',
+      action: () => setLineIndent(getCurrentLineDiv(editor), -1),
+    },
+    {
+      label: '×',
+      title: 'Sisipkan simbol kali (×)',
+      action: () => document.execCommand('insertText', false, '×'),
+    },
+    {
+      label: '±',
+      title: 'Sisipkan simbol ±',
+      action: () => document.execCommand('insertText', false, '±'),
+    },
+  ];
+
+  buttons.forEach((btn) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.innerHTML = btn.label;
+    button.title = btn.title;
+    button.style.cssText =
+      'padding:2px 7px; font-size:12px; border:1px solid #cbd5e1; background:#fff; border-radius:4px; cursor:pointer; color:#1e293b;';
+    button.addEventListener('mousedown', (event) => {
+      event.preventDefault();
+      editor.focus();
+      btn.action();
+      syncToTextarea();
+    });
+    toolbar.appendChild(button);
+  });
+
+  editor.addEventListener('paste', (event) => {
+    event.preventDefault();
+    const plain = event.clipboardData?.getData('text/plain') ?? '';
+    document.execCommand('insertText', false, plain);
+  });
+
+  editor.addEventListener('keydown', (event) => {
+    const lineDiv = getCurrentLineDiv(editor);
+    if (!lineDiv) return;
+
+    const rawText = lineDiv.textContent ?? '';
+    const indent = parseInt(lineDiv.dataset.indent || '0', 10);
+    const detected = detectLineKind(rawText);
+    const bodyOnly = rawText.replace(MARKER_REGEX, '').trim();
+
+    if (event.key === 'Tab') {
+      event.preventDefault();
+      const nextIndent = Math.max(0, Math.min(5, indent + (event.shiftKey ? -1 : 1)));
+      setLineIndent(lineDiv, event.shiftKey ? -1 : 1);
+
+      if (!bodyOnly && detected) {
+        if (!event.shiftKey && nextIndent > indent) {
+          replaceLineMarker(lineDiv, '- ');
+        } else if (event.shiftKey && nextIndent < indent) {
+          const parentKind: ListKind = nextIndent === 0 ? 'roman' : 'number';
+          replaceLineMarker(lineDiv, getNextMarkerForLevel(lineDiv, nextIndent, parentKind));
+        }
+      }
+      syncToTextarea();
+    } else if (event.key === 'Enter') {
+      if (detected && !bodyOnly) {
+        event.preventDefault();
+        if (indent > 0) {
+          const parentIndent = indent - 1;
+          lineDiv.dataset.indent = String(parentIndent);
+          lineDiv.style.paddingLeft = `${parentIndent * 20}px`;
+          const parentKind: ListKind = parentIndent === 0 ? 'roman' : 'number';
+          replaceLineMarker(lineDiv, getNextMarkerForLevel(lineDiv, parentIndent, parentKind));
+        } else {
+          replaceLineMarker(lineDiv, '');
+        }
+        syncToTextarea();
+        return;
+      }
+
+      if (detected) {
+        event.preventDefault();
+        const newDiv = document.createElement('div');
+        newDiv.dataset.indent = String(indent);
+        newDiv.style.paddingLeft = `${indent * 20}px`;
+        newDiv.textContent =
+          detected.kind === 'dash' ? '- ' : detected.kind === 'dot' ? '• ' : '1. ';
+        lineDiv.after(newDiv);
+        newDiv.textContent = getNextMarkerForLevel(newDiv, indent, detected.kind);
+
+        const range = document.createRange();
+        const sel = window.getSelection();
+        range.selectNodeContents(newDiv);
+        range.collapse(false);
+        sel?.removeAllRanges();
+        sel?.addRange(range);
+        syncToTextarea();
+      }
+    }
+  });
+
+  editor.addEventListener('input', syncToTextarea);
+
+  textarea.style.display = 'none';
+  wrapper.appendChild(toolbar);
+  wrapper.appendChild(editor);
+  textarea.parentNode?.insertBefore(wrapper, textarea.nextSibling);
+}

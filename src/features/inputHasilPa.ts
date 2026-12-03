@@ -1,5 +1,6 @@
 import '../ui/web/ext-btn';
 import { whenFeatureEnabled } from './shared/featureGate.js';
+import { attachPaRichEditor } from './shared/paRichEditor.js';
 
 whenFeatureEnabled('labHistory', function () {
   /**
@@ -432,10 +433,30 @@ whenFeatureEnabled('labHistory', function () {
     }
   }
 
+  function enhancePaTextareas(): void {
+    const targetPattern = /makro|mikro|kesimp|lokasi|ket(?:erangan)?[\s_-]*klinis|catatan|saran/i;
+
+    document.querySelectorAll<HTMLTextAreaElement>('textarea').forEach((textarea) => {
+      const id = textarea.id;
+      const labelText =
+        (id ? document.querySelector(`label[for="${CSS.escape(id)}"]`)?.textContent : '') || '';
+      const context = [
+        textarea.name || '',
+        id,
+        textarea.placeholder || '',
+        labelText,
+        textarea.closest('tr, .form-group, .form-row, fieldset')?.textContent || '',
+      ].join(' ');
+
+      if (targetPattern.test(context)) attachPaRichEditor(textarea);
+    });
+  }
+
   function injectUi(): void {
     if (!document.documentElement.getAttribute('data-ext-lab-history')) return;
     startKeepCase();
     renameCaraPerolehanLabel();
+    enhancePaTextareas();
     renderActions();
   }
 

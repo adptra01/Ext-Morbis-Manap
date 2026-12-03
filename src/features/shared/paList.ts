@@ -10,7 +10,19 @@
  * tepat setelahnya ("In …", "Dr. …", "ICD-O : …", "No. RM") tidak
  * cocok dan tetap tampil polos.
  */
-const MARKER_RE = /^(\(?[IVXLC]+[.)]|\d+[.)]|[-•–—*])\s+/;
+const MARKER_RE = /^(\(?[IVXLC]+[.)]|\d+[.)]|[a-z][.)]|[-•–—*])\s+/i;
+
+export function parseIndentedListLine(rawLine: string): {
+  indentLevel: number;
+  trimmed: string;
+} {
+  const leadingSpaces = rawLine.match(/^( +)/)?.[1].length ?? 0;
+  const indentLevel = Math.floor(leadingSpaces / 2);
+  return {
+    indentLevel,
+    trimmed: rawLine.slice(indentLevel * 2),
+  };
+}
 
 export function splitListMarker(text: string): [marker: string, rest: string] | null {
   const t = text ?? '';
