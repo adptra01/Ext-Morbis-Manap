@@ -151,9 +151,10 @@ whenFeatureEnabled('paLabPrint', function () {
      * - buang notice/warning PHP,
      * - ubah newline mentah menjadi <br>,
      * - buang font-family/font-size/line-height copy-paste (tetap ikut ⚙️ Gaya),
-     * - ubah paragraf kosong & trailing <br> menjadi .rich-blank agar jeda
-     *   baris tidak kolaps saat dicetak,
-     * - beri penyangga pada <br><br> beruntun agar baris kosong tetap terlihat.
+     * - ubah blok kosong (<p><br></p>, <p>&nbsp;</p>, <p></p>) menjadi spacer
+     *   .rich-blank-line agar jeda baris tidak kolaps saat dicetak,
+     * - bedakan <br> tunggal di akhir blok (artifact Enter contenteditable)
+     *   dari <br><br> / baris kosong sengaja.
      */
     function upgradeRomanParagraphsToOl(root: HTMLElement): void {
       const blocks = Array.from(root.children).filter((el) =>
@@ -223,54 +224,49 @@ whenFeatureEnabled('paLabPrint', function () {
         f.removeAttribute('size');
       });
 
-      // Baris kosong (<p><br></p>, <p>&nbsp;</p>, <p></p>, <div><br></div>)
-      // dan trailing <br> di akhir paragraf → spacer setinggi satu baris.
+      // 1. Blok kosong → spacer baris kosong konsisten.
       wrap.querySelectorAll('p, div').forEach((block) => {
         if (block.closest('li')) return;
         const text = (block.textContent || '').replace(/\u00a0/g, '').trim();
         const hasMedia = block.querySelector('img, table, hr');
         if (!text && !hasMedia) {
           const spacer = document.createElement('div');
-          spacer.className = 'rich-blank';
-          spacer.innerHTML = '&nbsp;';
+          spacer.className = 'rich-blank-line';
           block.replaceWith(spacer);
           return;
         }
-        // Trailing <br> hanya jika benar-benar node terakhir (abaikan text
-        // node spasi). Jangan pakai lastElementChild: <p>Text<br>Lanjut</p>
-        // juga punya <br> sebagai elemen terakhir, padahal lanjutan teks
-        // setelahnya harus tetap di baris baru.
-        const trailingBrs: Element[] = [];
-        let child: ChildNode | null = block.lastChild;
-        while (child) {
-          if (child.nodeType === Node.TEXT_NODE && !(child.textContent || '').trim()) {
-            child = child.previousSibling;
+
+        // Buang <br> tunggal di paling ujung blok (artifact Enter contenteditable),
+        // tetapi jika ada >= 2 <br> di ujung blok, sisakan sebagai baris kosong.
+        let trailingBrs = 0;
+        while (block.lastChild) {
+          const last = block.lastChild;
+          if (last.nodeType === Node.TEXT_NODE && !(last.nodeValue || '').trim()) {
+            last.remove();
             continue;
           }
-          if (child.nodeType === Node.ELEMENT_NODE && (child as Element).tagName === 'BR') {
-            trailingBrs.push(child as Element);
-            child = child.previousSibling;
+          if (last.nodeName === 'BR') {
+            trailingBrs++;
+            last.remove();
             continue;
           }
           break;
         }
-        for (const br of trailingBrs) br.remove();
-        for (let k = 0; k < trailingBrs.length; k++) {
+        for (let k = 1; k < trailingBrs; k++) {
           const spacer = document.createElement('div');
-          spacer.className = 'rich-blank';
-          spacer.innerHTML = '&nbsp;';
+          spacer.className = 'rich-blank-line';
           block.after(spacer);
         }
       });
 
-      // <br> beruntun di luar blok: beri penyangga agar <br> kedua tidak
-      // kolaps menjadi satu baris saat dirender browser/Word.
+      // 2. <br> beruntun (<br><br> dari tombol [↵] / Shift+Enter ganda)
+      //    di dalam <p>, <div>, maupun <li> agar jarak baris kosong nyata.
       upgradeRomanParagraphsToOl(wrap);
 
       return wrap.innerHTML
-        .replace(/(<br\s*\/?>\s*){2,}/gi, (match) => {
+        .replace(/(?:<br\s*\/?>\s*){2,}/gi, (match) => {
           const count = (match.match(/<br/gi) || []).length;
-          return '<br>' + '<span class="rich-br-gap">&nbsp;</span><br>'.repeat(count - 1);
+          return '<br>' + '<span class="rich-blank-line"></span>'.repeat(count - 1);
         })
         .trim();
     }
@@ -1082,8 +1078,8 @@ whenFeatureEnabled('paLabPrint', function () {
       const toWordRichHtml = (html: string): string =>
         html
           .replace(
-            /<div class="rich-blank">[\s\S]*?<\/div>/gi,
-            '<p style="margin:0 0 4pt 0;">&nbsp;</p>',
+            /<(?:div|span)\b[^>]*class="[^"]*\brich-blank-line\b[^"]*"[^>]*>[\s\S]*?<\/(?:div|span)>/gi,
+            '<br>&nbsp;<br>',
           )
           .replace(
             /<ol\b([^>]*?)class="([^"]*\brich-roman\b[^"]*)"([^>]*)>/gi,
@@ -1933,18 +1929,14 @@ whenFeatureEnabled('paLabPrint', function () {
             border: none;
         }
 
-        /* Baris kosong dari Enter / <p><br></p> / <p>&nbsp;</p>. */
-        .rich-html .rich-blank {
-            height: 1em;
-            line-height: inherit;
-            margin: 0 0 4px 0;
-            user-select: none;
-        }
-
-        /* Jeda dari <br><br> beruntun agar tidak kolaps. */
-        .rich-html .rich-br-gap {
-            display: inline-block;
-            height: 1em;
+        /* Baris kosong dari Enter / <p><br></p> / <p>&nbsp;</p> / <br><br>.
+           display:block agar bekerja sebagai <div> (antar blok) maupun <span> (di dalam <p>/<li>). */
+        .rich-html .rich-blank-line {
+            display: block;
+            height: 0.85em;
+            margin: 0;
+            padding: 0;
+            pointer-events: none;
         }
 
         /* Kesimpulan tidak lagi hardcode bold — murni mengikuti bold/

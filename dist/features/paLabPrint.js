@@ -385,37 +385,34 @@ var __morbis_feature = (() => {
           const hasMedia = block.querySelector("img, table, hr");
           if (!text && !hasMedia) {
             const spacer = document.createElement("div");
-            spacer.className = "rich-blank";
-            spacer.innerHTML = "&nbsp;";
+            spacer.className = "rich-blank-line";
             block.replaceWith(spacer);
             return;
           }
-          const trailingBrs = [];
-          let child = block.lastChild;
-          while (child) {
-            if (child.nodeType === Node.TEXT_NODE && !(child.textContent || "").trim()) {
-              child = child.previousSibling;
+          let trailingBrs = 0;
+          while (block.lastChild) {
+            const last = block.lastChild;
+            if (last.nodeType === Node.TEXT_NODE && !(last.nodeValue || "").trim()) {
+              last.remove();
               continue;
             }
-            if (child.nodeType === Node.ELEMENT_NODE && child.tagName === "BR") {
-              trailingBrs.push(child);
-              child = child.previousSibling;
+            if (last.nodeName === "BR") {
+              trailingBrs++;
+              last.remove();
               continue;
             }
             break;
           }
-          for (const br of trailingBrs) br.remove();
-          for (let k = 0; k < trailingBrs.length; k++) {
+          for (let k = 1; k < trailingBrs; k++) {
             const spacer = document.createElement("div");
-            spacer.className = "rich-blank";
-            spacer.innerHTML = "&nbsp;";
+            spacer.className = "rich-blank-line";
             block.after(spacer);
           }
         });
         upgradeRomanParagraphsToOl(wrap);
-        return wrap.innerHTML.replace(/(<br\s*\/?>\s*){2,}/gi, (match) => {
+        return wrap.innerHTML.replace(/(?:<br\s*\/?>\s*){2,}/gi, (match) => {
           const count = (match.match(/<br/gi) || []).length;
-          return "<br>" + '<span class="rich-br-gap">&nbsp;</span><br>'.repeat(count - 1);
+          return "<br>" + '<span class="rich-blank-line"></span>'.repeat(count - 1);
         }).trim();
       }
       function stripLeadingSectionLabel(node, labelRe) {
@@ -900,8 +897,8 @@ var __morbis_feature = (() => {
         }
         let hasilDoc = "";
         const toWordRichHtml = (html) => html.replace(
-          /<div class="rich-blank">[\s\S]*?<\/div>/gi,
-          '<p style="margin:0 0 4pt 0;">&nbsp;</p>'
+          /<(?:div|span)\b[^>]*class="[^"]*\brich-blank-line\b[^"]*"[^>]*>[\s\S]*?<\/(?:div|span)>/gi,
+          "<br>&nbsp;<br>"
         ).replace(
           /<ol\b([^>]*?)class="([^"]*\brich-roman\b[^"]*)"([^>]*)>/gi,
           '<ol$1class="$2"$3 type="I" style="list-style-type:upper-roman;margin:0 0 6px 0;padding-left:22px;">'
@@ -1407,18 +1404,14 @@ var __morbis_feature = (() => {
             border: none;
         }
 
-        /* Baris kosong dari Enter / <p><br></p> / <p>&nbsp;</p>. */
-        .rich-html .rich-blank {
-            height: 1em;
-            line-height: inherit;
-            margin: 0 0 4px 0;
-            user-select: none;
-        }
-
-        /* Jeda dari <br><br> beruntun agar tidak kolaps. */
-        .rich-html .rich-br-gap {
-            display: inline-block;
-            height: 1em;
+        /* Baris kosong dari Enter / <p><br></p> / <p>&nbsp;</p> / <br><br>.
+           display:block agar bekerja sebagai <div> (antar blok) maupun <span> (di dalam <p>/<li>). */
+        .rich-html .rich-blank-line {
+            display: block;
+            height: 0.85em;
+            margin: 0;
+            padding: 0;
+            pointer-events: none;
         }
 
         /* Kesimpulan tidak lagi hardcode bold \u2014 murni mengikuti bold/
