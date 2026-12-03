@@ -16,6 +16,7 @@ import {
 } from './shared/paList.js';
 import { decodePaEntities } from './shared/paEntities.js';
 import { applyInlineMarkdown } from './shared/paInline.js';
+import { parseTextToEditorHtml } from './shared/paRichEditor.js';
 whenFeatureEnabled('paLabPrint', function () {
   'use strict';
 
@@ -823,9 +824,60 @@ whenFeatureEnabled('paLabPrint', function () {
       );
     }
 
+    function extractInputRichHtml(doc2: Document, sectionTitle: string): string {
+      const key = normTitle(sectionTitle);
+      const fieldRe =
+        key === 'makroskopik'
+          ? /makroskopi[ks]/i
+          : key === 'mikroskopik'
+            ? /mikroskopi[ks]/i
+            : key === 'kesimpulan'
+              ? /kesimpulan/i
+              : key === 'catatan'
+                ? /catatan/i
+                : key === 'saran'
+                  ? /saran/i
+                  : null;
+      if (!fieldRe) return '';
+
+      let ta = Array.from(doc2.querySelectorAll('textarea')).find((el) =>
+        fieldRe.test((el.getAttribute('name') || '') + ' ' + (el.getAttribute('id') || '')),
+      );
+
+      if (!ta) {
+        for (const cell of Array.from(doc2.querySelectorAll('th, td'))) {
+          const label = (cell.textContent || '').trim();
+          if (label.length > 24 || !fieldRe.test(label)) continue;
+          ta =
+            cell.querySelector('textarea') ||
+            cell.nextElementSibling?.querySelector('textarea') ||
+            undefined;
+          if (!ta && cell.parentElement) {
+            const colIdx = Array.from(cell.parentElement.children).indexOf(cell);
+            const nextRow = cell.parentElement.nextElementSibling;
+            ta = nextRow?.children[colIdx]?.querySelector('textarea') || undefined;
+          }
+          if (ta) break;
+        }
+      }
+
+      const raw = ta ? ta.value : '';
+      if (!raw.trim()) return '';
+      const looksLikeHtml = /<(?:p|div|br|ol|ul|li|b|strong|i|em|u|table|span|blockquote)\b/i.test(
+        raw,
+      );
+      return looksLikeHtml ? raw : parseTextToEditorHtml(raw);
+    }
+
     async function overrideFromInput(
       info: Array<[string, string]>,
-      secs: Array<{ title: string; items: string[]; para: number[]; bare?: boolean }>,
+      secs: Array<{
+        title: string;
+        items: string[];
+        para: number[];
+        bare?: boolean;
+        rawHtml?: string;
+      }>,
     ): Promise<void> {
       const id = new URLSearchParams(window.location.search).get('id');
       if (!id) return;
@@ -842,7 +894,8 @@ whenFeatureEnabled('paLabPrint', function () {
           ['makroskopik', 'mikroskopik', 'kesimpulan'].includes(normTitle(section.title)) &&
           !/^[IVXLC]+\.\s/.test(section.items[0].trimStart()),
       );
-      if (!infoTargets.length && !secTargets.length) return;
+      const richTargets = secs.filter((s) => RICH_SECTIONS.includes(normTitle(s.title)));
+      if (!infoTargets.length && !secTargets.length && !richTargets.length) return;
       const ctrl = new AbortController();
       const timer = window.setTimeout(() => ctrl.abort(), 6000);
       try {
@@ -868,6 +921,22 @@ whenFeatureEnabled('paLabPrint', function () {
             ' fields=' +
             doc2.querySelectorAll('input, textarea, select').length,
         );
+        for (const section of richTargets) {
+          const nt = normTitle(section.title);
+          const inputHtml = extractInputRichHtml(doc2, section.title);
+          if (!inputHtml.trim()) continue;
+          const splitMap = splitRichHtmlByMarkers(inputHtml, section.title);
+          const mainRaw = splitMap[nt] ?? inputHtml;
+          section.rawHtml = normalizeRichFragment(mainRaw);
+          for (const [k, v] of Object.entries(splitMap)) {
+            if (k === nt || !v.trim()) continue;
+            const target = secs.find((x) => normTitle(x.title) === k);
+            if (target && RICH_SECTIONS.includes(k)) {
+              target.rawHtml = normalizeRichFragment(v);
+            }
+          }
+        }
+
         for (const section of secTargets) {
           const inputFirst = extractInputFirstLine(doc2, section.title);
           const match = inputFirst.match(/^([IVXLC]+\.)\s+(.+)$/i);

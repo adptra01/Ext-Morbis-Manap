@@ -15,6 +15,7 @@
 
 ### 📌 misc
 
+- perbaiki newline dan trailing br rich editor di cetak PA (`4f658da`)
 - perbaiki baris kosong rich editor pada cetak PA (`54a984b`)
 - samakan hanging indent numbering Romawi di cetak PA (`a7a77d3`)
 - kunci posisi rich editor PA dan tambah tombol baris baru (`f1d4f04`)
@@ -2440,4 +2441,4 @@
 
 - first commit (`a943d05`)
 
-<!-- changelog-upto: a480f1f5b70ec49c5a677c16cf13041941b89074 -->
+<!-- changelog-upto: 691f9f1a2dca80894c944aa9ef41305c4eaef47c -->

@@ -268,6 +268,30 @@ var __morbis_feature = (() => {
     return escapedHtml.replace(/\*\*\*(.+?)\*\*\*/g, "<strong><em>$1</em></strong>").replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>").replace(/(?<!\*)\*(?!\s)([^*\n]+?)(?<!\s)\*(?!\*)/g, "<em>$1</em>").replace(/__(.+?)__/g, "<u>$1</u>");
   }
 
+  // src/features/shared/paRichEditor.ts
+  var VALID_PA_EDITOR_SELECTOR = [
+    '#tblDistribusi textarea[name$="[makroskopis]"]',
+    '#tblDistribusi textarea[name$="[mikroskopis]"]',
+    '#tblDistribusi textarea[name$="[kesimpulan]"]',
+    '#tblDistribusi textarea[name$="[catatan]"]',
+    '#tblDistribusi textarea[name$="[saran]"]',
+    'textarea[name="catatan"]',
+    'textarea[name="saran"]',
+    "textarea#catatan",
+    "textarea#saran"
+  ].join(", ");
+  function parseTextToEditorHtml(rawText) {
+    if (!rawText) return '<div data-indent="0"><br></div>';
+    return rawText.split("\n").map((line) => {
+      const matchSpaces = line.match(/^( +)/);
+      const indent = matchSpaces ? Math.floor(matchSpaces[1].length / 2) : 0;
+      let content = line.slice(indent * 2);
+      content = content.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+      content = content.replace(/\*\*\*(.+?)\*\*\*/g, "<b><i>$1</i></b>").replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/(?<!\*)\*(?!\s)([^*\n]+?)(?<!\s)\*(?!\*)/g, "<i>$1</i>").replace(/__(.+?)__/g, "<u>$1</u>");
+      return `<div data-indent="${indent}" style="padding-left:${indent * 20}px;">${content || "<br>"}</div>`;
+    }).join("");
+  }
+
   // src/features/paLabPrint.ts
   whenFeatureEnabled("paLabPrint", function() {
     "use strict";
@@ -753,6 +777,33 @@ var __morbis_feature = (() => {
         const plain = decodePaEntities(rawHtml).replace(/<\/(?:p|div|li|h[1-6])\s*>/gi, "\n").replace(/<br\s*\/?>/gi, "\n").replace(/&nbsp;|&#160;/gi, " ").replace(/<[^>]+>/g, " ");
         return plain.split(/\r?\n/).map((line) => cleanPhpNoise(line)).find(Boolean) || "";
       }
+      function extractInputRichHtml(doc2, sectionTitle) {
+        const key = normTitle(sectionTitle);
+        const fieldRe = key === "makroskopik" ? /makroskopi[ks]/i : key === "mikroskopik" ? /mikroskopi[ks]/i : key === "kesimpulan" ? /kesimpulan/i : key === "catatan" ? /catatan/i : key === "saran" ? /saran/i : null;
+        if (!fieldRe) return "";
+        let ta = Array.from(doc2.querySelectorAll("textarea")).find(
+          (el) => fieldRe.test((el.getAttribute("name") || "") + " " + (el.getAttribute("id") || ""))
+        );
+        if (!ta) {
+          for (const cell of Array.from(doc2.querySelectorAll("th, td"))) {
+            const label = (cell.textContent || "").trim();
+            if (label.length > 24 || !fieldRe.test(label)) continue;
+            ta = cell.querySelector("textarea") || cell.nextElementSibling?.querySelector("textarea") || void 0;
+            if (!ta && cell.parentElement) {
+              const colIdx = Array.from(cell.parentElement.children).indexOf(cell);
+              const nextRow = cell.parentElement.nextElementSibling;
+              ta = nextRow?.children[colIdx]?.querySelector("textarea") || void 0;
+            }
+            if (ta) break;
+          }
+        }
+        const raw = ta ? ta.value : "";
+        if (!raw.trim()) return "";
+        const looksLikeHtml = /<(?:p|div|br|ol|ul|li|b|strong|i|em|u|table|span|blockquote)\b/i.test(
+          raw
+        );
+        return looksLikeHtml ? raw : parseTextToEditorHtml(raw);
+      }
       async function overrideFromInput(info, secs) {
         const id = new URLSearchParams(window.location.search).get("id");
         if (!id) return;
@@ -762,7 +813,8 @@ var __morbis_feature = (() => {
         const secTargets = secs.filter(
           (section) => section.items.length > 0 && ["makroskopik", "mikroskopik", "kesimpulan"].includes(normTitle(section.title)) && !/^[IVXLC]+\.\s/.test(section.items[0].trimStart())
         );
-        if (!infoTargets.length && !secTargets.length) return;
+        const richTargets = secs.filter((s) => RICH_SECTIONS.includes(normTitle(s.title)));
+        if (!infoTargets.length && !secTargets.length && !richTargets.length) return;
         const ctrl = new AbortController();
         const timer = window.setTimeout(() => ctrl.abort(), 6e3);
         try {
@@ -783,6 +835,21 @@ var __morbis_feature = (() => {
           window.console.info(
             '[paPrint] override: input title="' + (doc2.title || "").slice(0, 60) + '" len=' + html.length + " fields=" + doc2.querySelectorAll("input, textarea, select").length
           );
+          for (const section of richTargets) {
+            const nt = normTitle(section.title);
+            const inputHtml = extractInputRichHtml(doc2, section.title);
+            if (!inputHtml.trim()) continue;
+            const splitMap = splitRichHtmlByMarkers(inputHtml, section.title);
+            const mainRaw = splitMap[nt] ?? inputHtml;
+            section.rawHtml = normalizeRichFragment(mainRaw);
+            for (const [k, v] of Object.entries(splitMap)) {
+              if (k === nt || !v.trim()) continue;
+              const target = secs.find((x) => normTitle(x.title) === k);
+              if (target && RICH_SECTIONS.includes(k)) {
+                target.rawHtml = normalizeRichFragment(v);
+              }
+            }
+          }
           for (const section of secTargets) {
             const inputFirst = extractInputFirstLine(doc2, section.title);
             const match = inputFirst.match(/^([IVXLC]+\.)\s+(.+)$/i);
