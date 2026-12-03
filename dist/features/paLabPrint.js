@@ -326,6 +326,31 @@ var __morbis_feature = (() => {
         ).replace(/\b(?:Notice|Warning)\s*:\s*Undefined\s+(?:index|variable)\s*:.*$/gi, " ");
         return decodePaEntities(decodePaEntities(cleaned)).replace(/\s+/g, " ").trim();
       }
+      function cleanRichEditorHtml(html) {
+        const out = fixRsName(html).replace(
+          /\b(?:Notice|Warning|Fatal error|Parse error|Deprecated)\s*:[\s\S]*?\.php\s*on\s*line\s*\d+/gi,
+          ""
+        ).replace(/\b(?:Notice|Warning)\s*:\s*Undefined\s+(?:index|variable)\s*:[^<\n]*/gi, "");
+        const wrap = document.createElement("div");
+        wrap.innerHTML = out;
+        let cut = false;
+        Array.from(wrap.childNodes).forEach((node) => {
+          const t = (node.textContent || "").trim();
+          if (!cut && (/^catatan\s*:/i.test(t) || /^icd[\s-]*o\b\s*:/i.test(t))) cut = true;
+          if (cut) node.remove();
+        });
+        wrap.querySelectorAll("[style]").forEach((el) => {
+          el.style.removeProperty("font-family");
+          el.style.removeProperty("font-size");
+          el.style.removeProperty("line-height");
+          if (!el.getAttribute("style")?.trim()) el.removeAttribute("style");
+        });
+        wrap.querySelectorAll("font").forEach((f) => {
+          f.removeAttribute("face");
+          f.removeAttribute("size");
+        });
+        return wrap.innerHTML.trim();
+      }
       function esc(s) {
         return String(s ?? "").replace(
           /[&<>"']/g,
@@ -400,12 +425,13 @@ var __morbis_feature = (() => {
         const tmp = document.createElement("div");
         tmp.innerHTML = td.innerHTML;
         tmp.querySelector(".section-title")?.remove();
-        const paras = tmp.innerHTML.replace(/\r\n?/g, "\n").replace(/<br\s*\/?>[ \t]*\n?/gi, "\n").replace(/\n(?:[ \t]*\n)+/g, "\u2028").split("\u2028").map(
+        const paras = tmp.innerHTML.replace(/\r\n?/g, "\n").replace(/<br\s*\/?>[ \t]*\n?/gi, "\n").replace(/<\/(?:p|div|li|h[1-6]|tr|blockquote)\s*>/gi, "\n").replace(/\n(?:[ \t]*\n)+/g, "\u2028").split("\u2028").map(
           (block) => block.split(/<br\s*\/?>|\n/).map((l) => {
             const plain = l.replace(/&nbsp;/gi, " ").replace(/&#160;/gi, " ").replace(/<[^>]+>/g, " ");
             const leading = plain.match(/^( +)/)?.[1].length ?? 0;
             const indentLevel = Math.floor(leading / 2);
             const cleaned = cleanPhpNoise(plain.trimStart());
+            if (!cleaned) return "";
             return indentLevel > 0 ? "  ".repeat(indentLevel) + cleaned : cleaned;
           }).filter(Boolean)
         ).filter((b) => b.length);
@@ -426,15 +452,29 @@ var __morbis_feature = (() => {
         if (shouldRestoreInitialRomanMarker(finalItems)) {
           finalItems[0] = "I. " + finalItems[0];
         }
-        if (title) sections.push({ title, items: finalItems, para: paraIdx });
+        const ntSec = normTitle(title);
+        const isRichSection = ["makroskopik", "mikroskopik", "kesimpulan"].includes(ntSec);
+        let rawHtml = isRichSection ? cleanRichEditorHtml(tmp.innerHTML) : void 0;
+        if (rawHtml && !hasSt) {
+          const w = document.createElement("div");
+          w.innerHTML = rawHtml;
+          const firstEl = w.firstElementChild;
+          if (firstEl && normTitle(firstEl.textContent || "") === ntSec) {
+            firstEl.remove();
+            rawHtml = w.innerHTML.trim();
+          }
+        }
+        const hasRichFormatting = !!rawHtml && (/<(?:b|strong|i|em|u|ol|ul|li|blockquote|h[1-6])\b/i.test(rawHtml) || /\bstyle\s*=\s*["'][^"']*(?:font-weight|font-style|text-decoration|margin-left|padding-left)/i.test(
+          rawHtml
+        ));
+        if (!hasRichFormatting) rawHtml = void 0;
+        if (title) sections.push({ title, items: finalItems, para: paraIdx, rawHtml });
       });
       const MARK_CATATAN = /^catatan\s*:?/i;
       const MARK_ICDO = /^icd[\s-]*o\b\s*:?/i;
       const splitSections = [];
       for (const s of sections) {
-        const parts = [
-          { title: s.title, items: [], para: [] }
-        ];
+        const parts = [{ title: s.title, items: [], para: [], rawHtml: s.rawHtml }];
         let cur = parts[0];
         let openedVirtual = false;
         const open = (t, bare) => {
@@ -443,11 +483,12 @@ var __morbis_feature = (() => {
           openedVirtual = true;
         };
         s.items.forEach((it, i) => {
-          const mCat = it.match(MARK_CATATAN);
-          const mIc = mCat ? null : it.match(MARK_ICDO);
+          const itTrim = it.trimStart();
+          const mCat = itTrim.match(MARK_CATATAN);
+          const mIc = mCat ? null : itTrim.match(MARK_ICDO);
           if (mCat) {
             if (normTitle(cur.title) !== "catatan") open("Catatan");
-            const rest = it.slice(mCat[0].length).trim();
+            const rest = itTrim.slice(mCat[0].length).trim();
             if (rest) {
               if (s.para.includes(i)) cur.para.push(cur.items.length);
               cur.items.push(rest);
@@ -457,7 +498,7 @@ var __morbis_feature = (() => {
           if (mIc) {
             if (normTitle(cur.title) !== "icdo") open("ICD-0", true);
             if (s.para.includes(i)) cur.para.push(cur.items.length);
-            cur.items.push(it);
+            cur.items.push(itTrim);
             return;
           }
           if (s.para.includes(i)) cur.para.push(cur.items.length);
@@ -609,6 +650,28 @@ var __morbis_feature = (() => {
       }
       await overrideFromInput(infoItems, sections).catch(() => {
       });
+      const syncRawRomanMarker = (section) => {
+        if (!section.rawHtml) return;
+        const m = (section.items[0] || "").trimStart().match(/^([IVXLC]+\.)\s+(.+)$/i);
+        if (!m) return;
+        const wrap = document.createElement("div");
+        wrap.innerHTML = section.rawHtml;
+        const walker = document.createTreeWalker(wrap, NodeFilter.SHOW_TEXT);
+        let node = walker.nextNode();
+        while (node) {
+          const text = node.nodeValue || "";
+          if (text.trim()) {
+            if (node.parentElement?.closest("li, ol, ul")) return;
+            if (/^\s*[IVXLC]+\.\s+/.test(text)) return;
+            const idx = text.search(/\S/);
+            node.nodeValue = text.slice(0, idx) + m[1] + " " + text.slice(idx);
+            section.rawHtml = wrap.innerHTML.trim();
+            return;
+          }
+          node = walker.nextNode();
+        }
+      };
+      for (const s of sections) syncRawRomanMarker(s);
       const sigTds = Array.from(document.querySelectorAll(".contentlab ~ div table td"));
       const sigTexts = sigTds.map((td) => txt(td)).filter(Boolean);
       const thanks = sigTexts[0] || "";
@@ -699,14 +762,20 @@ var __morbis_feature = (() => {
           const isKesimpulan = normTitle(s.title) === "kesimpulan";
           const isIcdo = normTitle(s.title) === "icdo";
           const boldAll = isKesimpulan || isIcdo || normTitle(s.title) === "saran";
-          const hasRomanSibling = !isKesimpulan && s.items.some((sibling) => /^[IVXLC]+\.\s+/i.test(parseIndentedListLine(sibling).trimmed));
+          const hasRomanSibling = s.items.some(
+            (sibling) => /^[IVXLC]+\.\s+/i.test(parseIndentedListLine(sibling).trimmed)
+          );
           const fs = isKesimpulan ? r.kesimpulan.fs : r.isi.fs;
           const lh = isKesimpulan ? r.kesimpulan.lh : r.isi.lh;
+          if (s.rawHtml !== void 0) {
+            hasilDoc += '<div style="margin:0 0 6pt 0;font-size:' + fs + "pt;line-height:" + lh + ";text-align:justify;" + (isKesimpulan ? "font-weight:bold;" : "") + '">' + s.rawHtml + "</div>";
+            continue;
+          }
           s.items.forEach((it, i) => {
             const parsed = parseIndentedListLine(it);
-            const itemText = isKesimpulan ? parsed.trimmed.trimStart() : parsed.trimmed;
-            const mk = isKesimpulan ? null : splitListMarker(itemText);
-            const isSubDash = !isKesimpulan && hasRomanSibling && parsed.indentLevel === 0 && mk !== null && /^[-•–—*]$/.test(mk[0]);
+            const itemText = parsed.trimmed;
+            const mk = splitListMarker(itemText);
+            const isSubDash = hasRomanSibling && parsed.indentLevel === 0 && mk !== null && /^[-•–—*]$/.test(mk[0]);
             const effectiveIndent = isSubDash ? 1 : parsed.indentLevel;
             const hasNumberedSibling = s.items.some((sibling) => {
               const siblingParsed = parseIndentedListLine(sibling);
@@ -743,27 +812,34 @@ var __morbis_feature = (() => {
         const isKesimpulan = normTitle(s.title) === "kesimpulan";
         const isIcdo = normTitle(s.title) === "icdo";
         const boldAll = isKesimpulan || isIcdo || normTitle(s.title) === "saran";
-        const hasRomanSibling = !isKesimpulan && s.items.some((sibling) => /^[IVXLC]+\.\s+/i.test(parseIndentedListLine(sibling).trimmed));
-        const isi = '<div class="' + (s.bare ? "section-isi section-isi-bare" : "section-isi") + (isKesimpulan ? " section-kesimpulan" : "") + (isIcdo && !s.bare ? " section-icdo" : "") + '">' + s.items.map((it, i) => {
-          const paraCls = s.para.includes(i) ? " item-para" : "";
-          const parsed = parseIndentedListLine(it);
-          const itemText = isKesimpulan ? parsed.trimmed.trimStart() : parsed.trimmed;
-          const mk = isKesimpulan ? null : splitListMarker(itemText);
-          const isSubDash = !isKesimpulan && hasRomanSibling && parsed.indentLevel === 0 && mk !== null && /^[-•–—*]$/.test(mk[0]);
-          const effectiveIndent = isSubDash ? 1 : parsed.indentLevel;
-          const indentStyle = effectiveIndent > 0 ? ` style="margin-left:${effectiveIndent * 2.8}ch;"` : "";
-          const isIntro = !isKesimpulan && !mk && /:\s*$/.test(itemText) && i + 1 < s.items.length && !!splitListMarker(s.items[i + 1]) && s.para.includes(i + 1);
-          const hasNumberedSibling = s.items.some((sibling) => {
-            const siblingParsed = parseIndentedListLine(sibling);
-            return /^[\dIVXLCa-z]+[.)]\s+/i.test(siblingParsed.trimmed);
-          });
-          const hideSingleBullet = effectiveIndent === 0 && /^[-•–—*]$/.test(mk?.[0] || "") && !hasNumberedSibling;
-          if (mk && !hideSingleBullet) {
-            const rest = boldAll ? "<strong>" + applyInlineMarkdown(esc(mk[1])) + "</strong>" : fmtItem(mk[1]);
-            return '<div class="item-list has-marker' + (isSubDash ? " sub-dash" : "") + paraCls + '"' + indentStyle + '><span class="item-marker">' + (boldAll ? "<strong>" + esc(mk[0]) + "</strong>" : esc(mk[0])) + "</span><span>" + rest + "</span></div>";
-          }
-          return '<div class="item-list' + paraCls + (isIntro ? " item-intro" : "") + '"' + indentStyle + ">" + (boldAll ? "<strong>" + applyInlineMarkdown(esc(itemText)) + "</strong>" : fmtItem(itemText)) + "</div>";
-        }).join("") + "</div>";
+        const hasRomanSibling = s.items.some(
+          (sibling) => /^[IVXLC]+\.\s+/i.test(parseIndentedListLine(sibling).trimmed)
+        );
+        let isi;
+        if (s.rawHtml !== void 0) {
+          isi = '<div class="section-isi rich-html' + (isKesimpulan ? " section-kesimpulan" : "") + '">' + s.rawHtml + "</div>";
+        } else {
+          isi = '<div class="' + (s.bare ? "section-isi section-isi-bare" : "section-isi") + (isKesimpulan ? " section-kesimpulan" : "") + (isIcdo && !s.bare ? " section-icdo" : "") + '">' + s.items.map((it, i) => {
+            const paraCls = s.para.includes(i) ? " item-para" : "";
+            const parsed = parseIndentedListLine(it);
+            const itemText = parsed.trimmed;
+            const mk = splitListMarker(itemText);
+            const isSubDash = hasRomanSibling && parsed.indentLevel === 0 && mk !== null && /^[-•–—*]$/.test(mk[0]);
+            const effectiveIndent = isSubDash ? 1 : parsed.indentLevel;
+            const indentStyle = effectiveIndent > 0 ? ` style="margin-left:${effectiveIndent * 2.8}ch;"` : "";
+            const isIntro = !mk && /:\s*$/.test(itemText) && i + 1 < s.items.length && !!splitListMarker(s.items[i + 1]) && s.para.includes(i + 1);
+            const hasNumberedSibling = s.items.some((sibling) => {
+              const siblingParsed = parseIndentedListLine(sibling);
+              return /^[\dIVXLCa-z]+[.)]\s+/i.test(siblingParsed.trimmed);
+            });
+            const hideSingleBullet = effectiveIndent === 0 && /^[-•–—*]$/.test(mk?.[0] || "") && !hasNumberedSibling;
+            if (mk && !hideSingleBullet) {
+              const rest = boldAll ? "<strong>" + applyInlineMarkdown(esc(mk[1])) + "</strong>" : fmtItem(mk[1]);
+              return '<div class="item-list has-marker' + (isSubDash ? " sub-dash" : "") + paraCls + '"' + indentStyle + '><span class="item-marker">' + (boldAll ? "<strong>" + esc(mk[0]) + "</strong>" : esc(mk[0])) + "</span><span>" + rest + "</span></div>";
+            }
+            return '<div class="item-list' + paraCls + (isIntro ? " item-intro" : "") + '"' + indentStyle + ">" + (boldAll ? "<strong>" + applyInlineMarkdown(esc(itemText)) + "</strong>" : fmtItem(itemText)) + "</div>";
+          }).join("") + "</div>";
+        }
         if (s.bare) return isi;
         const nt = normTitle(s.title);
         const u = ["makroskopik", "mikroskopik", "kesimpulan"].includes(nt) ? " u" : "";
@@ -1123,6 +1199,42 @@ var __morbis_feature = (() => {
         .section-kesimpulan {
             font-size: var(--pa-kesimpulan-fs, 5pt);
             line-height: var(--pa-kesimpulan-lh, 1.25);
+        }
+
+        /* Format penuh bawaan rich editor untuk Makroskopik, Mikroskopik,
+           dan Kesimpulan (ol/ul/li/p/blockquote + indentasi). */
+        .section-isi.rich-html p,
+        .section-isi.rich-html div {
+            margin: 0 0 6px 0;
+        }
+
+        .section-isi.rich-html ol,
+        .section-isi.rich-html ul {
+            margin: 0 0 6px 0;
+            padding-left: 22px;
+        }
+
+        .section-isi.rich-html ol ol,
+        .section-isi.rich-html ol ul,
+        .section-isi.rich-html ul ol,
+        .section-isi.rich-html ul ul {
+            margin: 4px 0 4px 0;
+            padding-left: 20px;
+        }
+
+        .section-isi.rich-html li {
+            margin-bottom: 4px;
+        }
+
+        .section-isi.rich-html blockquote {
+            margin: 0 0 6px 22px;
+            padding: 0;
+            border: none;
+        }
+
+        /* Kesimpulan tetap bold seperti standar laporan PA */
+        .section-isi.rich-html.section-kesimpulan {
+            font-weight: bold;
         }
 
         /* Isi ICD-O yang dirender server DENGAN judul section sendiri:

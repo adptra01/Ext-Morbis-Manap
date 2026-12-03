@@ -15,6 +15,7 @@
 
 ### 📌 misc
 
+- rapikan indentasi sub-poin hasil PA (`4ad868d`)
 - perbaikan block I. (`9ef78c9`)
 
 ## 2026-12-01
@@ -2432,4 +2433,4 @@
 
 - first commit (`a943d05`)
 
-<!-- changelog-upto: e8a7c46b4c9c2801f9da5ec420b54063c4a26e32 -->
+<!-- changelog-upto: 6a9f5ffb306cd868dce632775412bca19b588821 -->
