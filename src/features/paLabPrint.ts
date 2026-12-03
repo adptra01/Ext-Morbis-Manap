@@ -2189,6 +2189,7 @@ whenFeatureEnabled('paLabPrint', function () {
             display: flex;
             flex-direction: column;
             gap: 4px;
+            flex: 1;
             min-width: 0;
             font-weight: normal;
         }
