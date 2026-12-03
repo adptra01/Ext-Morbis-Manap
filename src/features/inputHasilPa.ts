@@ -435,15 +435,15 @@ whenFeatureEnabled('labHistory', function () {
   function addInputHints(): void {
     const hints: Array<[string, string]> = [
       [
-        '#tblDistribusi textarea[name$="[makroskopis]"]',
+        '#tblDistribusi textarea[name$="[makroskopis]"], textarea[name*="makroskopis"], textarea#makroskopis',
         'Contoh:\nDiterima ...\nI. ...\n- ...\n\n2x Enter = baris kosong',
       ],
       [
-        '#tblDistribusi textarea[name$="[mikroskopis]"]',
+        '#tblDistribusi textarea[name$="[mikroskopis]"], textarea[name*="mikroskopis"], textarea#mikroskopis',
         'Contoh:\nI. Sediaan berasal dari ...\n- *Papilla mamma:* ...\n-- Sub-poin ...\n\nII. ...',
       ],
       [
-        '#tblDistribusi textarea[name$="[kesimpulan]"]',
+        '#tblDistribusi textarea[name$="[kesimpulan]"], textarea[name*="kesimpulan"], textarea#kesimpulan',
         'Contoh:\nI. ...\nII. ...\n\nGunakan *teks* untuk tebal, _teks_ untuk miring',
       ],
       [
@@ -491,7 +491,11 @@ whenFeatureEnabled('labHistory', function () {
 
   function addPaInputGuide(): void {
     if (document.getElementById('ext-pa-input-guide')) return;
-    const host = document.querySelector('#tblDistribusi, table');
+    const host =
+      document.querySelector('#tblDistribusi') ||
+      Array.from(document.querySelectorAll('table')).find((t) =>
+        /makroskopis/i.test(t.textContent || ''),
+      );
     if (!host?.parentElement) return;
     const box = document.createElement('details');
     box.id = 'ext-pa-input-guide';
@@ -547,6 +551,10 @@ whenFeatureEnabled('labHistory', function () {
     if (_keepCaseIntervalId !== null) {
       clearInterval(_keepCaseIntervalId);
       _keepCaseIntervalId = null;
+    }
+    if (hintObserver) {
+      hintObserver.disconnect();
+      hintObserver = null;
     }
   });
 });

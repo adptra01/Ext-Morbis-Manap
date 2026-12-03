@@ -183,7 +183,7 @@ var __morbis_feature = (() => {
   }
 
   // src/features/shared/paList.ts
-  var MARKER_RE = /^(--|\(?[IVXLC]+[.)]|\d+[.)]|[a-z][.)]|[-•–—*])\s+/i;
+  var MARKER_RE = /^(---|--|\(?[IVXLC]+[.)]|\d+[.)]|[a-z][.)]|[-•–—*])\s+/i;
   function parseIndentedListLine(rawLine) {
     const leadingSpaces = rawLine.match(/^( +)/)?.[1].length ?? 0;
     const indentLevel = Math.floor(leadingSpaces / 2);
@@ -1003,10 +1003,11 @@ var __morbis_feature = (() => {
             const parsed = parseIndentedListLine(it);
             const itemText = parsed.trimmed;
             const mk = splitListMarker(itemText);
+            const isTripleDash = mk?.[0] === "---";
             const isDoubleDash = mk?.[0] === "--";
             const isSingleDash = mk !== null && /^[-•–—*]$/.test(mk[0]);
-            const isSubDash = hasRomanSibling && parsed.indentLevel === 0 && isSingleDash && !isDoubleDash;
-            const effectiveIndent = isDoubleDash ? hasRomanSibling ? 2 : 1 : isSubDash ? 1 : parsed.indentLevel;
+            const isSubDash = hasRomanSibling && parsed.indentLevel === 0 && isSingleDash;
+            const effectiveIndent = isTripleDash ? hasRomanSibling ? 3 : 2 : isDoubleDash ? hasRomanSibling ? 2 : 1 : isSubDash ? 1 : parsed.indentLevel;
             const hasNumberedSibling = s.items.some((sibling) => {
               const siblingParsed = parseIndentedListLine(sibling);
               return /^[\dIVXLCa-z]+[.)]\s+/i.test(siblingParsed.trimmed);
@@ -1057,10 +1058,11 @@ var __morbis_feature = (() => {
             const parsed = parseIndentedListLine(it);
             const itemText = parsed.trimmed;
             const mk = splitListMarker(itemText);
+            const isTripleDash = mk?.[0] === "---";
             const isDoubleDash = mk?.[0] === "--";
             const isSingleDash = mk !== null && /^[-•–—*]$/.test(mk[0]);
-            const isSubDash = hasRomanSibling && parsed.indentLevel === 0 && isSingleDash && !isDoubleDash;
-            const effectiveIndent = isDoubleDash ? hasRomanSibling ? 2 : 1 : isSubDash ? 1 : parsed.indentLevel;
+            const isSubDash = hasRomanSibling && parsed.indentLevel === 0 && isSingleDash;
+            const effectiveIndent = isTripleDash ? hasRomanSibling ? 3 : 2 : isDoubleDash ? hasRomanSibling ? 2 : 1 : isSubDash ? 1 : parsed.indentLevel;
             const indentStyle = effectiveIndent > 0 ? ` style="margin-left:${effectiveIndent * 2.8}ch;"` : "";
             const isIntro = !mk && /:\s*$/.test(itemText) && i + 1 < s.items.length && !!splitListMarker(s.items[i + 1]) && s.para.includes(i + 1) || !!paraCls && !mk;
             const hasNumberedSibling = s.items.some((sibling) => {

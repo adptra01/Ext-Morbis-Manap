@@ -1269,17 +1269,21 @@ whenFeatureEnabled('paLabPrint', function () {
           const mk = splitListMarker(itemText);
           // Sub-poin "-" di dalam section I./II. digeser sejajar awal teks
           // setelah Romawi (2.8ch), meski server tidak membawa spasi awal.
+          const isTripleDash = mk?.[0] === '---';
           const isDoubleDash = mk?.[0] === '--';
           const isSingleDash = mk !== null && /^[-•–—*]$/.test(mk[0]);
-          const isSubDash =
-            hasRomanSibling && parsed.indentLevel === 0 && isSingleDash && !isDoubleDash;
-          const effectiveIndent = isDoubleDash
+          const isSubDash = hasRomanSibling && parsed.indentLevel === 0 && isSingleDash;
+          const effectiveIndent = isTripleDash
             ? hasRomanSibling
-              ? 2
-              : 1
-            : isSubDash
-              ? 1
-              : parsed.indentLevel;
+              ? 3
+              : 2
+            : isDoubleDash
+              ? hasRomanSibling
+                ? 2
+                : 1
+              : isSubDash
+                ? 1
+                : parsed.indentLevel;
           // Section 1 baris ber-dash ("- …") → tampil polos tanpa "-"
           // (permintaan user 2026-11-06).
           const hasNumberedSibling = s.items.some((sibling) => {
@@ -1460,17 +1464,21 @@ whenFeatureEnabled('paLabPrint', function () {
                 // Sub-poin "-" di dalam section I./II. digeser sejajar awal
                 // teks setelah Romawi (2.8ch), meski server tidak membawa
                 // spasi awal di baris "- …".
+                const isTripleDash = mk?.[0] === '---';
                 const isDoubleDash = mk?.[0] === '--';
                 const isSingleDash = mk !== null && /^[-•–—*]$/.test(mk[0]);
-                const isSubDash =
-                  hasRomanSibling && parsed.indentLevel === 0 && isSingleDash && !isDoubleDash;
-                const effectiveIndent = isDoubleDash
+                const isSubDash = hasRomanSibling && parsed.indentLevel === 0 && isSingleDash;
+                const effectiveIndent = isTripleDash
                   ? hasRomanSibling
-                    ? 2
-                    : 1
-                  : isSubDash
-                    ? 1
-                    : parsed.indentLevel;
+                    ? 3
+                    : 2
+                  : isDoubleDash
+                    ? hasRomanSibling
+                      ? 2
+                      : 1
+                    : isSubDash
+                      ? 1
+                      : parsed.indentLevel;
                 const indentStyle =
                   effectiveIndent > 0 ? ` style="margin-left:${effectiveIndent * 2.8}ch;"` : '';
                 // Baris pengantar yang dipisah baris kosong dari item

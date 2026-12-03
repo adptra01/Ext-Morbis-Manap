@@ -15,6 +15,7 @@
 
 ### 📌 misc
 
+- tambah panduan input PA dan flush baris DD setelah paragraf (`804273c`)
 - rapikan judul Catatan/Saran/ICD-O dan baris kosong cetak PA (`c800c92`)
 - tambah placeholder petunjuk input PA (`e0aa290`)
 - hapus bersih rich editor input PA (`6570d81`)
@@ -2447,4 +2448,4 @@
 
 - first commit (`a943d05`)
 
-<!-- changelog-upto: 58992dce1a71dbb4fcb9a20c0c2580170bbe126c -->
+<!-- changelog-upto: 0b44a27a803c82b6f8e05616b51d1430bd578134 -->
