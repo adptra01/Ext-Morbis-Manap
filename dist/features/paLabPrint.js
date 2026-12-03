@@ -1037,11 +1037,15 @@ var __morbis_feature = (() => {
         if (isSide(s.title)) {
           const label = sideLabel(s.title).replace(/:$/, "");
           const rows = s.items.length ? s.items : ["Tidak ada"];
-          return '<div class="section-judul u">' + esc(label.toUpperCase()) + '</div><div class="section-isi section-kesimpulan">' + rows.map((it, i) => {
+          const bodyHtml = rows.map((it, i) => {
             const paraCls = s.para.includes(i) ? " item-para" : "";
             const text = stripBullet(it) || "Tidak ada";
             return '<div class="item-list' + paraCls + (paraCls ? " item-intro" : "") + '"><strong>' + applyInlineMarkdown(esc(text)) + "</strong></div>";
-          }).join("") + "</div>";
+          }).join("");
+          if (isCatatan(s.title)) {
+            return '<div class="section-catatan"><span class="catatan-label">' + esc(label.toUpperCase()) + ':</span><div class="catatan-body">' + bodyHtml + "</div></div>";
+          }
+          return '<div class="section-judul u">' + esc(label.toUpperCase()) + '</div><div class="section-isi section-kesimpulan">' + bodyHtml + "</div>";
         }
         const isKesimpulan = normTitle(s.title) === "kesimpulan";
         const isIcdo = normTitle(s.title) === "icdo";
