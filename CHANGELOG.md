@@ -15,6 +15,7 @@
 
 ### 📌 misc
 
+- perkuat split CATATAN dan render samping judul (`5c003a8`)
 - paksa section-catatan flex untuk CATATAN samping judul (`eed6d92`)
 - rapikan layout CATATAN samping judul (`a7b37a7`)
 - tampilkan CATATAN samping judul dengan daftar dash (`badddcd`)
@@ -2453,4 +2454,4 @@
 
 - first commit (`a943d05`)
 
-<!-- changelog-upto: 7ffdd0b6890b081b1c9678269d4fba5c4497bfd6 -->
+<!-- changelog-upto: 5426c2817560f75b536d7b326484390fc396e00f -->

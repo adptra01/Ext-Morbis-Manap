@@ -654,6 +654,7 @@ whenFeatureEnabled('paLabPrint', function () {
     // "ICD-0" virtual tampil tanpa judul (bare) agar tidak dobel dengan
     // "ICD-O: …" — cukup baris "ICD-O : 8070/3" saja.
     const MARK_CATATAN = /^\*?catatan\s*:?\*?/i;
+    const MARK_SARAN = /^\*?saran\s*:?\*?/i;
     const MARK_ICDO = /^icd[\s-]*o\b\s*:?/i;
     const splitSections: Array<{
       title: string;
@@ -693,10 +694,20 @@ whenFeatureEnabled('paLabPrint', function () {
         // mengenali marker CATATAN/ICD-O (format rich editor).
         const itTrim = it.trimStart();
         const mCat = itTrim.match(MARK_CATATAN);
-        const mIc = mCat ? null : itTrim.match(MARK_ICDO);
+        const mSaran = mCat ? null : itTrim.match(MARK_SARAN);
+        const mIc = mCat || mSaran ? null : itTrim.match(MARK_ICDO);
         if (mCat) {
           if (normTitle(cur.title) !== 'catatan') open('Catatan');
           const rest = itTrim.slice(mCat[0].length).trim();
+          if (rest) {
+            if (s.para.includes(i)) cur.para.push(cur.items.length);
+            cur.items.push(rest);
+          }
+          return;
+        }
+        if (mSaran) {
+          if (normTitle(cur.title) !== 'saran') open('Saran');
+          const rest = itTrim.slice(mSaran[0].length).trim();
           if (rest) {
             if (s.para.includes(i)) cur.para.push(cur.items.length);
             cur.items.push(rest);
@@ -1190,7 +1201,9 @@ whenFeatureEnabled('paLabPrint', function () {
           const rows = s.items.length ? s.items : ['Tidak ada'];
           const label = isSaran(s.title) ? 'SARAN' : 'CATATAN';
           const bodyHtml = rows
-            .map((it) => '<b>' + applyInlineMarkdown(esc(stripBullet(it) || 'Tidak ada')) + '</b>')
+            .map(
+              (it) => '<b>- ' + applyInlineMarkdown(esc(stripBullet(it) || 'Tidak ada')) + '</b>',
+            )
             .join('<br>');
           hasilDoc +=
             '<p style="margin:12pt 0 0 0;font-size:' +
@@ -1401,57 +1414,30 @@ whenFeatureEnabled('paLabPrint', function () {
         if (isSide(s.title)) {
           const label = sideLabel(s.title).replace(/:$/, '');
           const rows = s.items.length ? s.items : ['Tidak ada'];
-          const bodyHtml = rows
+          const sideBody = rows
             .map((it, i) => {
               const paraCls = s.para.includes(i) ? ' item-para' : '';
               const text = stripBullet(it) || 'Tidak ada';
               return (
-                '<div class="item-list' +
+                '<div class="catatan-item' +
                 paraCls +
-                (paraCls ? ' item-intro' : '') +
                 '">' +
-                '<strong>' +
+                '<span class="catatan-dash">-</span>' +
+                '<span><strong>' +
                 applyInlineMarkdown(esc(text)) +
-                '</strong>' +
+                '</strong></span>' +
                 '</div>'
               );
             })
             .join('');
-          if (isCatatan(s.title)) {
-            const rowsRaw = s.items.length ? s.items : ['Tidak ada'];
-            const catBody = rowsRaw
-              .map((it, i) => {
-                const paraCls = s.para.includes(i) ? ' item-para' : '';
-                const text = stripBullet(it) || 'Tidak ada';
-                return (
-                  '<div class="catatan-item' +
-                  paraCls +
-                  '">' +
-                  '<span class="catatan-dash">-</span>' +
-                  '<span><strong>' +
-                  applyInlineMarkdown(esc(text)) +
-                  '</strong></span>' +
-                  '</div>'
-                );
-              })
-              .join('');
-            return (
-              '<div class="section-catatan">' +
-              '<span class="catatan-label">' +
-              esc(label.toUpperCase()) +
-              ':</span>' +
-              '<div class="catatan-list">' +
-              catBody +
-              '</div>' +
-              '</div>'
-            );
-          }
           return (
-            '<div class="section-judul u">' +
+            '<div class="section-catatan">' +
+            '<span class="catatan-label">' +
             esc(label.toUpperCase()) +
+            ':</span>' +
+            '<div class="catatan-list">' +
+            sideBody +
             '</div>' +
-            '<div class="section-isi section-kesimpulan">' +
-            bodyHtml +
             '</div>'
           );
         }

@@ -641,6 +641,7 @@ var __morbis_feature = (() => {
         }
       });
       const MARK_CATATAN = /^\*?catatan\s*:?\*?/i;
+      const MARK_SARAN = /^\*?saran\s*:?\*?/i;
       const MARK_ICDO = /^icd[\s-]*o\b\s*:?/i;
       const splitSections = [];
       for (const s of sections) {
@@ -666,10 +667,20 @@ var __morbis_feature = (() => {
         s.items.forEach((it, i) => {
           const itTrim = it.trimStart();
           const mCat = itTrim.match(MARK_CATATAN);
-          const mIc = mCat ? null : itTrim.match(MARK_ICDO);
+          const mSaran = mCat ? null : itTrim.match(MARK_SARAN);
+          const mIc = mCat || mSaran ? null : itTrim.match(MARK_ICDO);
           if (mCat) {
             if (normTitle(cur.title) !== "catatan") open("Catatan");
             const rest = itTrim.slice(mCat[0].length).trim();
+            if (rest) {
+              if (s.para.includes(i)) cur.para.push(cur.items.length);
+              cur.items.push(rest);
+            }
+            return;
+          }
+          if (mSaran) {
+            if (normTitle(cur.title) !== "saran") open("Saran");
+            const rest = itTrim.slice(mSaran[0].length).trim();
             if (rest) {
               if (s.para.includes(i)) cur.para.push(cur.items.length);
               cur.items.push(rest);
@@ -974,7 +985,9 @@ var __morbis_feature = (() => {
           if (isSide(s.title)) {
             const rows = s.items.length ? s.items : ["Tidak ada"];
             const label = isSaran(s.title) ? "SARAN" : "CATATAN";
-            const bodyHtml = rows.map((it) => "<b>" + applyInlineMarkdown(esc(stripBullet(it) || "Tidak ada")) + "</b>").join("<br>");
+            const bodyHtml = rows.map(
+              (it) => "<b>- " + applyInlineMarkdown(esc(stripBullet(it) || "Tidak ada")) + "</b>"
+            ).join("<br>");
             hasilDoc += '<p style="margin:12pt 0 0 0;font-size:' + r.judul.fs + "pt;line-height:" + r.judul.lh + ';"><b><u>' + label + '</u></b></p><div style="margin:0 0 6pt 0;font-size:' + r.isi.fs + "pt;line-height:" + r.isi.lh + ';font-weight:bold;text-align:justify;">' + bodyHtml + "</div>";
             continue;
           }
@@ -1038,21 +1051,12 @@ var __morbis_feature = (() => {
         if (isSide(s.title)) {
           const label = sideLabel(s.title).replace(/:$/, "");
           const rows = s.items.length ? s.items : ["Tidak ada"];
-          const bodyHtml = rows.map((it, i) => {
+          const sideBody = rows.map((it, i) => {
             const paraCls = s.para.includes(i) ? " item-para" : "";
             const text = stripBullet(it) || "Tidak ada";
-            return '<div class="item-list' + paraCls + (paraCls ? " item-intro" : "") + '"><strong>' + applyInlineMarkdown(esc(text)) + "</strong></div>";
+            return '<div class="catatan-item' + paraCls + '"><span class="catatan-dash">-</span><span><strong>' + applyInlineMarkdown(esc(text)) + "</strong></span></div>";
           }).join("");
-          if (isCatatan(s.title)) {
-            const rowsRaw = s.items.length ? s.items : ["Tidak ada"];
-            const catBody = rowsRaw.map((it, i) => {
-              const paraCls = s.para.includes(i) ? " item-para" : "";
-              const text = stripBullet(it) || "Tidak ada";
-              return '<div class="catatan-item' + paraCls + '"><span class="catatan-dash">-</span><span><strong>' + applyInlineMarkdown(esc(text)) + "</strong></span></div>";
-            }).join("");
-            return '<div class="section-catatan"><span class="catatan-label">' + esc(label.toUpperCase()) + ':</span><div class="catatan-list">' + catBody + "</div></div>";
-          }
-          return '<div class="section-judul u">' + esc(label.toUpperCase()) + '</div><div class="section-isi section-kesimpulan">' + bodyHtml + "</div>";
+          return '<div class="section-catatan"><span class="catatan-label">' + esc(label.toUpperCase()) + ':</span><div class="catatan-list">' + sideBody + "</div></div>";
         }
         const isKesimpulan = normTitle(s.title) === "kesimpulan";
         const isIcdo = normTitle(s.title) === "icdo";
