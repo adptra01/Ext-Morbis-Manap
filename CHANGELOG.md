@@ -15,6 +15,7 @@
 
 ### 📌 misc
 
+- rapikan judul Catatan/Saran/ICD-O dan baris kosong cetak PA (`c800c92`)
 - tambah placeholder petunjuk input PA (`e0aa290`)
 - hapus bersih rich editor input PA (`6570d81`)
 - ganti rich editor PA ke textarea toolbar dan parser marker (`c001683`)
@@ -2446,4 +2447,4 @@
 
 - first commit (`a943d05`)
 
-<!-- changelog-upto: 22b4893a0ec8d445491cf5633a36aa165b2db58f -->
+<!-- changelog-upto: 58992dce1a71dbb4fcb9a20c0c2580170bbe126c -->

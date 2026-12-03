@@ -1072,7 +1072,7 @@ var __morbis_feature = (() => {
               const rest = boldAll ? "<strong>" + applyInlineMarkdown(esc(mk[1])) + "</strong>" : fmtItem(mk[1]);
               return '<div class="item-list has-marker' + (isSubDash ? " sub-dash" : "") + paraCls + '"' + indentStyle + '><span class="item-marker">' + (boldAll ? "<strong>" + esc(mk[0]) + "</strong>" : esc(mk[0])) + "</span><span>" + rest + "</span></div>";
             }
-            return '<div class="item-list' + paraCls + (isIntro ? " item-intro" : "") + '"' + indentStyle + ">" + (boldAll ? "<strong>" + applyInlineMarkdown(esc(itemText)) + "</strong>" : fmtItem(itemText)) + "</div>";
+            return '<div class="item-list' + paraCls + (isIntro ? " item-intro item-flush" : "") + '"' + indentStyle + ">" + (boldAll ? "<strong>" + applyInlineMarkdown(esc(itemText)) + "</strong>" : fmtItem(itemText)) + "</div>";
           }).join("") + "</div>";
         }
         if (s.bare) return isi;
@@ -1533,8 +1533,9 @@ var __morbis_feature = (() => {
             padding-left: 2.8ch;
         }
 
-        /* Baris pengantar yang dipisah baris kosong \u2192 rata kiri. */
-        .section-isi:has(.item-list.has-marker) .item-list.item-intro {
+        /* Baris pengantar / paragraf baru setelah baris kosong \u2192 rata kiri. */
+        .section-isi:has(.item-list.has-marker) .item-list.item-intro,
+        .section-isi:has(.item-list.has-marker) .item-list.item-flush {
             padding-left: 0;
         }
 

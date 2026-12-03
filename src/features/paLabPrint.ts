@@ -1511,7 +1511,7 @@ whenFeatureEnabled('paLabPrint', function () {
                 return (
                   '<div class="item-list' +
                   paraCls +
-                  (isIntro ? ' item-intro' : '') +
+                  (isIntro ? ' item-intro item-flush' : '') +
                   '"' +
                   indentStyle +
                   '>' +
@@ -2086,8 +2086,9 @@ whenFeatureEnabled('paLabPrint', function () {
             padding-left: 2.8ch;
         }
 
-        /* Baris pengantar yang dipisah baris kosong → rata kiri. */
-        .section-isi:has(.item-list.has-marker) .item-list.item-intro {
+        /* Baris pengantar / paragraf baru setelah baris kosong → rata kiri. */
+        .section-isi:has(.item-list.has-marker) .item-list.item-intro,
+        .section-isi:has(.item-list.has-marker) .item-list.item-flush {
             padding-left: 0;
         }
 

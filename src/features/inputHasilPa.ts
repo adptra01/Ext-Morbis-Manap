@@ -489,13 +489,36 @@ whenFeatureEnabled('labHistory', function () {
 
   let hintObserver: MutationObserver | null = null;
 
+  function addPaInputGuide(): void {
+    if (document.getElementById('ext-pa-input-guide')) return;
+    const host = document.querySelector('#tblDistribusi, table');
+    if (!host?.parentElement) return;
+    const box = document.createElement('details');
+    box.id = 'ext-pa-input-guide';
+    box.style.cssText =
+      'margin:8px 0;padding:6px 10px;border:1px solid #cbd5e1;border-radius:6px;background:#f8fafc;font-size:12px;line-height:1.4;';
+    box.innerHTML =
+      '<summary style="cursor:pointer;font-weight:600;">Panduan input PA (marker teks)</summary>' +
+      '<div style="margin-top:6px;display:grid;gap:4px;">' +
+      '<div><code>I. </code>/<code>II. </code> nomor utama, <code>1. </code> angka, <code>a. </code> sub-huruf, <code>- </code> poin, <code>-- </code> sub-poin, <code>--- </code> sub-sub-poin.</div>' +
+      '<div><code>*teks*</code> tebal, <code>_teks_</code> miring, <code>*_teks_*</code> tebal+miring. Tulis marker setelah simbol daftar, mis. <code>- *Papilla mamma:*</code>.</div>' +
+      '<div><code>1x Enter</code> baris baru, <code>2x Enter</code> baris kosong/jeda paragraf (mis. sebelum <code>DD:</code>). <code>DD:</code> setelah baris kosong akan rata kiri.</div>' +
+      '<div>Kesimpulan/Catatan/Saran/ICD-O dicetak tebal otomatis oleh sistem.</div>' +
+      '</div>';
+    host.parentElement.insertBefore(box, host);
+  }
+
   function injectUi(): void {
     if (!document.documentElement.getAttribute('data-ext-lab-history')) return;
     startKeepCase();
     renameCaraPerolehanLabel();
     addInputHints();
+    addPaInputGuide();
     if (!hintObserver && document.body) {
-      hintObserver = new MutationObserver(() => addInputHints());
+      hintObserver = new MutationObserver(() => {
+        addInputHints();
+        addPaInputGuide();
+      });
       hintObserver.observe(document.body, { childList: true, subtree: true });
     }
     renderActions();
