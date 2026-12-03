@@ -236,6 +236,11 @@ var __morbis_feature = (() => {
   // src/features/shared/paRichEditor.ts
   var ROMAN_NUMERALS = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"];
   var MARKER_REGEX = /^\s*(?:([IVX]+)\.|([0-9]+)\.|([a-z])\.|(-)|(•))\s+/i;
+  var VALID_PA_EDITOR_SELECTOR = [
+    '#tblDistribusi textarea[name$="[makroskopis]"]',
+    '#tblDistribusi textarea[name$="[mikroskopis]"]',
+    '#tblDistribusi textarea[name$="[kesimpulan]"]'
+  ].join(", ");
   function detectLineKind(text) {
     const match = text.match(MARKER_REGEX);
     if (!match) return null;
@@ -363,10 +368,18 @@ var __morbis_feature = (() => {
   function attachPaRichEditor(textarea) {
     if (!textarea || textarea.dataset.paRichAttached === "1") return;
     textarea.dataset.paRichAttached = "1";
+    const parentDiv = textarea.parentElement;
+    if (parentDiv?.classList.contains("flex")) {
+      parentDiv.style.width = "100%";
+      parentDiv.style.display = "block";
+    }
     const parentTd = textarea.closest("td");
-    if (parentTd) parentTd.style.minWidth = "420px";
+    if (parentTd) {
+      parentTd.style.minWidth = "420px";
+      parentTd.style.verticalAlign = "top";
+    }
     const wrapper = document.createElement("div");
-    wrapper.style.cssText = "border:1px solid #cbd5e1; border-radius:6px; background:#fff; margin-top:4px; font-family:Arial,sans-serif;";
+    wrapper.style.cssText = "width:100%; box-sizing:border-box; border:1px solid #cbd5e1; border-radius:6px; background:#fff; margin-top:4px; font-family:Arial,sans-serif; font-weight:normal; text-align:left;";
     const toolbar = document.createElement("div");
     toolbar.style.cssText = "display:flex; flex-wrap:wrap; gap:4px; padding:5px 6px; background:#f8fafc; border-bottom:1px solid #e2e8f0; border-radius:6px 6px 0 0;";
     const editor = document.createElement("div");
@@ -374,25 +387,77 @@ var __morbis_feature = (() => {
     editor.style.cssText = "min-height:95px; max-height:360px; overflow-y:auto; padding:8px 10px; font-size:13px; line-height:1.5; color:#0f172a; outline:none;";
     editor.innerHTML = parseTextToEditorHtml(textarea.value);
     const syncToTextarea = () => {
+      if (textarea.disabled) return;
       textarea.value = serializeEditorToText(editor);
       textarea.dispatchEvent(new Event("input", { bubbles: true }));
       textarea.dispatchEvent(new Event("change", { bubbles: true }));
       const jq = window.jQuery;
       if (jq) jq(textarea).trigger("change");
     };
+    const syncFromExternalTextarea = () => {
+      const isDisabled = textarea.disabled;
+      editor.contentEditable = isDisabled ? "false" : "true";
+      editor.style.backgroundColor = isDisabled ? "#f1f5f9" : "#ffffff";
+      editor.style.color = isDisabled ? "#64748b" : "#0f172a";
+      toolbar.style.pointerEvents = isDisabled ? "none" : "auto";
+      toolbar.style.opacity = isDisabled ? "0.55" : "1";
+      if (textarea.value !== serializeEditorToText(editor)) {
+        editor.innerHTML = parseTextToEditorHtml(textarea.value);
+      }
+    };
     const buttons = [
       { label: "<b>B</b>", title: "Bold (Ctrl+B)", action: () => document.execCommand("bold") },
       { label: "<i>I</i>", title: "Italic (Ctrl+I)", action: () => document.execCommand("italic") },
-      { label: "<u>U</u>", title: "Underline (Ctrl+U)", action: () => document.execCommand("underline") },
-      { label: "I. II.", title: "Poin Romawi", action: () => toggleListKind(getCurrentLineDiv(editor), "roman") },
-      { label: "1. 2.", title: "Poin Angka", action: () => toggleListKind(getCurrentLineDiv(editor), "number") },
-      { label: "a. b.", title: "Poin Alfabet", action: () => toggleListKind(getCurrentLineDiv(editor), "alpha") },
-      { label: "-", title: "Sub-poin (-)", action: () => toggleListKind(getCurrentLineDiv(editor), "dash") },
-      { label: "\u2022", title: "Bullet (\u2022)", action: () => toggleListKind(getCurrentLineDiv(editor), "dot") },
-      { label: "\u2192", title: "Indent (Tab)", action: () => setLineIndent(getCurrentLineDiv(editor), 1) },
-      { label: "\u2190", title: "Outdent (Shift+Tab)", action: () => setLineIndent(getCurrentLineDiv(editor), -1) },
-      { label: "\xD7", title: "Sisipkan simbol kali (\xD7)", action: () => document.execCommand("insertText", false, "\xD7") },
-      { label: "\xB1", title: "Sisipkan simbol \xB1", action: () => document.execCommand("insertText", false, "\xB1") }
+      {
+        label: "<u>U</u>",
+        title: "Underline (Ctrl+U)",
+        action: () => document.execCommand("underline")
+      },
+      {
+        label: "I. II.",
+        title: "Poin Romawi",
+        action: () => toggleListKind(getCurrentLineDiv(editor), "roman")
+      },
+      {
+        label: "1. 2.",
+        title: "Poin Angka",
+        action: () => toggleListKind(getCurrentLineDiv(editor), "number")
+      },
+      {
+        label: "a. b.",
+        title: "Poin Alfabet",
+        action: () => toggleListKind(getCurrentLineDiv(editor), "alpha")
+      },
+      {
+        label: "-",
+        title: "Sub-poin (-)",
+        action: () => toggleListKind(getCurrentLineDiv(editor), "dash")
+      },
+      {
+        label: "\u2022",
+        title: "Bullet (\u2022)",
+        action: () => toggleListKind(getCurrentLineDiv(editor), "dot")
+      },
+      {
+        label: "\u2192",
+        title: "Indent (Tab)",
+        action: () => setLineIndent(getCurrentLineDiv(editor), 1)
+      },
+      {
+        label: "\u2190",
+        title: "Outdent (Shift+Tab)",
+        action: () => setLineIndent(getCurrentLineDiv(editor), -1)
+      },
+      {
+        label: "\xD7",
+        title: "Sisipkan simbol kali (\xD7)",
+        action: () => document.execCommand("insertText", false, "\xD7")
+      },
+      {
+        label: "\xB1",
+        title: "Sisipkan simbol \xB1",
+        action: () => document.execCommand("insertText", false, "\xB1")
+      }
     ];
     buttons.forEach((btn) => {
       const button = document.createElement("button");
@@ -429,10 +494,7 @@ var __morbis_feature = (() => {
             replaceLineMarker(lineDiv, "- ");
           } else if (event.shiftKey && nextIndent < indent) {
             const parentKind = nextIndent === 0 ? "roman" : "number";
-            replaceLineMarker(
-              lineDiv,
-              getNextMarkerForLevel(lineDiv, nextIndent, parentKind)
-            );
+            replaceLineMarker(lineDiv, getNextMarkerForLevel(lineDiv, nextIndent, parentKind));
           }
         }
         syncToTextarea();
@@ -444,10 +506,7 @@ var __morbis_feature = (() => {
             lineDiv.dataset.indent = String(parentIndent);
             lineDiv.style.paddingLeft = `${parentIndent * 20}px`;
             const parentKind = parentIndent === 0 ? "roman" : "number";
-            replaceLineMarker(
-              lineDiv,
-              getNextMarkerForLevel(lineDiv, parentIndent, parentKind)
-            );
+            replaceLineMarker(lineDiv, getNextMarkerForLevel(lineDiv, parentIndent, parentKind));
           } else {
             replaceLineMarker(lineDiv, "");
           }
@@ -477,6 +536,27 @@ var __morbis_feature = (() => {
     wrapper.appendChild(toolbar);
     wrapper.appendChild(editor);
     textarea.parentNode?.insertBefore(wrapper, textarea.nextSibling);
+    const disabledObserver = new MutationObserver(syncFromExternalTextarea);
+    disabledObserver.observe(textarea, {
+      attributes: true,
+      attributeFilter: ["disabled"]
+    });
+    const table = textarea.closest("#tblDistribusi");
+    if (table) {
+      const syncAfterMorbisUpdate = () => {
+        window.setTimeout(syncFromExternalTextarea, 0);
+      };
+      table.addEventListener("input", syncAfterMorbisUpdate);
+      table.addEventListener("change", syncAfterMorbisUpdate);
+    }
+    syncFromExternalTextarea();
+  }
+  function initPaRichEditors(root = document) {
+    root.querySelectorAll(VALID_PA_EDITOR_SELECTOR).forEach((textarea) => {
+      if (!textarea.isConnected || textarea.style.display === "none") return;
+      if (textarea.dataset.paRichAttached === "1") return;
+      attachPaRichEditor(textarea);
+    });
   }
 
   // src/features/inputHasilPa.ts
@@ -800,20 +880,12 @@ var __morbis_feature = (() => {
       } catch {
       }
     }
+    let paEditorObserver = null;
     function enhancePaTextareas() {
-      const targetPattern = /makro|mikro|kesimp|lokasi|ket(?:erangan)?[\s_-]*klinis|catatan|saran/i;
-      document.querySelectorAll("textarea").forEach((textarea) => {
-        const id = textarea.id;
-        const labelText = (id ? document.querySelector(`label[for="${CSS.escape(id)}"]`)?.textContent : "") || "";
-        const context = [
-          textarea.name || "",
-          id,
-          textarea.placeholder || "",
-          labelText,
-          textarea.closest("tr, .form-group, .form-row, fieldset")?.textContent || ""
-        ].join(" ");
-        if (targetPattern.test(context)) attachPaRichEditor(textarea);
-      });
+      initPaRichEditors();
+      if (paEditorObserver || !document.body) return;
+      paEditorObserver = new MutationObserver(() => initPaRichEditors());
+      paEditorObserver.observe(document.body, { childList: true, subtree: true });
     }
     function injectUi() {
       if (!document.documentElement.getAttribute("data-ext-lab-history")) return;

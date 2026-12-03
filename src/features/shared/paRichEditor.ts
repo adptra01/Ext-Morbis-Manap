@@ -2,6 +2,11 @@ const ROMAN_NUMERALS = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 
 type ListKind = 'roman' | 'number' | 'alpha' | 'dash' | 'dot';
 
 const MARKER_REGEX = /^\s*(?:([IVX]+)\.|([0-9]+)\.|([a-z])\.|(-)|(•))\s+/i;
+const VALID_PA_EDITOR_SELECTOR = [
+  '#tblDistribusi textarea[name$="[makroskopis]"]',
+  '#tblDistribusi textarea[name$="[mikroskopis]"]',
+  '#tblDistribusi textarea[name$="[kesimpulan]"]',
+].join(', ');
 
 export function detectLineKind(text: string): { kind: ListKind; value: string } | null {
   const match = text.match(MARKER_REGEX);
@@ -172,12 +177,21 @@ export function attachPaRichEditor(textarea: HTMLTextAreaElement): void {
   if (!textarea || textarea.dataset.paRichAttached === '1') return;
   textarea.dataset.paRichAttached = '1';
 
+  const parentDiv = textarea.parentElement;
+  if (parentDiv?.classList.contains('flex')) {
+    parentDiv.style.width = '100%';
+    parentDiv.style.display = 'block';
+  }
+
   const parentTd = textarea.closest('td');
-  if (parentTd) parentTd.style.minWidth = '420px';
+  if (parentTd) {
+    parentTd.style.minWidth = '420px';
+    parentTd.style.verticalAlign = 'top';
+  }
 
   const wrapper = document.createElement('div');
   wrapper.style.cssText =
-    'border:1px solid #cbd5e1; border-radius:6px; background:#fff; margin-top:4px; font-family:Arial,sans-serif;';
+    'width:100%; box-sizing:border-box; border:1px solid #cbd5e1; border-radius:6px; background:#fff; margin-top:4px; font-family:Arial,sans-serif; font-weight:normal; text-align:left;';
 
   const toolbar = document.createElement('div');
   toolbar.style.cssText =
@@ -190,6 +204,7 @@ export function attachPaRichEditor(textarea: HTMLTextAreaElement): void {
   editor.innerHTML = parseTextToEditorHtml(textarea.value);
 
   const syncToTextarea = (): void => {
+    if (textarea.disabled) return;
     textarea.value = serializeEditorToText(editor);
     textarea.dispatchEvent(new Event('input', { bubbles: true }));
     textarea.dispatchEvent(new Event('change', { bubbles: true }));
@@ -199,6 +214,19 @@ export function attachPaRichEditor(textarea: HTMLTextAreaElement): void {
       }
     ).jQuery;
     if (jq) jq(textarea).trigger('change');
+  };
+
+  const syncFromExternalTextarea = (): void => {
+    const isDisabled = textarea.disabled;
+    editor.contentEditable = isDisabled ? 'false' : 'true';
+    editor.style.backgroundColor = isDisabled ? '#f1f5f9' : '#ffffff';
+    editor.style.color = isDisabled ? '#64748b' : '#0f172a';
+    toolbar.style.pointerEvents = isDisabled ? 'none' : 'auto';
+    toolbar.style.opacity = isDisabled ? '0.55' : '1';
+
+    if (textarea.value !== serializeEditorToText(editor)) {
+      editor.innerHTML = parseTextToEditorHtml(textarea.value);
+    }
   };
 
   const buttons: Array<{ label: string; title: string; action: () => void }> = [
@@ -344,4 +372,29 @@ export function attachPaRichEditor(textarea: HTMLTextAreaElement): void {
   wrapper.appendChild(toolbar);
   wrapper.appendChild(editor);
   textarea.parentNode?.insertBefore(wrapper, textarea.nextSibling);
+
+  const disabledObserver = new MutationObserver(syncFromExternalTextarea);
+  disabledObserver.observe(textarea, {
+    attributes: true,
+    attributeFilter: ['disabled'],
+  });
+
+  const table = textarea.closest('#tblDistribusi');
+  if (table) {
+    const syncAfterMorbisUpdate = (): void => {
+      window.setTimeout(syncFromExternalTextarea, 0);
+    };
+    table.addEventListener('input', syncAfterMorbisUpdate);
+    table.addEventListener('change', syncAfterMorbisUpdate);
+  }
+
+  syncFromExternalTextarea();
+}
+
+export function initPaRichEditors(root: ParentNode = document): void {
+  root.querySelectorAll<HTMLTextAreaElement>(VALID_PA_EDITOR_SELECTOR).forEach((textarea) => {
+    if (!textarea.isConnected || textarea.style.display === 'none') return;
+    if (textarea.dataset.paRichAttached === '1') return;
+    attachPaRichEditor(textarea);
+  });
 }

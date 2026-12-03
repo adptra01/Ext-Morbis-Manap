@@ -9,7 +9,11 @@ import {
   TYPO_GROUPS,
   type PaTypo,
 } from './shared/paTypo.js';
-import { parseIndentedListLine, splitListMarker } from './shared/paList.js';
+import {
+  parseIndentedListLine,
+  shouldRestoreInitialRomanMarker,
+  splitListMarker,
+} from './shared/paList.js';
 import { decodePaEntities } from './shared/paEntities.js';
 import { applyInlineMarkdown } from './shared/paInline.js';
 whenFeatureEnabled('paLabPrint', function () {
@@ -313,16 +317,12 @@ whenFeatureEnabled('paLabPrint', function () {
         while (paraIdx.length && paraIdx[0] <= 0) paraIdx.shift();
       }
       // Pulihkan "I." yang dihilangkan server pada item pertama section
-      // multi-spesimen (input "I. … II. …" → cetak "… II. …"), TAPI
-      // jangan sentuh baris pengantar yang berakhir ":" (mis. "Diterima
-      // 2 botol jaringan dengan keterangan etiket sebagai berikut:") agar
-      // tidak mendapat penomoran palsu (permintaan user).
-      if (
-        finalItems.length > 1 &&
-        !/^[IVXLC]+\.\s/.test(finalItems[0]) &&
-        !/:\s*$/.test(finalItems[0]) &&
-        finalItems.slice(1).some((it) => /^II\.\s/.test(it))
-      ) {
+      // multi-spesimen (input "I. … II. …" → cetak "… II. …"). Baris
+      // pengantar yang berakhir ":" (mis. "Diterima 2 botol jaringan …
+      // sebagai berikut:") hanya dilindungi bila item berikutnya sudah
+      // diawali "I. " — kalau berikutnya "- …" (Mikroskopik), baris
+      // pertama tetap dipulihkan (permintaan user).
+      if (shouldRestoreInitialRomanMarker(finalItems)) {
         finalItems[0] = 'I. ' + finalItems[0];
       }
       if (title) sections.push({ title, items: finalItems, para: paraIdx });
@@ -453,17 +453,71 @@ whenFeatureEnabled('paLabPrint', function () {
       return (el?.value || '').trim();
     }
 
-    async function overrideFromInput(info: Array<[string, string]>): Promise<void> {
+    function extractInputFirstLine(doc2: Document, sectionTitle: string): string {
+      const key = normTitle(sectionTitle);
+      const fieldRe =
+        key === 'makroskopik'
+          ? /makroskopi[ks]/i
+          : key === 'mikroskopik'
+            ? /mikroskopi[ks]/i
+            : key === 'kesimpulan'
+              ? /kesimpulan/i
+              : null;
+      if (!fieldRe) return '';
+
+      let target: Element | null =
+        Array.from(doc2.querySelectorAll('textarea, [contenteditable="true"]')).find((el) =>
+          fieldRe.test((el.getAttribute('name') || '') + ' ' + (el.getAttribute('id') || '')),
+        ) || null;
+
+      if (!target) {
+        for (const cell of Array.from(doc2.querySelectorAll('th, td'))) {
+          const label = (cell.textContent || '').trim();
+          if (label.length > 24 || !fieldRe.test(label)) continue;
+          target =
+            cell.querySelector('textarea, [contenteditable="true"]') ||
+            cell.nextElementSibling?.querySelector('textarea, [contenteditable="true"]') ||
+            null;
+          if (target) break;
+        }
+      }
+
+      if (!target) return '';
+      const rawHtml = target instanceof HTMLTextAreaElement ? target.value : target.innerHTML || '';
+      const plain = decodePaEntities(rawHtml)
+        .replace(/<\/(?:p|div|li|h[1-6])\s*>/gi, '\n')
+        .replace(/<br\s*\/?>/gi, '\n')
+        .replace(/&nbsp;|&#160;/gi, ' ')
+        .replace(/<[^>]+>/g, ' ');
+
+      return (
+        plain
+          .split(/\r?\n/)
+          .map((line) => cleanPhpNoise(line))
+          .find(Boolean) || ''
+      );
+    }
+
+    async function overrideFromInput(
+      info: Array<[string, string]>,
+      secs: Array<{ title: string; items: string[]; para: number[]; bare?: boolean }>,
+    ): Promise<void> {
       const id = new URLSearchParams(window.location.search).get('id');
       if (!id) return;
       const isKlinis = (l: string): boolean => /ket\w*\s*klinis/i.test(l);
       const isDokRs = (l: string): boolean => /^dokter/i.test(l) || /^rs\b/i.test(l);
-      const targets = info
+      const infoTargets = info
         .map(([l, v], i) => ({ label: l, value: v, idx: i }))
         // Dokter/RS butuh nilai cetak pembanding; Keterangan Klinis boleh
         // kosong di cetakan (diisi dari input bila ada).
         .filter((t) => (isDokRs(t.label) ? !!t.value : isKlinis(t.label)));
-      if (!targets.length) return;
+      const secTargets = secs.filter(
+        (section) =>
+          section.items.length > 0 &&
+          ['makroskopik', 'mikroskopik', 'kesimpulan'].includes(normTitle(section.title)) &&
+          !/^[IVXLC]+\.\s/.test(section.items[0].trimStart()),
+      );
+      if (!infoTargets.length && !secTargets.length) return;
       const ctrl = new AbortController();
       const timer = window.setTimeout(() => ctrl.abort(), 6000);
       try {
@@ -489,7 +543,26 @@ whenFeatureEnabled('paLabPrint', function () {
             ' fields=' +
             doc2.querySelectorAll('input, textarea, select').length,
         );
-        for (const t of targets) {
+        for (const section of secTargets) {
+          const inputFirst = extractInputFirstLine(doc2, section.title);
+          const match = inputFirst.match(/^([IVXLC]+\.)\s+(.+)$/i);
+          if (!match) continue;
+
+          const parsed = parseIndentedListLine(section.items[0]);
+          const printBody = parsed.trimmed.trimStart();
+          const normalizeComparable = (value: string): string =>
+            value
+              .replace(/\*\*|__|\*/g, '')
+              .trim()
+              .toLowerCase();
+          const bodyPrefix = normalizeComparable(match[2]).slice(0, 24);
+          if (bodyPrefix && normalizeComparable(printBody).startsWith(bodyPrefix)) {
+            section.items[0] =
+              '  '.repeat(parsed.indentLevel) + match[1].toUpperCase() + ' ' + printBody;
+          }
+        }
+
+        for (const t of infoTargets) {
           // Keterangan Klinis: ambil langsung field input (exact),
           // bukan fuzzy — sumbernya beda form (Input Hasil vs Permintaan).
           if (isKlinis(t.label)) {
@@ -526,7 +599,7 @@ whenFeatureEnabled('paLabPrint', function () {
       }
     }
 
-    await overrideFromInput(infoItems).catch(() => {});
+    await overrideFromInput(infoItems, sections).catch(() => {});
 
     // Signature: "Terima kasih…", "Kota, tgl", QR img, nama dokter, NIP.
     const sigTds = Array.from(document.querySelectorAll('.contentlab ~ div table td'));

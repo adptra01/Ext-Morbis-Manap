@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   detectLineKind,
   getNextMarkerForLevel,
+  initPaRichEditors,
   parseTextToEditorHtml,
   replaceLineMarker,
   serializeEditorToText,
@@ -62,5 +63,53 @@ describe('paRichEditor', () => {
     expect(detectLineKind('b. Hasil')).toEqual({ kind: 'alpha', value: 'b' });
     expect(detectLineKind('- Hasil')).toEqual({ kind: 'dash', value: '-' });
     expect(detectLineKind('• Hasil')).toEqual({ kind: 'dot', value: '•' });
+  });
+
+  it('hanya meningkatkan tiga textarea hasil PA dalam tblDistribusi', () => {
+    document.body.innerHTML = `
+      <table id="tblDistribusi">
+        <tr><td><textarea name="hasil[1][makroskopis]"></textarea></td></tr>
+        <tr><td><textarea name="hasil[2][mikroskopis]"></textarea></td></tr>
+        <tr><td><textarea name="hasil[1][kesimpulan]"></textarea></td></tr>
+        <tr><td><textarea name="hasil[1][saran]"></textarea></td></tr>
+      </table>
+      <textarea name="keterangan_klinis"></textarea>`;
+
+    initPaRichEditors();
+
+    const textareas = Array.from(document.querySelectorAll('textarea'));
+    expect(textareas.slice(0, 3).every((textarea) => textarea.style.display === 'none')).toBe(true);
+    expect(textareas.slice(3).every((textarea) => textarea.style.display !== 'none')).toBe(true);
+    expect(document.querySelectorAll('#tblDistribusi [contenteditable="true"]')).toHaveLength(3);
+  });
+
+  it('mereset style bawaan dan mengikuti status/value yang diubah Morbis', async () => {
+    document.body.innerHTML = `
+      <table id="tblDistribusi">
+        <tr class="bold text-center"><td>
+          <div class="flex"><textarea name="hasil[1][makroskopis]">Awal</textarea></div>
+          <select class="onChangesIntegrasiData"></select>
+        </td></tr>
+      </table>`;
+    const textarea = document.querySelector('textarea') as HTMLTextAreaElement;
+    const parent = textarea.parentElement as HTMLElement;
+
+    initPaRichEditors();
+
+    const wrapper = parent.querySelector('div') as HTMLDivElement;
+    const editor = wrapper.querySelector('[contenteditable]') as HTMLDivElement;
+    expect(parent.style.display).toBe('block');
+    expect(wrapper.style.fontWeight).toBe('normal');
+    expect(wrapper.style.textAlign).toBe('left');
+
+    textarea.value = '**Diperbarui**';
+    document.querySelector('select')?.dispatchEvent(new Event('change', { bubbles: true }));
+    await new Promise((resolve) => window.setTimeout(resolve, 0));
+    expect(editor.innerHTML).toContain('<b>Diperbarui</b>');
+
+    textarea.disabled = true;
+    await new Promise((resolve) => window.setTimeout(resolve, 0));
+    expect(editor.contentEditable).toBe('false');
+    expect(editor.style.backgroundColor).toBe('#f1f5f9');
   });
 });

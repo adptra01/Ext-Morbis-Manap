@@ -522,6 +522,9 @@ await runFixture('pa-print-154696.html', {
   query: '?id=154696',
   inputHtml:
     '<html><body><form>' +
+    '<table id="tblDistribusi"><tr><td><textarea name="hasil[1][mikroskopis]">' +
+    'I. Sediaan berasal dari biopsi serviks berupa fragmen jaringan, sebagian masih tampak pelapis endoserviks.' +
+    '</textarea></td></tr></table>' +
     '<div class="form-group"><label>Dokter Pengirim (Luar)</label>' +
     '<input type="text" name="dokter_luar" value="dr. Suhair,Sp.OG(K)-Urogin"></div>' +
     '<div class="form-group"><label>RS Asal</label>' +
@@ -557,6 +560,10 @@ await runFixture('pa-print-154696.html', {
       assert.deepStrictEqual(sections[2].items, [
         'Squamous cell carcinoma serviks, NOS, well differentiated, Invasi limfovaskular (-), Invasi perineural (-)',
       ]);
+      assert.ok(
+        sections[1].items[0].startsWith('I. '),
+        'marker Romawi awal Mikroskopik dipulihkan dari halaman input',
+      );
       // ICD: cukup baris "ICD-O : 8070/3" saja (tanpa dobel judul),
       // bold + tipografi judul tapi TANPA garis bawah.
       assert.strictEqual(extra.bare.length, 1, '1 baris ICD tanpa judul');

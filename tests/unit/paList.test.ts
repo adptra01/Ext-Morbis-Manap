@@ -1,5 +1,9 @@
 import { describe, it, expect } from 'vitest';
-import { parseIndentedListLine, splitListMarker } from '../../src/features/shared/paList.js';
+import {
+  parseIndentedListLine,
+  shouldRestoreInitialRomanMarker,
+  splitListMarker,
+} from '../../src/features/shared/paList.js';
 
 describe('paList — splitListMarker', () => {
   it('mengenali penomoran angka', () => {
@@ -25,6 +29,24 @@ describe('paList — splitListMarker', () => {
       indentLevel: 2,
       trimmed: '1. Sub item',
     });
+  });
+
+  it('memulihkan marker awal kecuali baris pengantar diikuti I.', () => {
+    expect(
+      shouldRestoreInitialRomanMarker([
+        'Diterima dua buah jaringan sebagai berikut:',
+        'I. Mammae dextra',
+        'II. KGB axilla',
+      ]),
+    ).toBe(false);
+    expect(
+      shouldRestoreInitialRomanMarker([
+        'Sediaan berasal dari mastektomi, masing-masing dievaluasi sebagai berikut:',
+        '- Papilla mamma',
+        'II. KGB axilla',
+      ]),
+    ).toBe(true);
+    expect(shouldRestoreInitialRomanMarker(['Sediaan pertama', 'II. Sediaan kedua'])).toBe(true);
   });
 
   it('bukan penanda → null (teks polos utuh)', () => {

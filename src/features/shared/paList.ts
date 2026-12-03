@@ -24,6 +24,27 @@ export function parseIndentedListLine(rawLine: string): {
   };
 }
 
+/**
+ * Item pertama kehilangan awalan Romawi ("I. ") saat dirender server.
+ * Pulihkan bila ada "II. " di item lain — KECUALI item pertama adalah
+ * kalimat pengantar berakhir ":" yang item berikutnya sudah "I. "
+ * (mis. Makroskopik "… sebagai berikut:" lalu "I. Mammae dextra").
+ * Pada Mikroskopik ("… sebagai berikut:" lalu "- Papilla mamma")
+ * penomoran tetap dipulihkan.
+ */
+export function shouldRestoreInitialRomanMarker(items: string[]): boolean {
+  if (items.length < 2) return false;
+  const first = items[0].trimStart();
+  const second = items[1].trimStart();
+  const secondIsRomanOne = /^I\.\s/.test(second);
+
+  return (
+    !/^[IVXLC]+\.\s/.test(first) &&
+    (!/:\s*$/.test(first) || !secondIsRomanOne) &&
+    items.slice(1).some((item) => /^II\.\s/.test(item.trimStart()))
+  );
+}
+
 export function splitListMarker(text: string): [marker: string, rest: string] | null {
   const t = text ?? '';
   const m = t.match(MARKER_RE);

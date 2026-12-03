@@ -1,6 +1,6 @@
 import '../ui/web/ext-btn';
 import { whenFeatureEnabled } from './shared/featureGate.js';
-import { attachPaRichEditor } from './shared/paRichEditor.js';
+import { initPaRichEditors } from './shared/paRichEditor.js';
 
 whenFeatureEnabled('labHistory', function () {
   /**
@@ -433,23 +433,14 @@ whenFeatureEnabled('labHistory', function () {
     }
   }
 
+  let paEditorObserver: MutationObserver | null = null;
+
   function enhancePaTextareas(): void {
-    const targetPattern = /makro|mikro|kesimp|lokasi|ket(?:erangan)?[\s_-]*klinis|catatan|saran/i;
+    initPaRichEditors();
+    if (paEditorObserver || !document.body) return;
 
-    document.querySelectorAll<HTMLTextAreaElement>('textarea').forEach((textarea) => {
-      const id = textarea.id;
-      const labelText =
-        (id ? document.querySelector(`label[for="${CSS.escape(id)}"]`)?.textContent : '') || '';
-      const context = [
-        textarea.name || '',
-        id,
-        textarea.placeholder || '',
-        labelText,
-        textarea.closest('tr, .form-group, .form-row, fieldset')?.textContent || '',
-      ].join(' ');
-
-      if (targetPattern.test(context)) attachPaRichEditor(textarea);
-    });
+    paEditorObserver = new MutationObserver(() => initPaRichEditors());
+    paEditorObserver.observe(document.body, { childList: true, subtree: true });
   }
 
   function injectUi(): void {

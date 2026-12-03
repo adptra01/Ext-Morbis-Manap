@@ -192,6 +192,13 @@ var __morbis_feature = (() => {
       trimmed: rawLine.slice(indentLevel * 2)
     };
   }
+  function shouldRestoreInitialRomanMarker(items) {
+    if (items.length < 2) return false;
+    const first = items[0].trimStart();
+    const second = items[1].trimStart();
+    const secondIsRomanOne = /^I\.\s/.test(second);
+    return !/^[IVXLC]+\.\s/.test(first) && (!/:\s*$/.test(first) || !secondIsRomanOne) && items.slice(1).some((item) => /^II\.\s/.test(item.trimStart()));
+  }
   function splitListMarker(text) {
     const t = text ?? "";
     const m = t.match(MARKER_RE);
@@ -416,7 +423,7 @@ var __morbis_feature = (() => {
           for (let k = 0; k < paraIdx.length; k++) paraIdx[k] -= 1;
           while (paraIdx.length && paraIdx[0] <= 0) paraIdx.shift();
         }
-        if (finalItems.length > 1 && !/^[IVXLC]+\.\s/.test(finalItems[0]) && !/:\s*$/.test(finalItems[0]) && finalItems.slice(1).some((it) => /^II\.\s/.test(it))) {
+        if (shouldRestoreInitialRomanMarker(finalItems)) {
           finalItems[0] = "I. " + finalItems[0];
         }
         if (title) sections.push({ title, items: finalItems, para: paraIdx });
@@ -511,13 +518,36 @@ var __morbis_feature = (() => {
         const el = doc2.querySelector(sel);
         return (el?.value || "").trim();
       }
-      async function overrideFromInput(info) {
+      function extractInputFirstLine(doc2, sectionTitle) {
+        const key = normTitle(sectionTitle);
+        const fieldRe = key === "makroskopik" ? /makroskopi[ks]/i : key === "mikroskopik" ? /mikroskopi[ks]/i : key === "kesimpulan" ? /kesimpulan/i : null;
+        if (!fieldRe) return "";
+        let target = Array.from(doc2.querySelectorAll('textarea, [contenteditable="true"]')).find(
+          (el) => fieldRe.test((el.getAttribute("name") || "") + " " + (el.getAttribute("id") || ""))
+        ) || null;
+        if (!target) {
+          for (const cell of Array.from(doc2.querySelectorAll("th, td"))) {
+            const label = (cell.textContent || "").trim();
+            if (label.length > 24 || !fieldRe.test(label)) continue;
+            target = cell.querySelector('textarea, [contenteditable="true"]') || cell.nextElementSibling?.querySelector('textarea, [contenteditable="true"]') || null;
+            if (target) break;
+          }
+        }
+        if (!target) return "";
+        const rawHtml = target instanceof HTMLTextAreaElement ? target.value : target.innerHTML || "";
+        const plain = decodePaEntities(rawHtml).replace(/<\/(?:p|div|li|h[1-6])\s*>/gi, "\n").replace(/<br\s*\/?>/gi, "\n").replace(/&nbsp;|&#160;/gi, " ").replace(/<[^>]+>/g, " ");
+        return plain.split(/\r?\n/).map((line) => cleanPhpNoise(line)).find(Boolean) || "";
+      }
+      async function overrideFromInput(info, secs) {
         const id = new URLSearchParams(window.location.search).get("id");
         if (!id) return;
         const isKlinis = (l) => /ket\w*\s*klinis/i.test(l);
         const isDokRs = (l) => /^dokter/i.test(l) || /^rs\b/i.test(l);
-        const targets = info.map(([l, v], i) => ({ label: l, value: v, idx: i })).filter((t) => isDokRs(t.label) ? !!t.value : isKlinis(t.label));
-        if (!targets.length) return;
+        const infoTargets = info.map(([l, v], i) => ({ label: l, value: v, idx: i })).filter((t) => isDokRs(t.label) ? !!t.value : isKlinis(t.label));
+        const secTargets = secs.filter(
+          (section) => section.items.length > 0 && ["makroskopik", "mikroskopik", "kesimpulan"].includes(normTitle(section.title)) && !/^[IVXLC]+\.\s/.test(section.items[0].trimStart())
+        );
+        if (!infoTargets.length && !secTargets.length) return;
         const ctrl = new AbortController();
         const timer = window.setTimeout(() => ctrl.abort(), 6e3);
         try {
@@ -538,7 +568,19 @@ var __morbis_feature = (() => {
           window.console.info(
             '[paPrint] override: input title="' + (doc2.title || "").slice(0, 60) + '" len=' + html.length + " fields=" + doc2.querySelectorAll("input, textarea, select").length
           );
-          for (const t of targets) {
+          for (const section of secTargets) {
+            const inputFirst = extractInputFirstLine(doc2, section.title);
+            const match = inputFirst.match(/^([IVXLC]+\.)\s+(.+)$/i);
+            if (!match) continue;
+            const parsed = parseIndentedListLine(section.items[0]);
+            const printBody = parsed.trimmed.trimStart();
+            const normalizeComparable = (value) => value.replace(/\*\*|__|\*/g, "").trim().toLowerCase();
+            const bodyPrefix = normalizeComparable(match[2]).slice(0, 24);
+            if (bodyPrefix && normalizeComparable(printBody).startsWith(bodyPrefix)) {
+              section.items[0] = "  ".repeat(parsed.indentLevel) + match[1].toUpperCase() + " " + printBody;
+            }
+          }
+          for (const t of infoTargets) {
             if (isKlinis(t.label)) {
               const rawK = inputFieldValue(
                 doc2,
@@ -565,7 +607,7 @@ var __morbis_feature = (() => {
           window.clearTimeout(timer);
         }
       }
-      await overrideFromInput(infoItems).catch(() => {
+      await overrideFromInput(infoItems, sections).catch(() => {
       });
       const sigTds = Array.from(document.querySelectorAll(".contentlab ~ div table td"));
       const sigTexts = sigTds.map((td) => txt(td)).filter(Boolean);
