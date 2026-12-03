@@ -146,15 +146,24 @@ whenFeatureEnabled('paLabPrint', function () {
     // keduanya tidak lagi dipaksa bold dan tetap mengikuti editor.
     const RICH_SECTIONS = ['makroskopik', 'mikroskopik', 'kesimpulan', 'catatan', 'saran'];
 
+    function decodeEscapedRichTags(html: string): string {
+      let out = html;
+      for (let pass = 0; pass < 2; pass++) {
+        out = out.replace(
+          /&lt;(\/?(?:p|div|br|ol|ul|li|b|strong|i|em|u|span|blockquote|font)\b[^&]*?)&gt;/gi,
+          '<$1>',
+        );
+      }
+      return out;
+    }
+
     /**
      * Normalisasi fragmen HTML rich editor:
+     * - decode entitas tag rich yang terkirim sebagai teks,
      * - buang notice/warning PHP,
-     * - ubah newline mentah menjadi <br>,
+     * - ubah newline mentah (\n/\n\n, termasuk dekat tag) menjadi <br>/spacer,
      * - buang font-family/font-size/line-height copy-paste (tetap ikut ⚙️ Gaya),
-     * - ubah blok kosong (<p><br></p>, <p>&nbsp;</p>, <p></p>) menjadi spacer
-     *   .rich-blank-line agar jeda baris tidak kolaps saat dicetak,
-     * - bedakan <br> tunggal di akhir blok (artifact Enter contenteditable)
-     *   dari <br><br> / baris kosong sengaja.
+     * - ubah blok kosong & trailing <br> menjadi .rich-blank-line.
      */
     function upgradeRomanParagraphsToOl(root: HTMLElement): void {
       const blocks = Array.from(root.children).filter((el) =>
@@ -200,19 +209,29 @@ whenFeatureEnabled('paLabPrint', function () {
     }
 
     function normalizeRichFragment(html: string): string {
-      const out = fixRsName(html)
+      let out = decodeEscapedRichTags(fixRsName(html))
         .replace(
           /\b(?:Notice|Warning|Fatal error|Parse error|Deprecated)\s*:[\s\S]*?\.php\s*on\s*line\s*\d+/gi,
           '',
         )
         .replace(/\b(?:Notice|Warning)\s*:\s*Undefined\s+(?:index|variable)\s*:[^<\n]*/gi, '')
-        .replace(/\r\n?/g, '\n')
-        .replace(/([^>\n])\n(?=[^<\n])/g, '$1<br>');
+        .replace(/\r\n?/g, '\n');
+
+      // 1. Konversi newline mentah: \n\n -> br + spacer, lalu \n sisanya -> br.
+      out = out
+        .replace(
+          /\n{2,}/g,
+          (match) =>
+            '<br>' + '<span class="rich-blank-line">&nbsp;</span>'.repeat(match.length - 1),
+        )
+        .replace(/(<\/(?:p|div|li|ol|ul|blockquote)>|<(?:ol|ul)>)\n/gi, '$1')
+        .replace(/\n(<(?:p|div|li|ol|ul|blockquote)\b|<\/(?:ol|ul)>)/gi, '$1')
+        .replace(/\n/g, '<br>');
 
       const wrap = document.createElement('div');
       wrap.innerHTML = out;
 
-      // Font/spasi tetap dikontrol panel ⚙️ Gaya (bukan style copy-paste).
+      // 2. Bersihkan font bawaan copy-paste agar tetap ikut ⚙️ Gaya.
       wrap.querySelectorAll<HTMLElement>('[style]').forEach((el) => {
         el.style.removeProperty('font-family');
         el.style.removeProperty('font-size');
@@ -224,20 +243,22 @@ whenFeatureEnabled('paLabPrint', function () {
         f.removeAttribute('size');
       });
 
-      // 1. Blok kosong → spacer baris kosong konsisten.
-      wrap.querySelectorAll('p, div').forEach((block) => {
-        if (block.closest('li')) return;
-        const text = (block.textContent || '').replace(/\u00a0/g, '').trim();
-        const hasMedia = block.querySelector('img, table, hr');
-        if (!text && !hasMedia) {
-          const spacer = document.createElement('div');
-          spacer.className = 'rich-blank-line';
-          block.replaceWith(spacer);
-          return;
+      // 3. Tangani blok kosong dan <br> di akhir <p>, <div>, maupun <li>.
+      wrap.querySelectorAll('p, div, li').forEach((block) => {
+        if (block.classList.contains('rich-blank-line')) return;
+
+        if (block.tagName !== 'LI' && !block.closest('li')) {
+          const text = (block.textContent || '').replace(/\u00a0/g, '').trim();
+          const hasMedia = block.querySelector('img, table, hr');
+          if (!text && !hasMedia) {
+            const spacer = document.createElement('div');
+            spacer.className = 'rich-blank-line';
+            spacer.innerHTML = '&nbsp;';
+            block.replaceWith(spacer);
+            return;
+          }
         }
 
-        // Buang <br> tunggal di paling ujung blok (artifact Enter contenteditable),
-        // tetapi jika ada >= 2 <br> di ujung blok, sisakan sebagai baris kosong.
         let trailingBrs = 0;
         while (block.lastChild) {
           const last = block.lastChild;
@@ -252,21 +273,21 @@ whenFeatureEnabled('paLabPrint', function () {
           }
           break;
         }
-        for (let k = 1; k < trailingBrs; k++) {
+        for (let k = 0; k < trailingBrs; k++) {
           const spacer = document.createElement('div');
           spacer.className = 'rich-blank-line';
+          spacer.innerHTML = '&nbsp;';
           block.after(spacer);
         }
       });
 
-      // 2. <br> beruntun (<br><br> dari tombol [↵] / Shift+Enter ganda)
-      //    di dalam <p>, <div>, maupun <li> agar jarak baris kosong nyata.
+      // 4. <br><br> beruntun di tengah paragraf/item daftar.
       upgradeRomanParagraphsToOl(wrap);
 
       return wrap.innerHTML
         .replace(/(?:<br\s*\/?>\s*){2,}/gi, (match) => {
           const count = (match.match(/<br/gi) || []).length;
-          return '<br>' + '<span class="rich-blank-line"></span>'.repeat(count - 1);
+          return '<br>' + '<span class="rich-blank-line">&nbsp;</span>'.repeat(count - 1);
         })
         .trim();
     }
@@ -1933,10 +1954,12 @@ whenFeatureEnabled('paLabPrint', function () {
            display:block agar bekerja sebagai <div> (antar blok) maupun <span> (di dalam <p>/<li>). */
         .rich-html .rich-blank-line {
             display: block;
-            height: 0.85em;
+            height: 1em;
+            min-height: 1em;
+            line-height: inherit;
             margin: 0;
             padding: 0;
-            pointer-events: none;
+            user-select: none;
         }
 
         /* Kesimpulan tidak lagi hardcode bold — murni mengikuti bold/

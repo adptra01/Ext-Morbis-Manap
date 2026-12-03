@@ -327,6 +327,16 @@ var __morbis_feature = (() => {
         return decodePaEntities(decodePaEntities(cleaned)).replace(/\s+/g, " ").trim();
       }
       const RICH_SECTIONS = ["makroskopik", "mikroskopik", "kesimpulan", "catatan", "saran"];
+      function decodeEscapedRichTags(html) {
+        let out = html;
+        for (let pass = 0; pass < 2; pass++) {
+          out = out.replace(
+            /&lt;(\/?(?:p|div|br|ol|ul|li|b|strong|i|em|u|span|blockquote|font)\b[^&]*?)&gt;/gi,
+            "<$1>"
+          );
+        }
+        return out;
+      }
       function upgradeRomanParagraphsToOl(root) {
         const blocks = Array.from(root.children).filter(
           (el) => ["P", "DIV"].includes(el.tagName)
@@ -363,10 +373,14 @@ var __morbis_feature = (() => {
         }
       }
       function normalizeRichFragment(html) {
-        const out = fixRsName(html).replace(
+        let out = decodeEscapedRichTags(fixRsName(html)).replace(
           /\b(?:Notice|Warning|Fatal error|Parse error|Deprecated)\s*:[\s\S]*?\.php\s*on\s*line\s*\d+/gi,
           ""
-        ).replace(/\b(?:Notice|Warning)\s*:\s*Undefined\s+(?:index|variable)\s*:[^<\n]*/gi, "").replace(/\r\n?/g, "\n").replace(/([^>\n])\n(?=[^<\n])/g, "$1<br>");
+        ).replace(/\b(?:Notice|Warning)\s*:\s*Undefined\s+(?:index|variable)\s*:[^<\n]*/gi, "").replace(/\r\n?/g, "\n");
+        out = out.replace(
+          /\n{2,}/g,
+          (match) => "<br>" + '<span class="rich-blank-line">&nbsp;</span>'.repeat(match.length - 1)
+        ).replace(/(<\/(?:p|div|li|ol|ul|blockquote)>|<(?:ol|ul)>)\n/gi, "$1").replace(/\n(<(?:p|div|li|ol|ul|blockquote)\b|<\/(?:ol|ul)>)/gi, "$1").replace(/\n/g, "<br>");
         const wrap = document.createElement("div");
         wrap.innerHTML = out;
         wrap.querySelectorAll("[style]").forEach((el) => {
@@ -379,15 +393,18 @@ var __morbis_feature = (() => {
           f.removeAttribute("face");
           f.removeAttribute("size");
         });
-        wrap.querySelectorAll("p, div").forEach((block) => {
-          if (block.closest("li")) return;
-          const text = (block.textContent || "").replace(/\u00a0/g, "").trim();
-          const hasMedia = block.querySelector("img, table, hr");
-          if (!text && !hasMedia) {
-            const spacer = document.createElement("div");
-            spacer.className = "rich-blank-line";
-            block.replaceWith(spacer);
-            return;
+        wrap.querySelectorAll("p, div, li").forEach((block) => {
+          if (block.classList.contains("rich-blank-line")) return;
+          if (block.tagName !== "LI" && !block.closest("li")) {
+            const text = (block.textContent || "").replace(/\u00a0/g, "").trim();
+            const hasMedia = block.querySelector("img, table, hr");
+            if (!text && !hasMedia) {
+              const spacer = document.createElement("div");
+              spacer.className = "rich-blank-line";
+              spacer.innerHTML = "&nbsp;";
+              block.replaceWith(spacer);
+              return;
+            }
           }
           let trailingBrs = 0;
           while (block.lastChild) {
@@ -403,16 +420,17 @@ var __morbis_feature = (() => {
             }
             break;
           }
-          for (let k = 1; k < trailingBrs; k++) {
+          for (let k = 0; k < trailingBrs; k++) {
             const spacer = document.createElement("div");
             spacer.className = "rich-blank-line";
+            spacer.innerHTML = "&nbsp;";
             block.after(spacer);
           }
         });
         upgradeRomanParagraphsToOl(wrap);
         return wrap.innerHTML.replace(/(?:<br\s*\/?>\s*){2,}/gi, (match) => {
           const count = (match.match(/<br/gi) || []).length;
-          return "<br>" + '<span class="rich-blank-line"></span>'.repeat(count - 1);
+          return "<br>" + '<span class="rich-blank-line">&nbsp;</span>'.repeat(count - 1);
         }).trim();
       }
       function stripLeadingSectionLabel(node, labelRe) {
@@ -1408,10 +1426,12 @@ var __morbis_feature = (() => {
            display:block agar bekerja sebagai <div> (antar blok) maupun <span> (di dalam <p>/<li>). */
         .rich-html .rich-blank-line {
             display: block;
-            height: 0.85em;
+            height: 1em;
+            min-height: 1em;
+            line-height: inherit;
             margin: 0;
             padding: 0;
-            pointer-events: none;
+            user-select: none;
         }
 
         /* Kesimpulan tidak lagi hardcode bold \u2014 murni mengikuti bold/
