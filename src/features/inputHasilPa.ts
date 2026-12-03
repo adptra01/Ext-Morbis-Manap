@@ -1,6 +1,5 @@
 import '../ui/web/ext-btn';
 import { whenFeatureEnabled } from './shared/featureGate.js';
-import { initPaRichEditors } from './shared/paRichEditor.js';
 
 whenFeatureEnabled('labHistory', function () {
   /**
@@ -433,21 +432,10 @@ whenFeatureEnabled('labHistory', function () {
     }
   }
 
-  let paEditorObserver: MutationObserver | null = null;
-
-  function enhancePaTextareas(): void {
-    initPaRichEditors();
-    if (paEditorObserver || !document.body) return;
-
-    paEditorObserver = new MutationObserver(() => initPaRichEditors());
-    paEditorObserver.observe(document.body, { childList: true, subtree: true });
-  }
-
   function injectUi(): void {
     if (!document.documentElement.getAttribute('data-ext-lab-history')) return;
     startKeepCase();
     renameCaraPerolehanLabel();
-    enhancePaTextareas();
     renderActions();
   }
 

@@ -268,11 +268,6 @@ var __morbis_feature = (() => {
     return escapedHtml.replace(/\*\*\*(.+?)\*\*\*/g, "<strong><em>$1</em></strong>").replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>").replace(/(?<!\*)\*(?!\s)([^*\n]+?)(?<!\s)\*(?!\*)/g, "<strong>$1</strong>").replace(/__(.+?)__/g, "<u>$1</u>").replace(/(?<!_)_(?!\s)([^_\n]+?)(?<!\s)_(?!_)/g, "<em>$1</em>").replace(/\*\*/g, "").replace(/__/g, "");
   }
 
-  // src/features/shared/paRichEditor.ts
-  function parseTextToEditorHtml(text) {
-    return text;
-  }
-
   // src/features/paLabPrint.ts
   whenFeatureEnabled("paLabPrint", function() {
     "use strict";
@@ -786,10 +781,7 @@ var __morbis_feature = (() => {
         }
         const raw = ta ? ta.value : "";
         if (!raw.trim()) return "";
-        const looksLikeHtml = /<(?:p|div|br|ol|ul|li|b|strong|i|em|u|table|span|blockquote)\b/i.test(
-          raw
-        );
-        return looksLikeHtml ? raw : parseTextToEditorHtml(raw);
+        return raw;
       }
       async function overrideFromInput(info, secs) {
         const id = new URLSearchParams(window.location.search).get("id");

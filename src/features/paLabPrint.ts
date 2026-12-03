@@ -16,7 +16,6 @@ import {
 } from './shared/paList.js';
 import { decodePaEntities } from './shared/paEntities.js';
 import { applyInlineMarkdown } from './shared/paInline.js';
-import { parseTextToEditorHtml } from './shared/paRichEditor.js';
 whenFeatureEnabled('paLabPrint', function () {
   'use strict';
 
@@ -874,10 +873,7 @@ whenFeatureEnabled('paLabPrint', function () {
 
       const raw = ta ? ta.value : '';
       if (!raw.trim()) return '';
-      const looksLikeHtml = /<(?:p|div|br|ol|ul|li|b|strong|i|em|u|table|span|blockquote)\b/i.test(
-        raw,
-      );
-      return looksLikeHtml ? raw : parseTextToEditorHtml(raw);
+      return raw;
     }
 
     async function overrideFromInput(
