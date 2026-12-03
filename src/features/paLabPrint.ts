@@ -155,6 +155,49 @@ whenFeatureEnabled('paLabPrint', function () {
      *   baris tidak kolaps saat dicetak,
      * - beri penyangga pada <br><br> beruntun agar baris kosong tetap terlihat.
      */
+    function upgradeRomanParagraphsToOl(root: HTMLElement): void {
+      const blocks = Array.from(root.children).filter((el) =>
+        ['P', 'DIV'].includes(el.tagName),
+      ) as HTMLElement[];
+
+      let currentOl: HTMLOListElement | null = null;
+
+      for (const block of blocks) {
+        if (block.closest('li')) {
+          currentOl = null;
+          continue;
+        }
+        const rawText = (block.textContent || '').replace(/\u00a0/g, ' ').trimStart();
+        const m = rawText.match(/^([IVXLC]+)\.\s+/);
+
+        const isRomanItem = m !== null && (m[1] === 'I' || currentOl !== null);
+
+        if (!isRomanItem) {
+          currentOl = null;
+          continue;
+        }
+
+        const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
+        while (walker.nextNode()) {
+          const textNode = walker.currentNode as Text;
+          if (!(textNode.nodeValue || '').trim()) continue;
+          textNode.nodeValue = (textNode.nodeValue || '').replace(/^\s*[IVXLC]+\.\s+/, '');
+          break;
+        }
+
+        if (!currentOl) {
+          currentOl = document.createElement('ol');
+          currentOl.className = 'rich-roman';
+          block.before(currentOl);
+        }
+
+        const li = document.createElement('li');
+        li.innerHTML = block.innerHTML.trim();
+        currentOl.appendChild(li);
+        block.remove();
+      }
+    }
+
     function normalizeRichFragment(html: string): string {
       const out = fixRsName(html)
         .replace(
@@ -222,6 +265,8 @@ whenFeatureEnabled('paLabPrint', function () {
 
       // <br> beruntun di luar blok: beri penyangga agar <br> kedua tidak
       // kolaps menjadi satu baris saat dirender browser/Word.
+      upgradeRomanParagraphsToOl(wrap);
+
       return wrap.innerHTML
         .replace(/(<br\s*\/?>\s*){2,}/gi, (match) => {
           const count = (match.match(/<br/gi) || []).length;
@@ -1035,10 +1080,15 @@ whenFeatureEnabled('paLabPrint', function () {
       // Word menghapus <div> kosong meski diberi &nbsp; — ubah spacer baris
       // kosong menjadi paragraf dengan tinggi eksplisit agar tidak hilang.
       const toWordRichHtml = (html: string): string =>
-        html.replace(
-          /<div class="rich-blank">[\s\S]*?<\/div>/gi,
-          '<p style="margin:0 0 4pt 0;">&nbsp;</p>',
-        );
+        html
+          .replace(
+            /<div class="rich-blank">[\s\S]*?<\/div>/gi,
+            '<p style="margin:0 0 4pt 0;">&nbsp;</p>',
+          )
+          .replace(
+            /<ol\b([^>]*?)class="([^"]*\brich-roman\b[^"]*)"([^>]*)>/gi,
+            '<ol$1class="$2"$3 type="I" style="list-style-type:upper-roman;margin:0 0 6px 0;padding-left:22px;">',
+          );
       for (const s of sections) {
         if (isSide(s.title)) {
           const rows = s.items.length ? s.items : ['Tidak ada'];
@@ -1859,6 +1909,10 @@ whenFeatureEnabled('paLabPrint', function () {
         .rich-html ul {
             margin: 0 0 6px 0;
             padding-left: 22px;
+        }
+
+        .rich-html ol.rich-roman {
+            list-style-type: upper-roman;
         }
 
         .rich-html ol ol,

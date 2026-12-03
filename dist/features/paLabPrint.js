@@ -327,6 +327,41 @@ var __morbis_feature = (() => {
         return decodePaEntities(decodePaEntities(cleaned)).replace(/\s+/g, " ").trim();
       }
       const RICH_SECTIONS = ["makroskopik", "mikroskopik", "kesimpulan", "catatan", "saran"];
+      function upgradeRomanParagraphsToOl(root) {
+        const blocks = Array.from(root.children).filter(
+          (el) => ["P", "DIV"].includes(el.tagName)
+        );
+        let currentOl = null;
+        for (const block of blocks) {
+          if (block.closest("li")) {
+            currentOl = null;
+            continue;
+          }
+          const rawText = (block.textContent || "").replace(/\u00a0/g, " ").trimStart();
+          const m = rawText.match(/^([IVXLC]+)\.\s+/);
+          const isRomanItem = m !== null && (m[1] === "I" || currentOl !== null);
+          if (!isRomanItem) {
+            currentOl = null;
+            continue;
+          }
+          const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
+          while (walker.nextNode()) {
+            const textNode = walker.currentNode;
+            if (!(textNode.nodeValue || "").trim()) continue;
+            textNode.nodeValue = (textNode.nodeValue || "").replace(/^\s*[IVXLC]+\.\s+/, "");
+            break;
+          }
+          if (!currentOl) {
+            currentOl = document.createElement("ol");
+            currentOl.className = "rich-roman";
+            block.before(currentOl);
+          }
+          const li = document.createElement("li");
+          li.innerHTML = block.innerHTML.trim();
+          currentOl.appendChild(li);
+          block.remove();
+        }
+      }
       function normalizeRichFragment(html) {
         const out = fixRsName(html).replace(
           /\b(?:Notice|Warning|Fatal error|Parse error|Deprecated)\s*:[\s\S]*?\.php\s*on\s*line\s*\d+/gi,
@@ -377,6 +412,7 @@ var __morbis_feature = (() => {
             block.after(spacer);
           }
         });
+        upgradeRomanParagraphsToOl(wrap);
         return wrap.innerHTML.replace(/(<br\s*\/?>\s*){2,}/gi, (match) => {
           const count = (match.match(/<br/gi) || []).length;
           return "<br>" + '<span class="rich-br-gap">&nbsp;</span><br>'.repeat(count - 1);
@@ -866,6 +902,9 @@ var __morbis_feature = (() => {
         const toWordRichHtml = (html) => html.replace(
           /<div class="rich-blank">[\s\S]*?<\/div>/gi,
           '<p style="margin:0 0 4pt 0;">&nbsp;</p>'
+        ).replace(
+          /<ol\b([^>]*?)class="([^"]*\brich-roman\b[^"]*)"([^>]*)>/gi,
+          '<ol$1class="$2"$3 type="I" style="list-style-type:upper-roman;margin:0 0 6px 0;padding-left:22px;">'
         );
         for (const s of sections) {
           if (isSide(s.title)) {
@@ -1344,6 +1383,10 @@ var __morbis_feature = (() => {
         .rich-html ul {
             margin: 0 0 6px 0;
             padding-left: 22px;
+        }
+
+        .rich-html ol.rich-roman {
+            list-style-type: upper-roman;
         }
 
         .rich-html ol ol,
