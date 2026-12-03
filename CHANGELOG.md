@@ -15,6 +15,7 @@
 
 ### 📌 misc
 
+- rapikan layout CATATAN samping judul (`a7b37a7`)
 - tampilkan CATATAN samping judul dengan daftar dash (`badddcd`)
 - tampilkan nilai Catatan dan ICD-O di samping judul (`0ab993d`)
 - perketat hint PA, panduan, dan dukung marker --- (`66d680a`)
@@ -2451,4 +2452,4 @@
 
 - first commit (`a943d05`)
 
-<!-- changelog-upto: 20e3846d40e3a32c14ceba6d1f31e3f980126b03 -->
+<!-- changelog-upto: e04e9cdb53e8a61d395c1931d82a75efa19426ef -->

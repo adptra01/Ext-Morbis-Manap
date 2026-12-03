@@ -1582,7 +1582,7 @@ var __morbis_feature = (() => {
            mengikuti rich editor. Fallback halaman lama tetap memakai list
            gantung (baris lanjutan rata di bawah dash pertama). */
         .section-catatan {
-            display: flex;
+            display: flex !important;
             align-items: flex-start;
             gap: 8px;
             margin-top: 12px;
