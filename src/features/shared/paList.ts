@@ -10,7 +10,7 @@
  * tepat setelahnya ("In …", "Dr. …", "ICD-O : …", "No. RM") tidak
  * cocok dan tetap tampil polos.
  */
-const MARKER_RE = /^(\(?[IVXLC]+[.)]|\d+[.)]|[a-z][.)]|[-•–—*])\s+/i;
+const MARKER_RE = /^(--|\(?[IVXLC]+[.)]|\d+[.)]|[a-z][.)]|[-•–—*])\s+/i;
 
 export function parseIndentedListLine(rawLine: string): {
   indentLevel: number;

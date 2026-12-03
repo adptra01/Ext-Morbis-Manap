@@ -183,7 +183,7 @@ var __morbis_feature = (() => {
   }
 
   // src/features/shared/paList.ts
-  var MARKER_RE = /^(\(?[IVXLC]+[.)]|\d+[.)]|[a-z][.)]|[-•–—*])\s+/i;
+  var MARKER_RE = /^(--|\(?[IVXLC]+[.)]|\d+[.)]|[a-z][.)]|[-•–—*])\s+/i;
   function parseIndentedListLine(rawLine) {
     const leadingSpaces = rawLine.match(/^( +)/)?.[1].length ?? 0;
     const indentLevel = Math.floor(leadingSpaces / 2);
@@ -265,31 +265,12 @@ var __morbis_feature = (() => {
 
   // src/features/shared/paInline.ts
   function applyInlineMarkdown(escapedHtml) {
-    return escapedHtml.replace(/\*\*\*(.+?)\*\*\*/g, "<strong><em>$1</em></strong>").replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>").replace(/(?<!\*)\*(?!\s)([^*\n]+?)(?<!\s)\*(?!\*)/g, "<em>$1</em>").replace(/__(.+?)__/g, "<u>$1</u>").replace(/\*\*/g, "").replace(/__/g, "");
+    return escapedHtml.replace(/\*\*\*(.+?)\*\*\*/g, "<strong><em>$1</em></strong>").replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>").replace(/(?<!\*)\*(?!\s)([^*\n]+?)(?<!\s)\*(?!\*)/g, "<strong>$1</strong>").replace(/__(.+?)__/g, "<u>$1</u>").replace(/(?<!_)_(?!\s)([^_\n]+?)(?<!\s)_(?!_)/g, "<em>$1</em>").replace(/\*\*/g, "").replace(/__/g, "");
   }
 
   // src/features/shared/paRichEditor.ts
-  var VALID_PA_EDITOR_SELECTOR = [
-    '#tblDistribusi textarea[name$="[makroskopis]"]',
-    '#tblDistribusi textarea[name$="[mikroskopis]"]',
-    '#tblDistribusi textarea[name$="[kesimpulan]"]',
-    '#tblDistribusi textarea[name$="[catatan]"]',
-    '#tblDistribusi textarea[name$="[saran]"]',
-    'textarea[name="catatan"]',
-    'textarea[name="saran"]',
-    "textarea#catatan",
-    "textarea#saran"
-  ].join(", ");
-  function parseTextToEditorHtml(rawText) {
-    if (!rawText) return '<div data-indent="0"><br></div>';
-    return rawText.split("\n").map((line) => {
-      const matchSpaces = line.match(/^( +)/);
-      const indent = matchSpaces ? Math.floor(matchSpaces[1].length / 2) : 0;
-      let content = line.slice(indent * 2);
-      content = content.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-      content = content.replace(/\*\*\*(.+?)\*\*\*/g, "<b><i>$1</i></b>").replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/(?<!\*)\*(?!\s)([^*\n]+?)(?<!\s)\*(?!\*)/g, "<i>$1</i>").replace(/__(.+?)__/g, "<u>$1</u>");
-      return `<div data-indent="${indent}" style="padding-left:${indent * 20}px;">${content || "<br>"}</div>`;
-    }).join("");
+  function parseTextToEditorHtml(text) {
+    return text;
   }
 
   // src/features/paLabPrint.ts
@@ -351,6 +332,7 @@ var __morbis_feature = (() => {
         return decodePaEntities(decodePaEntities(cleaned)).replace(/\s+/g, " ").trim();
       }
       const RICH_SECTIONS = ["makroskopik", "mikroskopik", "kesimpulan", "catatan", "saran"];
+      const RAW_HTML_SECTIONS = ["catatan", "saran"];
       function decodeEscapedRichTags(html) {
         let out = html;
         for (let pass = 0; pass < 2; pass++) {
@@ -596,12 +578,13 @@ var __morbis_feature = (() => {
         const tmp = document.createElement("div");
         tmp.innerHTML = td.innerHTML;
         tmp.querySelector(".section-title")?.remove();
-        const paras = tmp.innerHTML.replace(/\r\n?/g, "\n").replace(/<br\s*\/?>[ \t]*\n?/gi, "\n").replace(/<\/(?:p|div|li|h[1-6]|tr|blockquote)\s*>/gi, "\n").replace(/\n(?:[ \t]*\n)+/g, "\u2028").split("\u2028").map(
-          (block) => block.split(/<br\s*\/?>|\n/).map((l) => {
-            const plain = l.replace(/&nbsp;/gi, " ").replace(/&#160;/gi, " ").replace(/<[^>]+>/g, " ");
-            const leading = plain.match(/^( +)/)?.[1].length ?? 0;
+        const paras = tmp.innerHTML.replace(/\r\n?/g, "\n").replace(/<(?:p|div)[^>]*>\s*(?:<br\s*\/?>|&nbsp;|&#160;|\s)*<\/(?:p|div)>/gi, "\u2028").replace(/<\/(?:p|div|li|h[1-6]|tr|blockquote)\s*>/gi, "\n").replace(/<(?:p|div|li|h[1-6]|tr|blockquote)[^>]*>/gi, "").replace(/<br\s*\/?>[ \t]*\n?/gi, "\n").replace(/\n(?:[ \t]*\n)+/g, "\u2028").split("\u2028").map(
+          (block) => block.split(/\n/).map((l) => {
+            const line = l.replace(/<(b|strong)\b[^>]*>/gi, "*").replace(/<\/(b|strong)>/gi, "*").replace(/<(i|em)\b[^>]*>/gi, "_").replace(/<\/(i|em)>/gi, "_").replace(/<u\b[^>]*>/gi, "__").replace(/<\/u>/gi, "__").replace(/&nbsp;/gi, " ").replace(/&#160;/gi, " ").replace(/<[^>]+>/g, " ");
+            const leading = line.match(/^( +)/)?.[1].length ?? 0;
             const indentLevel = Math.floor(leading / 2);
-            const cleaned = cleanPhpNoise(plain.trimStart());
+            let cleaned = cleanPhpNoise(line.trimStart());
+            cleaned = cleaned.replace(/\*\*(.+?)\*\*/g, "\0S$1\0S").replace(/(?<!\*)\*(?!\s)([^*\n]+?)(?<!\s)\*(?!\*)/g, "\0B$1\0B").replace(/\*/g, "").replace(/\u0000B/g, "*").replace(/\u0000S/g, "**").replace(/__(.+?)__/g, "\0U$1\0U").replace(/_([^_\n]+?)_/g, "\0I$1\0I").replace(/_/g, "").replace(/\u0000U/g, "__").replace(/\u0000I/g, "_");
             if (!cleaned) return "";
             return indentLevel > 0 ? "  ".repeat(indentLevel) + cleaned : cleaned;
           }).filter(Boolean)
@@ -626,22 +609,26 @@ var __morbis_feature = (() => {
         const ntSec = normTitle(title);
         let rawHtml;
         const extraRich = {};
+        const RAW_HTML_SECTIONS2 = ["catatan", "saran"];
         if (RICH_SECTIONS.includes(ntSec)) {
           const splitMap = splitRichHtmlByMarkers(tmp.innerHTML, title);
-          rawHtml = splitMap[ntSec] ?? "";
-          if (rawHtml && !hasSt) {
-            const w = document.createElement("div");
-            w.innerHTML = rawHtml;
-            const firstEl = w.firstElementChild;
-            if (firstEl && normTitle(firstEl.textContent || "") === ntSec) {
-              firstEl.remove();
-              rawHtml = w.innerHTML.trim();
-            }
-          }
+          const candidate = splitMap[ntSec] ?? "";
           const hasRichFormatting = (html) => /<(?:b|strong|i|em|u|ol|ul|li|blockquote|h[1-6])\b/i.test(html) || /\bstyle\s*=\s*["'][^"']*(?:font-weight|font-style|text-decoration|margin-left|padding-left)/i.test(
             html
           );
-          if (!rawHtml || !hasRichFormatting(rawHtml)) rawHtml = void 0;
+          if (RAW_HTML_SECTIONS2.includes(ntSec) && candidate && hasRichFormatting(candidate)) {
+            let cleaned = candidate;
+            if (!hasSt) {
+              const w = document.createElement("div");
+              w.innerHTML = cleaned;
+              const firstEl = w.firstElementChild;
+              if (firstEl && normTitle(firstEl.textContent || "") === ntSec) {
+                firstEl.remove();
+                cleaned = w.innerHTML.trim();
+              }
+            }
+            rawHtml = cleaned;
+          }
           for (const [k, v] of Object.entries(splitMap)) {
             if (k === ntSec) continue;
             if (v && hasRichFormatting(v)) extraRich[k] = v;
@@ -841,11 +828,13 @@ var __morbis_feature = (() => {
             if (!inputHtml.trim()) continue;
             const splitMap = splitRichHtmlByMarkers(inputHtml, section.title);
             const mainRaw = splitMap[nt] ?? inputHtml;
-            section.rawHtml = normalizeRichFragment(mainRaw);
+            if (RAW_HTML_SECTIONS.includes(nt)) {
+              section.rawHtml = normalizeRichFragment(mainRaw);
+            }
             for (const [k, v] of Object.entries(splitMap)) {
               if (k === nt || !v.trim()) continue;
               const target = secs.find((x) => normTitle(x.title) === k);
-              if (target && RICH_SECTIONS.includes(k)) {
+              if (target && RAW_HTML_SECTIONS.includes(k)) {
                 target.rawHtml = normalizeRichFragment(v);
               }
             }
@@ -1024,8 +1013,10 @@ var __morbis_feature = (() => {
             const parsed = parseIndentedListLine(it);
             const itemText = parsed.trimmed;
             const mk = splitListMarker(itemText);
-            const isSubDash = hasRomanSibling && parsed.indentLevel === 0 && mk !== null && /^[-•–—*]$/.test(mk[0]);
-            const effectiveIndent = isSubDash ? 1 : parsed.indentLevel;
+            const isDoubleDash = mk?.[0] === "--";
+            const isSingleDash = mk !== null && /^[-•–—*]$/.test(mk[0]);
+            const isSubDash = hasRomanSibling && parsed.indentLevel === 0 && isSingleDash && !isDoubleDash;
+            const effectiveIndent = isDoubleDash ? hasRomanSibling ? 2 : 1 : isSubDash ? 1 : parsed.indentLevel;
             const hasNumberedSibling = s.items.some((sibling) => {
               const siblingParsed = parseIndentedListLine(sibling);
               return /^[\dIVXLCa-z]+[.)]\s+/i.test(siblingParsed.trimmed);
@@ -1077,8 +1068,10 @@ var __morbis_feature = (() => {
             const parsed = parseIndentedListLine(it);
             const itemText = parsed.trimmed;
             const mk = splitListMarker(itemText);
-            const isSubDash = hasRomanSibling && parsed.indentLevel === 0 && mk !== null && /^[-•–—*]$/.test(mk[0]);
-            const effectiveIndent = isSubDash ? 1 : parsed.indentLevel;
+            const isDoubleDash = mk?.[0] === "--";
+            const isSingleDash = mk !== null && /^[-•–—*]$/.test(mk[0]);
+            const isSubDash = hasRomanSibling && parsed.indentLevel === 0 && isSingleDash && !isDoubleDash;
+            const effectiveIndent = isDoubleDash ? hasRomanSibling ? 2 : 1 : isSubDash ? 1 : parsed.indentLevel;
             const indentStyle = effectiveIndent > 0 ? ` style="margin-left:${effectiveIndent * 2.8}ch;"` : "";
             const isIntro = !mk && /:\s*$/.test(itemText) && i + 1 < s.items.length && !!splitListMarker(s.items[i + 1]) && s.para.includes(i + 1);
             const hasNumberedSibling = s.items.some((sibling) => {

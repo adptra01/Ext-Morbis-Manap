@@ -142,10 +142,11 @@ whenFeatureEnabled('paLabPrint', function () {
       return decodePaEntities(decodePaEntities(cleaned)).replace(/\s+/g, ' ').trim();
     }
 
-    // Section yang memakai HTML rich editor apa adanya (format bold/italic/
-    // underline/list/indentasi + baris kosong). Catatan & Saran ikut agar
-    // keduanya tidak lagi dipaksa bold dan tetap mengikuti editor.
+    // Section yang diproses sebagai rich/source HTML (untuk split marker & override input).
     const RICH_SECTIONS = ['makroskopik', 'mikroskopik', 'kesimpulan', 'catatan', 'saran'];
+    // Section yang dirender langsung sebagai rawHtml rich; Makro/Mikro/Kesimpulan
+    // memakai parser daftar terstruktur agar hanging indent seragam.
+    const RAW_HTML_SECTIONS = ['catatan', 'saran'];
 
     function decodeEscapedRichTags(html: string): string {
       let out = html;
@@ -528,26 +529,44 @@ whenFeatureEnabled('paLabPrint', function () {
       tmp.querySelector('.section-title')?.remove();
       const paras: string[][] = tmp.innerHTML
         .replace(/\r\n?/g, '\n')
-        .replace(/<br\s*\/?>[ \t]*\n?/gi, '\n')
-        // Rich editor: batas blok (<p>, <li>, <div>, heading, baris tabel)
-        // juga jadi baris baru agar items tetap terpisah untuk split
-        // CATATAN/ICD-O dan pemulihan penanda Romawi awal.
+        // Paragraf kosong rich editor -> pemisah paragraf (baris kosong).
+        .replace(/<(?:p|div)[^>]*>\s*(?:<br\s*\/?>|&nbsp;|&#160;|\s)*<\/(?:p|div)>/gi, '\u2028')
         .replace(/<\/(?:p|div|li|h[1-6]|tr|blockquote)\s*>/gi, '\n')
+        .replace(/<(?:p|div|li|h[1-6]|tr|blockquote)[^>]*>/gi, '')
+        .replace(/<br\s*\/?>[ \t]*\n?/gi, '\n')
         .replace(/\n(?:[ \t]*\n)+/g, '\u2028')
         .split('\u2028')
         .map((block) =>
           block
-            .split(/<br\s*\/?>|\n/)
+            .split(/\n/)
             .map((l) => {
-              const plain = l
+              const line = l
+                .replace(/<(b|strong)\b[^>]*>/gi, '*')
+                .replace(/<\/(b|strong)>/gi, '*')
+                .replace(/<(i|em)\b[^>]*>/gi, '_')
+                .replace(/<\/(i|em)>/gi, '_')
+                .replace(/<u\b[^>]*>/gi, '__')
+                .replace(/<\/u>/gi, '__')
                 .replace(/&nbsp;/gi, ' ')
                 .replace(/&#160;/gi, ' ')
                 .replace(/<[^>]+>/g, ' ');
-              const leading = plain.match(/^( +)/)?.[1].length ?? 0;
+              const leading = line.match(/^( +)/)?.[1].length ?? 0;
               const indentLevel = Math.floor(leading / 2);
-              const cleaned = cleanPhpNoise(plain.trimStart());
-              // Jangan biarkan baris yang hanya berisi spasi/tag menjadi
-              // item kosong (indent prefix membuatnya lolos filter).
+              // Bersihkan sisa marker tidak berpasangan dari rich editor.
+              let cleaned = cleanPhpNoise(line.trimStart());
+              /* eslint-disable no-control-regex */
+              cleaned = cleaned
+                .replace(/\*\*(.+?)\*\*/g, '\u0000S$1\u0000S')
+                .replace(/(?<!\*)\*(?!\s)([^*\n]+?)(?<!\s)\*(?!\*)/g, '\u0000B$1\u0000B')
+                .replace(/\*/g, '')
+                .replace(/\u0000B/g, '*')
+                .replace(/\u0000S/g, '**')
+                .replace(/__(.+?)__/g, '\u0000U$1\u0000U')
+                .replace(/_([^_\n]+?)_/g, '\u0000I$1\u0000I')
+                .replace(/_/g, '')
+                .replace(/\u0000U/g, '__')
+                .replace(/\u0000I/g, '_');
+              /* eslint-enable no-control-regex */
               if (!cleaned) return '';
               return indentLevel > 0 ? '  '.repeat(indentLevel) + cleaned : cleaned;
             })
@@ -581,44 +600,36 @@ whenFeatureEnabled('paLabPrint', function () {
       if (shouldRestoreInitialRomanMarker(finalItems)) {
         finalItems[0] = 'I. ' + finalItems[0];
       }
-      // Simpan HTML mentah (rich editor) untuk Makroskopik, Mikroskopik,
-      // Kesimpulan, Catatan, dan Saran agar penomoran/list/bold/italic/
-      // underline/baris kosong dari editor tidak dipecah ulang menjadi teks
-      // polos. CATATAN/SARAN/ICD-O yang menempel di dalam satu <td> ikut
-      // dipisah ke bucket masing-masing.
+      // Makroskopik/Mikroskopik/Kesimpulan: parser daftar terstruktur agar
+      // hanging indent & penomoran seragam. Catatan/Saran tetap boleh rich HTML.
       const ntSec = normTitle(title);
       let rawHtml: string | undefined;
       const extraRich: Record<string, string> = {};
+      const RAW_HTML_SECTIONS = ['catatan', 'saran'];
       if (RICH_SECTIONS.includes(ntSec)) {
         const splitMap = splitRichHtmlByMarkers(tmp.innerHTML, title);
-        rawHtml = splitMap[ntSec] ?? '';
+        const candidate = splitMap[ntSec] ?? '';
 
-        // Judul fallback (tanpa .section-title) ikut terparse sebagai elemen
-        // pertama di rawHtml — buang agar tidak dobel dengan judul section.
-        if (rawHtml && !hasSt) {
-          const w = document.createElement('div');
-          w.innerHTML = rawHtml;
-          const firstEl = w.firstElementChild;
-          if (firstEl && normTitle(firstEl.textContent || '') === ntSec) {
-            firstEl.remove();
-            rawHtml = w.innerHTML.trim();
-          }
-        }
-
-        // Pakai jalur rich hanya bila HTML memang membawa format editor
-        // (bold/italic/underline/list/indent). Teks polos + markdown dari
-        // textarea tetap lewat pemrosesan item agar penomoran/hanging indent
-        // dan **bold**/__underline__ tetap dirender.
         const hasRichFormatting = (html: string): boolean =>
           /<(?:b|strong|i|em|u|ol|ul|li|blockquote|h[1-6])\b/i.test(html) ||
           /\bstyle\s*=\s*["'][^"']*(?:font-weight|font-style|text-decoration|margin-left|padding-left)/i.test(
             html,
           );
-        if (!rawHtml || !hasRichFormatting(rawHtml)) rawHtml = undefined;
 
-        // Bucket Catatan/Saran/ICD-O hanya dipakai bila benar-benar berisi
-        // format rich; bucket kosong (mis. ICD-O yang ditangani section
-        // virtual) jangan menimpa jalur list dengan HTML kosong.
+        if (RAW_HTML_SECTIONS.includes(ntSec) && candidate && hasRichFormatting(candidate)) {
+          let cleaned = candidate;
+          if (!hasSt) {
+            const w = document.createElement('div');
+            w.innerHTML = cleaned;
+            const firstEl = w.firstElementChild;
+            if (firstEl && normTitle(firstEl.textContent || '') === ntSec) {
+              firstEl.remove();
+              cleaned = w.innerHTML.trim();
+            }
+          }
+          rawHtml = cleaned;
+        }
+
         for (const [k, v] of Object.entries(splitMap)) {
           if (k === ntSec) continue;
           if (v && hasRichFormatting(v)) extraRich[k] = v;
@@ -927,11 +938,13 @@ whenFeatureEnabled('paLabPrint', function () {
           if (!inputHtml.trim()) continue;
           const splitMap = splitRichHtmlByMarkers(inputHtml, section.title);
           const mainRaw = splitMap[nt] ?? inputHtml;
-          section.rawHtml = normalizeRichFragment(mainRaw);
+          if (RAW_HTML_SECTIONS.includes(nt)) {
+            section.rawHtml = normalizeRichFragment(mainRaw);
+          }
           for (const [k, v] of Object.entries(splitMap)) {
             if (k === nt || !v.trim()) continue;
             const target = secs.find((x) => normTitle(x.title) === k);
-            if (target && RICH_SECTIONS.includes(k)) {
+            if (target && RAW_HTML_SECTIONS.includes(k)) {
               target.rawHtml = normalizeRichFragment(v);
             }
           }
@@ -1269,9 +1282,17 @@ whenFeatureEnabled('paLabPrint', function () {
           const mk = splitListMarker(itemText);
           // Sub-poin "-" di dalam section I./II. digeser sejajar awal teks
           // setelah Romawi (2.8ch), meski server tidak membawa spasi awal.
+          const isDoubleDash = mk?.[0] === '--';
+          const isSingleDash = mk !== null && /^[-•–—*]$/.test(mk[0]);
           const isSubDash =
-            hasRomanSibling && parsed.indentLevel === 0 && mk !== null && /^[-•–—*]$/.test(mk[0]);
-          const effectiveIndent = isSubDash ? 1 : parsed.indentLevel;
+            hasRomanSibling && parsed.indentLevel === 0 && isSingleDash && !isDoubleDash;
+          const effectiveIndent = isDoubleDash
+            ? hasRomanSibling
+              ? 2
+              : 1
+            : isSubDash
+              ? 1
+              : parsed.indentLevel;
           // Section 1 baris ber-dash ("- …") → tampil polos tanpa "-"
           // (permintaan user 2026-11-06).
           const hasNumberedSibling = s.items.some((sibling) => {
@@ -1456,12 +1477,17 @@ whenFeatureEnabled('paLabPrint', function () {
                 // Sub-poin "-" di dalam section I./II. digeser sejajar awal
                 // teks setelah Romawi (2.8ch), meski server tidak membawa
                 // spasi awal di baris "- …".
+                const isDoubleDash = mk?.[0] === '--';
+                const isSingleDash = mk !== null && /^[-•–—*]$/.test(mk[0]);
                 const isSubDash =
-                  hasRomanSibling &&
-                  parsed.indentLevel === 0 &&
-                  mk !== null &&
-                  /^[-•–—*]$/.test(mk[0]);
-                const effectiveIndent = isSubDash ? 1 : parsed.indentLevel;
+                  hasRomanSibling && parsed.indentLevel === 0 && isSingleDash && !isDoubleDash;
+                const effectiveIndent = isDoubleDash
+                  ? hasRomanSibling
+                    ? 2
+                    : 1
+                  : isSubDash
+                    ? 1
+                    : parsed.indentLevel;
                 const indentStyle =
                   effectiveIndent > 0 ? ` style="margin-left:${effectiveIndent * 2.8}ch;"` : '';
                 // Baris pengantar yang dipisah baris kosong dari item

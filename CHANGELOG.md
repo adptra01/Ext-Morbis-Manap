@@ -15,6 +15,7 @@
 
 ### 📌 misc
 
+- bold baku Kesimpulan/Catatan/Saran/ICD-O dan bersihkan stray markdown (`500d279`)
 - ambil raw HTML section PA dari input-hasil saat cetak (`963a546`)
 - perbaiki newline dan trailing br rich editor di cetak PA (`4f658da`)
 - perbaiki baris kosong rich editor pada cetak PA (`54a984b`)
@@ -2442,4 +2443,4 @@
 
 - first commit (`a943d05`)
 
-<!-- changelog-upto: e72a294c4ccb6715cc0a477597202961171a2fdd -->
+<!-- changelog-upto: 5de0198a88f8dc739cd64677e751a2a62bd98251 -->

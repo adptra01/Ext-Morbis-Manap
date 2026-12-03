@@ -235,392 +235,221 @@ var __morbis_feature = (() => {
 
   // src/features/shared/paRichEditor.ts
   var ROMAN_NUMERALS = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"];
-  var MARKER_REGEX = /^\s*(?:([IVX]+)\.|([0-9]+)\.|([a-z])\.|(-)|(•))\s+/i;
-  var VALID_PA_EDITOR_SELECTOR = [
-    '#tblDistribusi textarea[name$="[makroskopis]"]',
-    '#tblDistribusi textarea[name$="[mikroskopis]"]',
-    '#tblDistribusi textarea[name$="[kesimpulan]"]',
-    '#tblDistribusi textarea[name$="[catatan]"]',
-    '#tblDistribusi textarea[name$="[saran]"]',
-    'textarea[name="catatan"]',
-    'textarea[name="saran"]',
-    "textarea#catatan",
-    "textarea#saran"
-  ].join(", ");
+  var MARKER_REGEX = /^\s*(--|-|•|([IVXLC]+)\.|([0-9]+)\.|([a-z])\.)\s+/i;
   function detectLineKind(text) {
     const match = text.match(MARKER_REGEX);
     if (!match) return null;
-    if (match[1]) return { kind: "roman", value: match[1].toUpperCase() };
-    if (match[2]) return { kind: "number", value: match[2] };
-    if (match[3]) return { kind: "alpha", value: match[3].toLowerCase() };
-    if (match[4]) return { kind: "dash", value: "-" };
-    if (match[5]) return { kind: "dot", value: "\u2022" };
+    if (match[1] === "--" || match[1] === "-") return { kind: "dash", value: match[1] };
+    if (match[1] === "\u2022") return { kind: "dot", value: "\u2022" };
+    if (match[2]) return { kind: "roman", value: match[2].toUpperCase() };
+    if (match[3]) return { kind: "number", value: match[3] };
+    if (match[4]) return { kind: "alpha", value: match[4].toLowerCase() };
     return null;
   }
-  function replaceLineMarker(div, newMarker) {
-    const walker = document.createTreeWalker(div, NodeFilter.SHOW_TEXT);
-    const firstText = walker.nextNode();
-    if (firstText?.nodeValue) {
-      firstText.nodeValue = firstText.nodeValue.replace(MARKER_REGEX, "");
-    }
-    if (newMarker) {
-      div.insertBefore(document.createTextNode(newMarker), div.firstChild);
-    }
+  function getLineStart(text, pos) {
+    const i = text.lastIndexOf("\n", Math.max(0, pos - 1));
+    return i === -1 ? 0 : i + 1;
   }
-  function getNextMarkerForLevel(currentDiv, targetIndent, kind) {
+  function getLineEnd(text, pos) {
+    const i = text.indexOf("\n", pos);
+    return i === -1 ? text.length : i;
+  }
+  function replaceLineMarker(line, newMarker) {
+    if (MARKER_REGEX.test(line)) return line.replace(MARKER_REGEX, newMarker);
+    if (!newMarker) return line;
+    return newMarker + line.replace(/^\s*/, "");
+  }
+  function getNextMarkerForLevel(prevLines, kind) {
     if (kind === "dash") return "- ";
     if (kind === "dot") return "\u2022 ";
-    let previous = currentDiv.previousElementSibling;
-    while (previous) {
-      const previousIndent = parseInt(previous.dataset.indent || "0", 10);
-      if (previousIndent < targetIndent) break;
-      if (previousIndent === targetIndent) {
-        const detected = detectLineKind(previous.textContent ?? "");
-        if (detected?.kind === kind) {
-          if (kind === "roman") {
-            const index = ROMAN_NUMERALS.indexOf(detected.value);
-            return index >= 0 && index + 1 < ROMAN_NUMERALS.length ? `${ROMAN_NUMERALS[index + 1]}. ` : "I. ";
-          }
-          if (kind === "number") return `${parseInt(detected.value, 10) + 1}. `;
-          if (kind === "alpha") {
-            const code = detected.value.charCodeAt(0);
-            return code >= 97 && code < 122 ? `${String.fromCharCode(code + 1)}. ` : "a. ";
-          }
-        }
+    for (let i = prevLines.length - 1; i >= 0; i--) {
+      const detected = detectLineKind(prevLines[i]);
+      if (!detected || detected.kind !== kind) continue;
+      if (kind === "roman") {
+        const idx = ROMAN_NUMERALS.indexOf(detected.value);
+        return idx >= 0 && idx + 1 < ROMAN_NUMERALS.length ? `${ROMAN_NUMERALS[idx + 1]}. ` : "I. ";
       }
-      previous = previous.previousElementSibling;
+      if (kind === "number") return `${parseInt(detected.value, 10) + 1}. `;
+      if (kind === "alpha") {
+        const code = detected.value.charCodeAt(0);
+        return code >= 97 && code < 122 ? `${String.fromCharCode(code + 1)}. ` : "a. ";
+      }
     }
     if (kind === "roman") return "I. ";
     if (kind === "number") return "1. ";
     return "a. ";
   }
-  function serializeEditorToText(editorEl) {
-    const lines = [];
-    const walkInline = (node) => {
-      if (node.nodeType === Node.TEXT_NODE) return (node.textContent ?? "").replace(/\u200B/g, "");
-      if (node.nodeType !== Node.ELEMENT_NODE) return "";
-      const el = node;
-      const tag = el.tagName.toLowerCase();
-      if (tag === "br") return "\n";
-      let inner = "";
-      el.childNodes.forEach((child) => {
-        inner += walkInline(child);
-      });
-      if (!inner) return "";
-      const style = el.style;
-      const isBold = tag === "b" || tag === "strong" || style.fontWeight === "bold" || Number(style.fontWeight) >= 600;
-      const isItalic = tag === "i" || tag === "em" || style.fontStyle === "italic";
-      const isUnderline = tag === "u" || style.textDecoration && style.textDecoration.includes("underline");
-      if (isBold && isItalic) inner = `***${inner}***`;
-      else if (isBold) inner = `**${inner}**`;
-      else if (isItalic) inner = `*${inner}*`;
-      if (isUnderline) inner = `__${inner}__`;
-      return inner;
-    };
-    editorEl.childNodes.forEach((block) => {
-      if (block.nodeType === Node.TEXT_NODE) {
-        if (block.textContent?.trim()) lines.push(block.textContent);
-        return;
-      }
-      if (block.nodeType !== Node.ELEMENT_NODE) return;
-      const div = block;
-      const indent = parseInt(div.dataset.indent || "0", 10);
-      const pad = "  ".repeat(Math.max(0, indent));
-      const text = walkInline(div).replace(/\n+$/, "");
-      lines.push(pad + text.replace(/\n/g, "\n" + pad));
-    });
-    return lines.join("\n");
-  }
-  function parseTextToEditorHtml(rawText) {
-    if (!rawText) return '<div data-indent="0"><br></div>';
-    return rawText.split("\n").map((line) => {
-      const matchSpaces = line.match(/^( +)/);
-      const indent = matchSpaces ? Math.floor(matchSpaces[1].length / 2) : 0;
-      let content = line.slice(indent * 2);
-      content = content.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-      content = content.replace(/\*\*\*(.+?)\*\*\*/g, "<b><i>$1</i></b>").replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/(?<!\*)\*(?!\s)([^*\n]+?)(?<!\s)\*(?!\*)/g, "<i>$1</i>").replace(/__(.+?)__/g, "<u>$1</u>");
-      return `<div data-indent="${indent}" style="padding-left:${indent * 20}px;">${content || "<br>"}</div>`;
-    }).join("");
-  }
-  function getCurrentLineDiv(editorEl) {
-    const sel = window.getSelection();
-    if (!sel || !sel.rangeCount) return null;
-    let node = sel.anchorNode;
-    while (node && node !== editorEl) {
-      if (node.nodeType === Node.ELEMENT_NODE && node.parentElement === editorEl) {
-        return node;
-      }
-      node = node.parentNode;
+  function toggleListKind(line, kind, prevLines = []) {
+    const current = detectLineKind(line);
+    if (current?.kind === kind && current.value !== "--") {
+      return replaceLineMarker(line, "");
     }
-    return null;
+    return replaceLineMarker(line, getNextMarkerForLevel(prevLines, kind));
   }
-  function setLineIndent(div, delta) {
-    if (!div) return;
-    const current = parseInt(div.dataset.indent || "0", 10);
-    const next = Math.max(0, Math.min(5, current + delta));
-    div.dataset.indent = String(next);
-    div.style.paddingLeft = `${next * 20}px`;
+  function setTextareaValue(textarea, value, start, end) {
+    textarea.value = value;
+    textarea.focus();
+    textarea.setSelectionRange(start, end);
+    textarea.dispatchEvent(new Event("input", { bubbles: true }));
+    textarea.dispatchEvent(new Event("change", { bubbles: true }));
   }
-  function toggleListKind(div, kind) {
-    if (!div) return;
-    const indent = parseInt(div.dataset.indent || "0", 10);
-    const current = detectLineKind(div.textContent ?? "");
-    if (current?.kind === kind) {
-      replaceLineMarker(div, "");
+  function insertAtCursor(textarea, insert) {
+    const start = textarea.selectionStart ?? 0;
+    const end = textarea.selectionEnd ?? 0;
+    const next = textarea.value.slice(0, start) + insert + textarea.value.slice(end);
+    const pos = start + insert.length;
+    setTextareaValue(textarea, next, pos, pos);
+  }
+  function transformSelectedLines(textarea, fn) {
+    const value = textarea.value;
+    const start = textarea.selectionStart ?? 0;
+    const end = textarea.selectionEnd ?? 0;
+    const lineStart = getLineStart(value, start);
+    const lineEnd = getLineEnd(value, end);
+    const before = value.slice(0, lineStart);
+    const selected = value.slice(lineStart, lineEnd);
+    const after = value.slice(lineEnd);
+    const prevLines = before.split("\n");
+    const lines = selected.split("\n");
+    const out = lines.map((line, i) => {
+      const context = prevLines.concat(lines.slice(0, i));
+      return fn(line, context);
+    });
+    const nextSelected = out.join("\n");
+    const next = before + nextSelected + after;
+    setTextareaValue(textarea, next, lineStart, lineStart + nextSelected.length);
+  }
+  function wrapSelection(textarea, marker) {
+    const value = textarea.value;
+    let start = textarea.selectionStart ?? 0;
+    const end = textarea.selectionEnd ?? 0;
+    if (start === end) {
+      const insert = marker + marker;
+      const next2 = value.slice(0, start) + insert + value.slice(end);
+      setTextareaValue(textarea, next2, start + 1, start + 1);
       return;
     }
-    replaceLineMarker(div, getNextMarkerForLevel(div, indent, kind));
-  }
-  function insertLineBreak(editorEl) {
-    const sel = window.getSelection();
-    if (!sel || sel.rangeCount === 0) return;
-    const range = sel.getRangeAt(0);
-    if (!editorEl.contains(range.commonAncestorContainer)) return;
-    range.deleteContents();
-    const br = document.createElement("br");
-    range.insertNode(br);
-    const next = br.nextSibling;
-    const isAtBlockEnd = !next || next.nodeType === Node.TEXT_NODE && !(next.nodeValue || "").replace(/\u200B/g, "").trim() && !next.nextSibling;
-    if (isAtBlockEnd) {
-      const anchor = document.createTextNode("\u200B");
-      br.after(anchor);
-      const nextRange = document.createRange();
-      nextRange.setStart(anchor, 1);
-      nextRange.collapse(true);
-      sel.removeAllRanges();
-      sel.addRange(nextRange);
-    } else {
-      const nextRange = document.createRange();
-      nextRange.setStartAfter(br);
-      nextRange.collapse(true);
-      sel.removeAllRanges();
-      sel.addRange(nextRange);
+    const lineStart = getLineStart(value, start);
+    const prefix = value.slice(lineStart, start);
+    const m = prefix.match(MARKER_REGEX);
+    if (m && start - lineStart < m[0].length) {
+      start = lineStart + m[0].length;
     }
+    if (start >= end) return;
+    const selected = value.slice(start, end);
+    const next = value.slice(0, start) + marker + selected + marker + value.slice(end);
+    setTextareaValue(textarea, next, start + marker.length, end + marker.length);
+  }
+  function clearFormatting(textarea) {
+    transformSelectedLines(textarea, (line) => {
+      let out = replaceLineMarker(line, "");
+      out = out.replace(/^\s*--\s+/g, "");
+      out = out.replace(/\*([^\n*]+)\*/g, "$1").replace(/_([^\n_]+)_/g, "$1");
+      out = out.replace(/\*\*/g, "").replace(/__/g, "");
+      return out;
+    });
   }
   function attachPaRichEditor(textarea) {
     if (!textarea || textarea.dataset.paRichAttached === "1") return;
     textarea.dataset.paRichAttached = "1";
-    const inDistribusi = !!textarea.closest("#tblDistribusi");
-    const parentDiv = textarea.parentElement;
-    if (inDistribusi && parentDiv?.classList.contains("flex")) {
-      parentDiv.style.width = "100%";
-      parentDiv.style.display = "block";
-    }
-    const parentTd = textarea.closest("td");
-    if (inDistribusi && parentTd) {
-      parentTd.style.minWidth = "420px";
-      parentTd.style.verticalAlign = "top";
-    }
     const wrapper = document.createElement("div");
-    wrapper.className = "ext-pa-rich-editor";
-    wrapper.style.cssText = "display:block !important; width:100% !important; max-width:100% !important; box-sizing:border-box !important; border:1px solid #cbd5e1; border-radius:6px; background:#fff; margin:4px 0 0 0 !important; font-family:Arial,sans-serif; font-weight:normal; text-align:left; position:static !important; float:none !important; clear:both !important; top:auto !important; right:auto !important; bottom:auto !important; left:auto !important; inset:auto !important; transform:none !important; z-index:auto !important;";
-    const toolbar = document.createElement("div");
-    toolbar.className = "ext-pa-rich-toolbar";
-    toolbar.style.cssText = "display:flex !important; flex-wrap:wrap; gap:4px; padding:5px 6px; background:#f8fafc; border-bottom:1px solid #e2e8f0; border-radius:6px 6px 0 0; position:static !important; float:none !important; top:auto !important; right:auto !important; bottom:auto !important; left:auto !important; inset:auto !important; transform:none !important; width:auto !important; max-width:100% !important; box-sizing:border-box !important;";
-    const editor = document.createElement("div");
-    editor.className = "ext-pa-rich-content";
-    editor.contentEditable = "true";
-    editor.style.cssText = "display:block !important; position:static !important; float:none !important; top:auto !important; right:auto !important; bottom:auto !important; left:auto !important; inset:auto !important; transform:none !important; min-height:95px; max-height:360px; overflow-y:auto; padding:8px 10px; font-size:13px; line-height:1.5; color:#0f172a; outline:none; width:auto !important; max-width:100% !important; box-sizing:border-box !important;";
-    editor.innerHTML = parseTextToEditorHtml(textarea.value);
-    const syncToTextarea = () => {
-      if (textarea.disabled) return;
-      textarea.value = serializeEditorToText(editor);
-      textarea.dispatchEvent(new Event("input", { bubbles: true }));
-      textarea.dispatchEvent(new Event("change", { bubbles: true }));
-      const jq = window.jQuery;
-      if (jq) jq(textarea).trigger("change");
-    };
-    const syncFromExternalTextarea = () => {
-      const isDisabled = textarea.disabled;
-      editor.contentEditable = isDisabled ? "false" : "true";
-      editor.style.backgroundColor = isDisabled ? "#f1f5f9" : "#ffffff";
-      editor.style.color = isDisabled ? "#64748b" : "#0f172a";
-      toolbar.style.pointerEvents = isDisabled ? "none" : "auto";
-      toolbar.style.opacity = isDisabled ? "0.55" : "1";
-      if (textarea.value !== serializeEditorToText(editor)) {
-        editor.innerHTML = parseTextToEditorHtml(textarea.value);
-      }
-    };
+    wrapper.className = "ext-pa-text-toolbar";
+    wrapper.style.cssText = "display:flex !important;flex-wrap:wrap;gap:4px;padding:5px 6px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:6px 6px 0 0;box-sizing:border-box;position:static !important;float:none !important;";
     const buttons = [
-      { label: "<b>B</b>", title: "Bold (Ctrl+B)", action: () => document.execCommand("bold") },
-      { label: "<i>I</i>", title: "Italic (Ctrl+I)", action: () => document.execCommand("italic") },
-      {
-        label: "<u>U</u>",
-        title: "Underline (Ctrl+U)",
-        action: () => document.execCommand("underline")
-      },
       {
         label: "I. II.",
-        title: "Poin Romawi",
-        action: () => toggleListKind(getCurrentLineDiv(editor), "roman")
+        title: "Penomoran Romawi",
+        action: () => transformSelectedLines(
+          textarea,
+          (line, prev) => toggleListKind(line, "roman", prev.slice(0, -1))
+        )
       },
       {
         label: "1. 2.",
-        title: "Poin Angka",
-        action: () => toggleListKind(getCurrentLineDiv(editor), "number")
-      },
-      {
-        label: "a. b.",
-        title: "Poin Alfabet",
-        action: () => toggleListKind(getCurrentLineDiv(editor), "alpha")
+        title: "Penomoran angka",
+        action: () => transformSelectedLines(
+          textarea,
+          (line, prev) => toggleListKind(line, "number", prev.slice(0, -1))
+        )
       },
       {
         label: "-",
-        title: "Sub-poin (-)",
-        action: () => toggleListKind(getCurrentLineDiv(editor), "dash")
-      },
-      {
-        label: "\u2022",
-        title: "Bullet (\u2022)",
-        action: () => toggleListKind(getCurrentLineDiv(editor), "dot")
+        title: "Poin dash",
+        action: () => transformSelectedLines(
+          textarea,
+          (line, prev) => toggleListKind(line, "dash", prev.slice(0, -1))
+        )
       },
       {
         label: "\u2192",
-        title: "Indent (Tab)",
-        action: () => setLineIndent(getCurrentLineDiv(editor), 1)
+        title: "Indent",
+        action: () => transformSelectedLines(textarea, (line) => {
+          if (/^\s*-\s+/.test(line) && !/^\s*--\s+/.test(line))
+            return line.replace(/^(\s*)-\s+/, "$1-- ");
+          if (/^\s*[0-9]+\.\s+/.test(line)) return line.replace(/^(\s*)[0-9]+\.\s+/, "$1a. ");
+          return line;
+        })
       },
       {
         label: "\u2190",
-        title: "Outdent (Shift+Tab)",
-        action: () => setLineIndent(getCurrentLineDiv(editor), -1)
+        title: "Outdent",
+        action: () => transformSelectedLines(textarea, (line) => {
+          if (/^\s*--\s+/.test(line)) return line.replace(/^(\s*)--\s+/, "$1- ");
+          if (/^\s*[a-z]\.\s+/i.test(line)) return line.replace(/^(\s*)[a-z]\.\s+/i, "$11. ");
+          return replaceLineMarker(line, "");
+        })
       },
-      {
-        label: "\xD7",
-        title: "Sisipkan simbol kali (\xD7)",
-        action: () => document.execCommand("insertText", false, "\xD7")
-      },
-      {
-        label: "\xB1",
-        title: "Sisipkan simbol \xB1",
-        action: () => document.execCommand("insertText", false, "\xB1")
-      },
-      {
-        label: "\u21B5",
-        title: "Baris baru (<br>) tanpa membuat poin baru (Shift+Enter)",
-        action: () => insertLineBreak(editor)
-      }
+      { label: "B", title: "Bold (*teks*)", action: () => wrapSelection(textarea, "*") },
+      { label: "I", title: "Italic (_teks_)", action: () => wrapSelection(textarea, "_") },
+      { label: "\xB1", title: "Sisipkan \xB1", action: () => insertAtCursor(textarea, "\xB1") },
+      { label: "\xD7", title: "Hapus format/marker", action: () => clearFormatting(textarea) }
     ];
-    buttons.forEach((btn) => {
-      const button = document.createElement("button");
-      button.type = "button";
-      button.innerHTML = btn.label;
-      button.title = btn.title;
-      button.style.cssText = "padding:2px 7px; font-size:12px; border:1px solid #cbd5e1; background:#fff; border-radius:4px; cursor:pointer; color:#1e293b;";
-      button.addEventListener("mousedown", (event) => {
-        event.preventDefault();
-        editor.focus();
+    for (const btn of buttons) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.textContent = btn.label;
+      b.title = btn.title;
+      b.style.cssText = "padding:2px 7px;font-size:12px;border:1px solid #cbd5e1;background:#fff;border-radius:4px;cursor:pointer;color:#1e293b;";
+      b.addEventListener("mousedown", (e) => {
+        e.preventDefault();
         btn.action();
-        syncToTextarea();
       });
-      toolbar.appendChild(button);
-    });
-    editor.addEventListener("paste", (event) => {
-      event.preventDefault();
-      const plain = event.clipboardData?.getData("text/plain") ?? "";
-      document.execCommand("insertText", false, plain);
-    });
-    editor.addEventListener("keydown", (event) => {
-      const lineDiv = getCurrentLineDiv(editor);
-      if (!lineDiv) return;
-      const rawText = lineDiv.textContent ?? "";
-      const indent = parseInt(lineDiv.dataset.indent || "0", 10);
-      const detected = detectLineKind(rawText);
-      const bodyOnly = rawText.replace(MARKER_REGEX, "").trim();
-      if (event.key === "Tab") {
-        event.preventDefault();
-        const nextIndent = Math.max(0, Math.min(5, indent + (event.shiftKey ? -1 : 1)));
-        setLineIndent(lineDiv, event.shiftKey ? -1 : 1);
-        if (!bodyOnly && detected) {
-          if (!event.shiftKey && nextIndent > indent) {
-            replaceLineMarker(lineDiv, "- ");
-          } else if (event.shiftKey && nextIndent < indent) {
-            const parentKind = nextIndent === 0 ? "roman" : "number";
-            replaceLineMarker(lineDiv, getNextMarkerForLevel(lineDiv, nextIndent, parentKind));
-          }
-        }
-        syncToTextarea();
-      } else if (event.key === "Enter") {
-        if (event.shiftKey) {
-          event.preventDefault();
-          insertLineBreak(editor);
-          syncToTextarea();
-          return;
-        }
-        if (detected && !bodyOnly) {
-          event.preventDefault();
-          if (indent > 0) {
-            const parentIndent = indent - 1;
-            lineDiv.dataset.indent = String(parentIndent);
-            lineDiv.style.paddingLeft = `${parentIndent * 20}px`;
-            const parentKind = parentIndent === 0 ? "roman" : "number";
-            replaceLineMarker(lineDiv, getNextMarkerForLevel(lineDiv, parentIndent, parentKind));
-          } else {
-            replaceLineMarker(lineDiv, "");
-          }
-          syncToTextarea();
-          return;
-        }
-        if (detected) {
-          event.preventDefault();
-          const newDiv = document.createElement("div");
-          newDiv.dataset.indent = String(indent);
-          newDiv.style.paddingLeft = `${indent * 20}px`;
-          newDiv.textContent = detected.kind === "dash" ? "- " : detected.kind === "dot" ? "\u2022 " : "1. ";
-          lineDiv.after(newDiv);
-          newDiv.textContent = getNextMarkerForLevel(newDiv, indent, detected.kind);
-          const range = document.createRange();
-          const sel = window.getSelection();
-          range.selectNodeContents(newDiv);
-          range.collapse(false);
-          sel?.removeAllRanges();
-          sel?.addRange(range);
-          syncToTextarea();
-        }
-      }
-    });
-    editor.addEventListener("input", syncToTextarea);
-    textarea.style.display = "none";
-    wrapper.appendChild(toolbar);
-    wrapper.appendChild(editor);
-    textarea.insertAdjacentElement("beforebegin", wrapper);
-    const disabledObserver = new MutationObserver(syncFromExternalTextarea);
-    disabledObserver.observe(textarea, {
-      attributes: true,
-      attributeFilter: ["disabled"]
-    });
-    const table = textarea.closest("#tblDistribusi");
-    if (table) {
-      const syncAfterMorbisUpdate = () => {
-        window.setTimeout(syncFromExternalTextarea, 0);
-      };
-      table.addEventListener("input", syncAfterMorbisUpdate);
-      table.addEventListener("change", syncAfterMorbisUpdate);
+      wrapper.appendChild(b);
     }
-    syncFromExternalTextarea();
-  }
-  function isFormAtasPaNoteTextarea(textarea) {
-    if (textarea.closest("#tblDistribusi")) return false;
-    const name = (textarea.name || "").toLowerCase();
-    const id = (textarea.id || "").toLowerCase();
-    if (/(^|[_.[\]-])(catatan|saran)([_.[\]-]|$)/.test(name + " " + id)) return true;
-    const idEsc = typeof CSS !== "undefined" && CSS.escape ? CSS.escape(textarea.id) : textarea.id;
-    const labelText = ((textarea.id ? document.querySelector(`label[for="${idEsc}"]`)?.textContent : "") || "").trim().toLowerCase();
-    if (/^(catatan|saran)\b/.test(labelText)) return true;
-    const cellLabel = (textarea.closest("tr")?.querySelector("td,th")?.textContent || "").trim().toLowerCase();
-    return /^(catatan|saran)\b/.test(cellLabel);
+    textarea.style.display = "";
+    textarea.style.width = "100%";
+    textarea.style.boxSizing = "border-box";
+    textarea.style.borderTopLeftRadius = "0";
+    textarea.style.borderTopRightRadius = "0";
+    textarea.insertAdjacentElement("beforebegin", wrapper);
   }
   function initPaRichEditors(root = document) {
-    const seen = /* @__PURE__ */ new Set();
-    const consider = (textarea) => {
-      if (seen.has(textarea)) return;
-      seen.add(textarea);
+    const selector = [
+      '#tblDistribusi textarea[name$="[makroskopis]"]',
+      '#tblDistribusi textarea[name$="[mikroskopis]"]',
+      '#tblDistribusi textarea[name$="[kesimpulan]"]',
+      '#tblDistribusi textarea[name$="[catatan]"]',
+      '#tblDistribusi textarea[name$="[saran]"]',
+      'textarea[name="catatan"]',
+      'textarea[name="saran"]',
+      "textarea#catatan",
+      "textarea#saran"
+    ].join(", ");
+    root.querySelectorAll(selector).forEach((textarea) => {
       if (!textarea.isConnected || textarea.style.display === "none") return;
       if (textarea.dataset.paRichAttached === "1") return;
       attachPaRichEditor(textarea);
-    };
-    root.querySelectorAll(VALID_PA_EDITOR_SELECTOR).forEach(consider);
+    });
     root.querySelectorAll("textarea").forEach((textarea) => {
-      if (isFormAtasPaNoteTextarea(textarea)) consider(textarea);
+      if (textarea.dataset.paRichAttached === "1") return;
+      if (textarea.closest("#tblDistribusi")) return;
+      const idEsc = typeof CSS !== "undefined" && CSS.escape ? CSS.escape(textarea.id) : textarea.id;
+      const labelText = (textarea.id ? document.querySelector(`label[for="${idEsc}"]`)?.textContent || "" : "").trim().toLowerCase();
+      const cellLabel = (textarea.closest("tr")?.querySelector("td,th")?.textContent || "").trim().toLowerCase();
+      if (/^(catatan|saran)\b/.test(labelText) || /^(catatan|saran)\b/.test(cellLabel)) {
+        if (!textarea.isConnected || textarea.style.display === "none") return;
+        attachPaRichEditor(textarea);
+      }
     });
   }
 
