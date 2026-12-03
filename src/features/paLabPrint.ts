@@ -341,11 +341,12 @@ whenFeatureEnabled('paLabPrint', function () {
 
       Array.from(wrap.childNodes).forEach((node) => {
         const text = (node.textContent || '').trim();
-        if (/^catatan\s*:/i.test(text)) {
+        const markerText = text.replace(/^\*+/, '').replace(/\*+$/, '').trim();
+        if (/^catatan\s*:/i.test(markerText)) {
           curKey = 'catatan';
           buckets[curKey] ??= document.createElement('div');
           const clone = node.cloneNode(true);
-          stripLeadingSectionLabel(clone, /^\s*catatan\s*:\s*/i);
+          stripLeadingSectionLabel(clone, /^\s*\*?catatan\s*:\*?\s*/i);
           if (
             (clone.textContent || '').trim() ||
             (clone instanceof Element && !!clone.querySelector('img, br'))
@@ -354,11 +355,11 @@ whenFeatureEnabled('paLabPrint', function () {
           }
           return;
         }
-        if (/^saran\s*:/i.test(text)) {
+        if (/^saran\s*:/i.test(markerText)) {
           curKey = 'saran';
           buckets[curKey] ??= document.createElement('div');
           const clone = node.cloneNode(true);
-          stripLeadingSectionLabel(clone, /^\s*saran\s*:\s*/i);
+          stripLeadingSectionLabel(clone, /^\s*\*?saran\s*:\*?\s*/i);
           if (
             (clone.textContent || '').trim() ||
             (clone instanceof Element && !!clone.querySelector('img, br'))
@@ -652,7 +653,7 @@ whenFeatureEnabled('paLabPrint', function () {
     // berdiri sendiri dibuang; sisanya ("- …", "ICD-O: …") jadi item baru.
     // "ICD-0" virtual tampil tanpa judul (bare) agar tidak dobel dengan
     // "ICD-O: …" — cukup baris "ICD-O : 8070/3" saja.
-    const MARK_CATATAN = /^catatan\s*:?/i;
+    const MARK_CATATAN = /^\*?catatan\s*:?\*?/i;
     const MARK_ICDO = /^icd[\s-]*o\b\s*:?/i;
     const splitSections: Array<{
       title: string;
@@ -1104,7 +1105,7 @@ whenFeatureEnabled('paLabPrint', function () {
         ? '<strong>' + applyInlineMarkdown(esc(it)) + '</strong>'
         : applyInlineMarkdown(esc(it));
 
-    const isCatatan = (t: string): boolean => /^catatan/i.test(t.trim());
+    const isCatatan = (t: string): boolean => /^\*?catatan\b/i.test(t.trim());
     const isSaran = (t: string): boolean => /^saran/i.test(t.trim());
 
     // Catatan & Saran tampil side-by-side sama seperti Catatan

@@ -15,6 +15,7 @@
 
 ### 📌 misc
 
+- paksa section-catatan flex untuk CATATAN samping judul (`eed6d92`)
 - rapikan layout CATATAN samping judul (`a7b37a7`)
 - tampilkan CATATAN samping judul dengan daftar dash (`badddcd`)
 - tampilkan nilai Catatan dan ICD-O di samping judul (`0ab993d`)
@@ -2452,4 +2453,4 @@
 
 - first commit (`a943d05`)
 
-<!-- changelog-upto: e04e9cdb53e8a61d395c1931d82a75efa19426ef -->
+<!-- changelog-upto: 7ffdd0b6890b081b1c9678269d4fba5c4497bfd6 -->

@@ -467,21 +467,22 @@ var __morbis_feature = (() => {
         let curKey = baseKey;
         Array.from(wrap.childNodes).forEach((node) => {
           const text = (node.textContent || "").trim();
-          if (/^catatan\s*:/i.test(text)) {
+          const markerText = text.replace(/^\*+/, "").replace(/\*+$/, "").trim();
+          if (/^catatan\s*:/i.test(markerText)) {
             curKey = "catatan";
             buckets[curKey] ?? (buckets[curKey] = document.createElement("div"));
             const clone = node.cloneNode(true);
-            stripLeadingSectionLabel(clone, /^\s*catatan\s*:\s*/i);
+            stripLeadingSectionLabel(clone, /^\s*\*?catatan\s*:\*?\s*/i);
             if ((clone.textContent || "").trim() || clone instanceof Element && !!clone.querySelector("img, br")) {
               buckets[curKey].appendChild(clone);
             }
             return;
           }
-          if (/^saran\s*:/i.test(text)) {
+          if (/^saran\s*:/i.test(markerText)) {
             curKey = "saran";
             buckets[curKey] ?? (buckets[curKey] = document.createElement("div"));
             const clone = node.cloneNode(true);
-            stripLeadingSectionLabel(clone, /^\s*saran\s*:\s*/i);
+            stripLeadingSectionLabel(clone, /^\s*\*?saran\s*:\*?\s*/i);
             if ((clone.textContent || "").trim() || clone instanceof Element && !!clone.querySelector("img, br")) {
               buckets[curKey].appendChild(clone);
             }
@@ -639,7 +640,7 @@ var __morbis_feature = (() => {
           });
         }
       });
-      const MARK_CATATAN = /^catatan\s*:?/i;
+      const MARK_CATATAN = /^\*?catatan\s*:?\*?/i;
       const MARK_ICDO = /^icd[\s-]*o\b\s*:?/i;
       const splitSections = [];
       for (const s of sections) {
@@ -928,7 +929,7 @@ var __morbis_feature = (() => {
         // Baris ICD-O tampil bold seperti prototype (ICD-0: 8210/0 …).
         /^icd-?o\s*:/i.test(it) ? "<strong>" + applyInlineMarkdown(esc(it)) + "</strong>" : applyInlineMarkdown(esc(it))
       );
-      const isCatatan = (t) => /^catatan/i.test(t.trim());
+      const isCatatan = (t) => /^\*?catatan\b/i.test(t.trim());
       const isSaran = (t) => /^saran/i.test(t.trim());
       const isSide = (t) => isCatatan(t) || isSaran(t);
       const sideLabel = (t) => isSaran(t) ? "Saran:" : "Catatan:";
