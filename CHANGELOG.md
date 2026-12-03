@@ -15,6 +15,7 @@
 
 ### 📌 misc
 
+- hapus bersih rich editor input PA (`6570d81`)
 - ganti rich editor PA ke textarea toolbar dan parser marker (`c001683`)
 - bold baku Kesimpulan/Catatan/Saran/ICD-O dan bersihkan stray markdown (`500d279`)
 - ambil raw HTML section PA dari input-hasil saat cetak (`963a546`)
@@ -2444,4 +2445,4 @@
 
 - first commit (`a943d05`)
 
-<!-- changelog-upto: 2b0ace6d08e9c81c1266e4861cf40fff84df2114 -->
+<!-- changelog-upto: 84cfb2c03b6f53a0336b01ea47ce783fb6cf1195 -->

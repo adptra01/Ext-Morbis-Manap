@@ -432,10 +432,72 @@ whenFeatureEnabled('labHistory', function () {
     }
   }
 
+  function addInputHints(): void {
+    const hints: Array<[string, string]> = [
+      [
+        '#tblDistribusi textarea[name$="[makroskopis]"]',
+        'Contoh:\nDiterima ...\nI. ...\n- ...\n\n2x Enter = baris kosong',
+      ],
+      [
+        '#tblDistribusi textarea[name$="[mikroskopis]"]',
+        'Contoh:\nI. Sediaan berasal dari ...\n- *Papilla mamma:* ...\n-- Sub-poin ...\n\nII. ...',
+      ],
+      [
+        '#tblDistribusi textarea[name$="[kesimpulan]"]',
+        'Contoh:\nI. ...\nII. ...\n\nGunakan *teks* untuk tebal, _teks_ untuk miring',
+      ],
+      [
+        '#tblDistribusi textarea[name$="[catatan]"], textarea[name="catatan"], textarea#catatan',
+        'Contoh:\n- Catatan penting...\n- ...',
+      ],
+      [
+        '#tblDistribusi textarea[name$="[saran]"], textarea[name="saran"], textarea#saran',
+        'Contoh:\n- Saran pemeriksaan lanjutan...\n- ...',
+      ],
+    ];
+
+    for (const [selector, hint] of hints) {
+      document.querySelectorAll<HTMLTextAreaElement>(selector).forEach((ta) => {
+        if (ta.dataset.extPaHint === '1') return;
+        if (!ta.placeholder?.trim()) ta.placeholder = hint;
+        ta.dataset.extPaHint = '1';
+      });
+    }
+
+    // Fallback label-based untuk catatan/saran form atas
+    document.querySelectorAll<HTMLTextAreaElement>('textarea').forEach((ta) => {
+      if (ta.dataset.extPaHint === '1' || ta.closest('#tblDistribusi')) return;
+      const idEsc = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(ta.id) : ta.id;
+      const labelText = (
+        ta.id ? document.querySelector(`label[for="${idEsc}"]`)?.textContent || '' : ''
+      )
+        .trim()
+        .toLowerCase();
+      const cellLabel = (ta.closest('tr')?.querySelector('td,th')?.textContent || '')
+        .trim()
+        .toLowerCase();
+      if (/^catatan\b/.test(labelText) || /^catatan\b/.test(cellLabel)) {
+        if (!ta.placeholder?.trim()) ta.placeholder = 'Contoh:\n- Catatan penting...\n- ...';
+        ta.dataset.extPaHint = '1';
+      } else if (/^saran\b/.test(labelText) || /^saran\b/.test(cellLabel)) {
+        if (!ta.placeholder?.trim())
+          ta.placeholder = 'Contoh:\n- Saran pemeriksaan lanjutan...\n- ...';
+        ta.dataset.extPaHint = '1';
+      }
+    });
+  }
+
+  let hintObserver: MutationObserver | null = null;
+
   function injectUi(): void {
     if (!document.documentElement.getAttribute('data-ext-lab-history')) return;
     startKeepCase();
     renameCaraPerolehanLabel();
+    addInputHints();
+    if (!hintObserver && document.body) {
+      hintObserver = new MutationObserver(() => addInputHints());
+      hintObserver.observe(document.body, { childList: true, subtree: true });
+    }
     renderActions();
   }
 
