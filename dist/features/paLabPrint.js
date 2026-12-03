@@ -265,7 +265,7 @@ var __morbis_feature = (() => {
 
   // src/features/shared/paInline.ts
   function applyInlineMarkdown(escapedHtml) {
-    return escapedHtml.replace(/\*\*\*(.+?)\*\*\*/g, "<strong><em>$1</em></strong>").replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>").replace(/(?<!\*)\*(?!\s)([^*\n]+?)(?<!\s)\*(?!\*)/g, "<em>$1</em>").replace(/__(.+?)__/g, "<u>$1</u>");
+    return escapedHtml.replace(/\*\*\*(.+?)\*\*\*/g, "<strong><em>$1</em></strong>").replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>").replace(/(?<!\*)\*(?!\s)([^*\n]+?)(?<!\s)\*(?!\*)/g, "<em>$1</em>").replace(/__(.+?)__/g, "<u>$1</u>").replace(/\*\*/g, "").replace(/__/g, "");
   }
 
   // src/features/shared/paRichEditor.ts
@@ -996,7 +996,7 @@ var __morbis_feature = (() => {
             const bodyHtml = s.rawHtml && s.rawHtml.trim() ? toWordRichHtml(s.rawHtml) : rows.map(
               (it) => (multi ? "- " : "") + applyInlineMarkdown(esc(stripBullet(it) || "Tidak ada"))
             ).join("<br>");
-            hasilDoc += '<table border="0" cellspacing="0" cellpadding="2"><tr><td valign="top" style="font-size:' + r.isi.fs + "pt;line-height:" + r.isi.lh + ';"><b>' + label + '</b></td><td valign="top" style="font-size:' + r.isi.fs + "pt;line-height:" + r.isi.lh + ';">' + bodyHtml + "</td></tr></table>";
+            hasilDoc += '<table border="0" cellspacing="0" cellpadding="2"><tr><td valign="top" style="font-size:' + r.isi.fs + "pt;line-height:" + r.isi.lh + ';"><b>' + label + '</b></td><td valign="top" style="font-size:' + r.isi.fs + "pt;line-height:" + r.isi.lh + ';font-weight:bold;">' + bodyHtml + "</td></tr></table>";
             continue;
           }
           if (s.bare) {
@@ -1010,14 +1010,14 @@ var __morbis_feature = (() => {
           hasilDoc += '<p style="margin:12pt 0 0 0;font-size:' + (isIcdoH ? r.isi.fs : r.judul.fs) + 'pt;"><b>' + (uOn ? "<u>" : "") + esc(s.title.toUpperCase()) + (uOn ? "</u>" : "") + "</b></p>";
           const isKesimpulan = normTitle(s.title) === "kesimpulan";
           const isIcdo = normTitle(s.title) === "icdo";
-          const boldAll = isIcdo;
+          const boldAll = isIcdo || isKesimpulan;
           const hasRomanSibling = s.items.some(
             (sibling) => /^[IVXLC]+\.\s+/i.test(parseIndentedListLine(sibling).trimmed)
           );
           const fs = isKesimpulan ? r.kesimpulan.fs : r.isi.fs;
           const lh = isKesimpulan ? r.kesimpulan.lh : r.isi.lh;
           if (s.rawHtml !== void 0) {
-            hasilDoc += '<div style="margin:0 0 6pt 0;font-size:' + fs + "pt;line-height:" + lh + ';text-align:justify;">' + toWordRichHtml(s.rawHtml) + "</div>";
+            hasilDoc += '<div style="margin:0 0 6pt 0;font-size:' + fs + "pt;line-height:" + lh + ";text-align:justify;" + (boldAll ? "font-weight:bold;" : "") + '">' + toWordRichHtml(s.rawHtml) + "</div>";
             continue;
           }
           s.items.forEach((it, i) => {
@@ -1064,7 +1064,7 @@ var __morbis_feature = (() => {
         }
         const isKesimpulan = normTitle(s.title) === "kesimpulan";
         const isIcdo = normTitle(s.title) === "icdo";
-        const boldAll = isIcdo;
+        const boldAll = isIcdo || isKesimpulan;
         const hasRomanSibling = s.items.some(
           (sibling) => /^[IVXLC]+\.\s+/i.test(parseIndentedListLine(sibling).trimmed)
         );
@@ -1446,12 +1446,11 @@ var __morbis_feature = (() => {
             line-height: var(--pa-isi-lh, 1.25);
         }
 
-        /* Isi Kesimpulan: grup gaya sendiri, terpisah dari Isi
-           (permintaan user). Default sama dengan isi agar tampilan
-           awal tidak berubah. */
+        /* Isi Kesimpulan: grup gaya sendiri, tebal sesuai format baku PA. */
         .section-kesimpulan {
             font-size: var(--pa-kesimpulan-fs, 5pt);
             line-height: var(--pa-kesimpulan-lh, 1.25);
+            font-weight: bold;
         }
 
         /* Format penuh bawaan rich editor untuk Makroskopik, Mikroskopik,
@@ -1501,10 +1500,9 @@ var __morbis_feature = (() => {
             user-select: none;
         }
 
-        /* Kesimpulan tidak lagi hardcode bold \u2014 murni mengikuti bold/
-           italic/underline dari rich editor. */
+        /* Kesimpulan, Catatan, Saran, ICD-O: tebal sesuai format baku PA. */
         .section-isi.rich-html.section-kesimpulan {
-            font-weight: normal;
+            font-weight: bold;
         }
 
         /* Isi ICD-O yang dirender server DENGAN judul section sendiri:
@@ -1595,7 +1593,7 @@ var __morbis_feature = (() => {
             gap: 8px;
             margin-top: 12px;
             font-size: var(--pa-isi-fs, 5pt);
-            font-weight: normal;
+            font-weight: bold;
             line-height: var(--pa-isi-lh, 1.25);
             text-align: justify;
         }
@@ -1611,7 +1609,7 @@ var __morbis_feature = (() => {
         .catatan-body {
             flex: 1;
             min-width: 0;
-            font-weight: normal;
+            font-weight: bold;
         }
 
         .catatan-list {

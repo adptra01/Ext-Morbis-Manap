@@ -1204,7 +1204,7 @@ whenFeatureEnabled('paLabPrint', function () {
             r.isi.fs +
             'pt;line-height:' +
             r.isi.lh +
-            ';">' +
+            ';font-weight:bold;">' +
             bodyHtml +
             '</td></tr></table>';
           continue;
@@ -1238,11 +1238,10 @@ whenFeatureEnabled('paLabPrint', function () {
           esc(s.title.toUpperCase()) +
           (uOn ? '</u>' : '') +
           '</b></p>';
-        // Hanya ICD-O yang dipaksa bold. Kesimpulan, Catatan, dan Saran
-        // mengikuti bold/italic/underline dari rich editor.
+        // Kesimpulan dan ICD-O dicetak tebal sesuai format baku PA.
         const isKesimpulan = normTitle(s.title) === 'kesimpulan';
         const isIcdo = normTitle(s.title) === 'icdo';
-        const boldAll = isIcdo;
+        const boldAll = isIcdo || isKesimpulan;
         const hasRomanSibling = s.items.some((sibling) =>
           /^[IVXLC]+\.\s+/i.test(parseIndentedListLine(sibling).trimmed),
         );
@@ -1257,7 +1256,9 @@ whenFeatureEnabled('paLabPrint', function () {
             fs +
             'pt;line-height:' +
             lh +
-            ';text-align:justify;">' +
+            ';text-align:justify;' +
+            (boldAll ? 'font-weight:bold;' : '') +
+            '">' +
             toWordRichHtml(s.rawHtml) +
             '</div>';
           continue;
@@ -1419,16 +1420,11 @@ whenFeatureEnabled('paLabPrint', function () {
         // "ICD-O : …" tanpa dobel judul "ICD-0" — tipografi bold kapital
         // lewat .section-isi-bare, memakai grup Isi (⚙️ Gaya → Isi),
         // sama dengan Catatan/Saran yang menyatu.
-        // Isi KESIMPULAN mengikuti bold/italic/underline rich editor;
-        // hanya ICD-O yang tetap dipaksa bold. SARAN tampil side-by-side
-        // seperti Catatan (isSide di atas), bukan lewat jalur ini.
-        // hanging indent untuk baris bernomor/berpoin (permintaan user):
-        // penanda ("1.", "II.", "-") di kolom kiri tetap, teks lanjutan
-        // sejajar di bawah teks — bukan di bawah penanda. Section
-        // 1 baris ber-dash tampil polos tanpa penanda (user 2026-11-06).
+        // Kesimpulan, Catatan, Saran, dan ICD-O dicetak tebal sesuai format baku PA.
+        // Makroskopik/Mikroskopik tetap mengikuti format editor.
         const isKesimpulan = normTitle(s.title) === 'kesimpulan';
         const isIcdo = normTitle(s.title) === 'icdo';
-        const boldAll = isIcdo;
+        const boldAll = isIcdo || isKesimpulan;
         const hasRomanSibling = s.items.some((sibling) =>
           /^[IVXLC]+\.\s+/i.test(parseIndentedListLine(sibling).trimmed),
         );
@@ -1976,12 +1972,11 @@ whenFeatureEnabled('paLabPrint', function () {
             line-height: var(--pa-isi-lh, 1.25);
         }
 
-        /* Isi Kesimpulan: grup gaya sendiri, terpisah dari Isi
-           (permintaan user). Default sama dengan isi agar tampilan
-           awal tidak berubah. */
+        /* Isi Kesimpulan: grup gaya sendiri, tebal sesuai format baku PA. */
         .section-kesimpulan {
             font-size: var(--pa-kesimpulan-fs, 5pt);
             line-height: var(--pa-kesimpulan-lh, 1.25);
+            font-weight: bold;
         }
 
         /* Format penuh bawaan rich editor untuk Makroskopik, Mikroskopik,
@@ -2031,10 +2026,9 @@ whenFeatureEnabled('paLabPrint', function () {
             user-select: none;
         }
 
-        /* Kesimpulan tidak lagi hardcode bold — murni mengikuti bold/
-           italic/underline dari rich editor. */
+        /* Kesimpulan, Catatan, Saran, ICD-O: tebal sesuai format baku PA. */
         .section-isi.rich-html.section-kesimpulan {
-            font-weight: normal;
+            font-weight: bold;
         }
 
         /* Isi ICD-O yang dirender server DENGAN judul section sendiri:
@@ -2125,7 +2119,7 @@ whenFeatureEnabled('paLabPrint', function () {
             gap: 8px;
             margin-top: 12px;
             font-size: var(--pa-isi-fs, 5pt);
-            font-weight: normal;
+            font-weight: bold;
             line-height: var(--pa-isi-lh, 1.25);
             text-align: justify;
         }
@@ -2141,7 +2135,7 @@ whenFeatureEnabled('paLabPrint', function () {
         .catatan-body {
             flex: 1;
             min-width: 0;
-            font-weight: normal;
+            font-weight: bold;
         }
 
         .catatan-list {

@@ -15,6 +15,7 @@
 
 ### 📌 misc
 
+- ambil raw HTML section PA dari input-hasil saat cetak (`963a546`)
 - perbaiki newline dan trailing br rich editor di cetak PA (`4f658da`)
 - perbaiki baris kosong rich editor pada cetak PA (`54a984b`)
 - samakan hanging indent numbering Romawi di cetak PA (`a7a77d3`)
@@ -2441,4 +2442,4 @@
 
 - first commit (`a943d05`)
 
-<!-- changelog-upto: 691f9f1a2dca80894c944aa9ef41305c4eaef47c -->
+<!-- changelog-upto: e72a294c4ccb6715cc0a477597202961171a2fdd -->
