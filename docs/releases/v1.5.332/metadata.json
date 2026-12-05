@@ -1,0 +1,9 @@
+{
+  "extension": "morbis",
+  "version": "1.5.332",
+  "git_commit": "14b6e5ad5a797e92cf1dd8176461101995213936",
+  "sha256": "2b9b908a1e6799460e3960b07d180adcfb878df0c8e1c7facb7fda53643be49d",
+  "build_id": "run-47042299209",
+  "channel": "staging",
+  "released_at": "2026-12-03T05:25:09.449Z"
+}
