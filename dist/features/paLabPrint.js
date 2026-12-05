@@ -945,7 +945,15 @@ var __morbis_feature = (() => {
       const isSaran = (t) => /^saran/i.test(t.trim());
       const isSide = (t) => isCatatan(t) || isSaran(t);
       const sideLabel = (t) => isSaran(t) ? "Saran:" : "Catatan:";
-      const stripBullet = (it) => it.trimStart().replace(/^(catatan|saran)\s*:?\s*/i, "").replace(/^[-•–—*]+\s*/, "").trim();
+      const stripSideLabel = (it) => it.trimStart().replace(/^(catatan|saran)\s*:?\s*/i, "").trim();
+      const parseSideItem = (it) => {
+        const cleaned = stripSideLabel(it);
+        const mk = splitListMarker(cleaned);
+        if (mk) return { marker: mk[0], text: mk[1] };
+        const mBullet = cleaned.match(/^([-•–—*]+)\s+(.+)$/);
+        if (mBullet) return { marker: mBullet[1], text: mBullet[2].trim() };
+        return { marker: "", text: cleaned.trim() };
+      };
       const noPA = infoClean.find(([l]) => /^no\.?pa/i.test(l))?.[1].replace(/[^a-zA-Z0-9]+/g, "-") || "tanpa-no";
       function dataUrl(src) {
         if (/^data:/i.test(src)) return Promise.resolve(src);
@@ -986,9 +994,12 @@ var __morbis_feature = (() => {
           if (isSide(s.title)) {
             const rows = s.items.length ? s.items : ["Tidak ada"];
             const label = isSaran(s.title) ? "SARAN" : "CATATAN";
-            const bodyHtml = rows.map(
-              (it) => "<b>- " + applyInlineMarkdown(esc(stripBullet(it) || "Tidak ada")) + "</b>"
-            ).join("<br>");
+            const bodyHtml = rows.map((it) => {
+              const parsed = parseSideItem(it);
+              const text = parsed.text || "Tidak ada";
+              const prefix = parsed.marker ? parsed.marker + " " : "";
+              return "<b>" + esc(prefix) + applyInlineMarkdown(esc(text)) + "</b>";
+            }).join("<br>");
             hasilDoc += '<p style="margin:12pt 0 0 0;font-size:' + r.judul.fs + "pt;line-height:" + r.judul.lh + ';"><b><u>' + label + '</u></b></p><div style="margin:0 0 6pt 0;font-size:' + r.isi.fs + "pt;line-height:" + r.isi.lh + ';font-weight:bold;text-align:justify;">' + bodyHtml + "</div>";
             continue;
           }
@@ -1029,7 +1040,7 @@ var __morbis_feature = (() => {
             });
             const isPara = s.para.includes(i);
             const dashOnly = effectiveIndent === 0 && mk !== null && /^[-•–—*]$/.test(mk[0]) && !hasNumberedSibling;
-            const plain = dashOnly ? stripBullet(itemText) || mk[1] : itemText;
+            const plain = dashOnly ? stripSideLabel(itemText).replace(/^[-•–—*]+\s*/, "").trim() || mk[1] : itemText;
             const body = boldAll ? "<b>" + applyInlineMarkdown(esc(plain)) + "</b>" : fmtItem(plain);
             const isIntro = !mk && /:\s*$/.test(itemText) && i + 1 < s.items.length && !!splitListMarker(s.items[i + 1]) && s.para.includes(i + 1) || isPara && !mk;
             const hang = mk && !dashOnly ? `margin-left:${18 + effectiveIndent * 18}pt;text-indent:-18pt;` : effectiveIndent > 0 && !isIntro ? `margin-left:${effectiveIndent * 18}pt;` : "";
@@ -1054,8 +1065,10 @@ var __morbis_feature = (() => {
           const rows = s.items.length ? s.items : ["Tidak ada"];
           const sideBody = rows.map((it, i) => {
             const paraCls = s.para.includes(i) ? " item-para" : "";
-            const text = stripBullet(it) || "Tidak ada";
-            return '<div class="catatan-item' + paraCls + '"><span class="catatan-dash">-</span><span><strong>' + applyInlineMarkdown(esc(text)) + "</strong></span></div>";
+            const parsed = parseSideItem(it);
+            const text = parsed.text || "Tidak ada";
+            const marker = parsed.marker;
+            return '<div class="catatan-item' + (marker ? " has-marker" : "") + paraCls + '">' + (marker ? '<span class="catatan-dash"><strong>' + esc(marker) + "</strong></span>" : "") + "<span><strong>" + applyInlineMarkdown(esc(text)) + "</strong></span></div>";
           }).join("");
           return '<div class="section-catatan"><span class="catatan-label">' + esc(label.toUpperCase()) + ':</span><div class="catatan-list">' + sideBody + "</div></div>";
         }

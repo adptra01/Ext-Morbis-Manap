@@ -1129,12 +1129,20 @@ whenFeatureEnabled('paLabPrint', function () {
     const isSide = (t: string): boolean => isCatatan(t) || isSaran(t);
     const sideLabel = (t: string): string => (isSaran(t) ? 'Saran:' : 'Catatan:');
 
-    const stripBullet = (it: string): string =>
+    const stripSideLabel = (it: string): string =>
       it
         .trimStart()
         .replace(/^(catatan|saran)\s*:?\s*/i, '')
-        .replace(/^[-•–—*]+\s*/, '')
         .trim();
+
+    const parseSideItem = (it: string): { marker: string; text: string } => {
+      const cleaned = stripSideLabel(it);
+      const mk = splitListMarker(cleaned);
+      if (mk) return { marker: mk[0], text: mk[1] };
+      const mBullet = cleaned.match(/^([-•–—*]+)\s+(.+)$/);
+      if (mBullet) return { marker: mBullet[1], text: mBullet[2].trim() };
+      return { marker: '', text: cleaned.trim() };
+    };
 
     // Export Word (format BARU, client-side): susun dokumen Word-HTML
     // berbasis tabel dari data yang sama — Word tidak mendukung
@@ -1206,9 +1214,12 @@ whenFeatureEnabled('paLabPrint', function () {
           const rows = s.items.length ? s.items : ['Tidak ada'];
           const label = isSaran(s.title) ? 'SARAN' : 'CATATAN';
           const bodyHtml = rows
-            .map(
-              (it) => '<b>- ' + applyInlineMarkdown(esc(stripBullet(it) || 'Tidak ada')) + '</b>',
-            )
+            .map((it) => {
+              const parsed = parseSideItem(it);
+              const text = parsed.text || 'Tidak ada';
+              const prefix = parsed.marker ? parsed.marker + ' ' : '';
+              return '<b>' + esc(prefix) + applyInlineMarkdown(esc(text)) + '</b>';
+            })
             .join('<br>');
           hasilDoc +=
             '<p style="margin:12pt 0 0 0;font-size:' +
@@ -1312,7 +1323,11 @@ whenFeatureEnabled('paLabPrint', function () {
           const isPara = s.para.includes(i);
           const dashOnly =
             effectiveIndent === 0 && mk !== null && /^[-•–—*]$/.test(mk[0]) && !hasNumberedSibling;
-          const plain = dashOnly ? stripBullet(itemText) || mk[1] : itemText;
+          const plain = dashOnly
+            ? stripSideLabel(itemText)
+                .replace(/^[-•–—*]+\s*/, '')
+                .trim() || mk[1]
+            : itemText;
           const body = boldAll ? '<b>' + applyInlineMarkdown(esc(plain)) + '</b>' : fmtItem(plain);
           const isIntro =
             (!mk &&
@@ -1422,12 +1437,17 @@ whenFeatureEnabled('paLabPrint', function () {
           const sideBody = rows
             .map((it, i) => {
               const paraCls = s.para.includes(i) ? ' item-para' : '';
-              const text = stripBullet(it) || 'Tidak ada';
+              const parsed = parseSideItem(it);
+              const text = parsed.text || 'Tidak ada';
+              const marker = parsed.marker;
               return (
                 '<div class="catatan-item' +
+                (marker ? ' has-marker' : '') +
                 paraCls +
                 '">' +
-                '<span class="catatan-dash">-</span>' +
+                (marker
+                  ? '<span class="catatan-dash"><strong>' + esc(marker) + '</strong></span>'
+                  : '') +
                 '<span><strong>' +
                 applyInlineMarkdown(esc(text)) +
                 '</strong></span>' +
