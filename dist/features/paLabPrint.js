@@ -947,12 +947,20 @@ var __morbis_feature = (() => {
       const sideLabel = (t) => isSaran(t) ? "Saran:" : "Catatan:";
       const stripSideLabel = (it) => it.trimStart().replace(/^(catatan|saran)\s*:?\s*/i, "").trim();
       const parseSideItem = (it) => {
-        const cleaned = stripSideLabel(it);
+        const cleanedRaw = stripSideLabel(it);
+        const parsedLine = parseIndentedListLine(cleanedRaw);
+        const cleaned = parsedLine.trimmed;
         const mk = splitListMarker(cleaned);
-        if (mk) return { marker: mk[0], text: mk[1] };
+        if (mk) {
+          const level = mk[0] === "---" ? 2 : mk[0] === "--" ? 1 : parsedLine.indentLevel;
+          return { marker: mk[0], text: mk[1], indent: level };
+        }
         const mBullet = cleaned.match(/^([-•–—*]+)\s+(.+)$/);
-        if (mBullet) return { marker: mBullet[1], text: mBullet[2].trim() };
-        return { marker: "", text: cleaned.trim() };
+        if (mBullet) {
+          const level = mBullet[1] === "---" ? 2 : mBullet[1] === "--" ? 1 : parsedLine.indentLevel;
+          return { marker: mBullet[1], text: mBullet[2].trim(), indent: level };
+        }
+        return { marker: "", text: cleaned.trim(), indent: parsedLine.indentLevel };
       };
       const noPA = infoClean.find(([l]) => /^no\.?pa/i.test(l))?.[1].replace(/[^a-zA-Z0-9]+/g, "-") || "tanpa-no";
       function dataUrl(src) {
@@ -997,9 +1005,13 @@ var __morbis_feature = (() => {
             const bodyHtml = rows.map((it) => {
               const parsed = parseSideItem(it);
               const text = parsed.text || "Tidak ada";
-              const prefix = parsed.marker ? parsed.marker + " " : "";
-              return "<b>" + esc(prefix) + applyInlineMarkdown(esc(text)) + "</b>";
-            }).join("<br>");
+              const marker = parsed.marker;
+              const level = marker === "---" || marker === "--" ? marker === "---" ? 2 : 1 : parsed.indent;
+              const displayMarker = marker === "---" || marker === "--" ? "-" : marker;
+              const indent = level > 0 ? ` style="margin-left:${level * 18}pt;"` : "";
+              const prefix = marker ? displayMarker + " " : "";
+              return "<div" + indent + "><b>" + esc(prefix) + applyInlineMarkdown(esc(text)) + "</b></div>";
+            }).join("");
             hasilDoc += '<p style="margin:12pt 0 0 0;font-size:' + r.judul.fs + "pt;line-height:" + r.judul.lh + ';"><b><u>' + label + '</u></b></p><div style="margin:0 0 6pt 0;font-size:' + r.isi.fs + "pt;line-height:" + r.isi.lh + ';font-weight:bold;text-align:justify;">' + bodyHtml + "</div>";
             continue;
           }
@@ -1039,7 +1051,7 @@ var __morbis_feature = (() => {
               return /^[\dIVXLCa-z]+[.)]\s+/i.test(siblingParsed.trimmed);
             });
             const isPara = s.para.includes(i);
-            const dashOnly = effectiveIndent === 0 && mk !== null && /^[-•–—*]$/.test(mk[0]) && !hasNumberedSibling;
+            const dashOnly = s.items.length === 1 && effectiveIndent === 0 && mk !== null && /^[-•–—*]$/.test(mk[0]) && !hasNumberedSibling;
             const plain = dashOnly ? stripSideLabel(itemText).replace(/^[-•–—*]+\s*/, "").trim() || mk[1] : itemText;
             const body = boldAll ? "<b>" + applyInlineMarkdown(esc(plain)) + "</b>" : fmtItem(plain);
             const isIntro = !mk && /:\s*$/.test(itemText) && i + 1 < s.items.length && !!splitListMarker(s.items[i + 1]) && s.para.includes(i + 1) || isPara && !mk;
@@ -1068,7 +1080,10 @@ var __morbis_feature = (() => {
             const parsed = parseSideItem(it);
             const text = parsed.text || "Tidak ada";
             const marker = parsed.marker;
-            return '<div class="catatan-item' + (marker ? " has-marker" : "") + paraCls + '">' + (marker ? '<span class="catatan-dash"><strong>' + esc(marker) + "</strong></span>" : "") + "<span><strong>" + applyInlineMarkdown(esc(text)) + "</strong></span></div>";
+            const level = marker === "---" || marker === "--" ? marker === "---" ? 2 : 1 : parsed.indent;
+            const displayMarker = marker === "---" || marker === "--" ? "-" : marker;
+            const indentStyle = level > 0 ? ` style="margin-left:${level * 2.8}ch;"` : "";
+            return '<div class="catatan-item' + (marker ? " has-marker" : "") + paraCls + '"' + indentStyle + ">" + (marker ? '<span class="catatan-dash"><strong>' + esc(displayMarker) + "</strong></span>" : "") + "<span><strong>" + applyInlineMarkdown(esc(text)) + "</strong></span></div>";
           }).join("");
           return '<div class="section-catatan"><span class="catatan-label">' + esc(label.toUpperCase()) + ':</span><div class="catatan-list">' + sideBody + "</div></div>";
         }
@@ -1098,7 +1113,7 @@ var __morbis_feature = (() => {
               const siblingParsed = parseIndentedListLine(sibling);
               return /^[\dIVXLCa-z]+[.)]\s+/i.test(siblingParsed.trimmed);
             });
-            const hideSingleBullet = effectiveIndent === 0 && /^[-•–—*]$/.test(mk?.[0] || "") && !hasNumberedSibling;
+            const hideSingleBullet = s.items.length === 1 && effectiveIndent === 0 && /^[-•–—*]$/.test(mk?.[0] || "") && !hasNumberedSibling;
             if (mk && !hideSingleBullet) {
               const rest = boldAll ? "<strong>" + applyInlineMarkdown(esc(mk[1])) + "</strong>" : fmtItem(mk[1]);
               return '<div class="item-list has-marker' + (isSubDash ? " sub-dash" : "") + paraCls + '"' + indentStyle + '><span class="item-marker">' + (boldAll ? "<strong>" + esc(mk[0]) + "</strong>" : esc(mk[0])) + "</span><span>" + rest + "</span></div>";

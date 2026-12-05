@@ -7,6 +7,16 @@
 
 ---
 
+## 2026-12-05
+
+### ✨ feat
+
+- panduan simbol input PA + ICD-O rata kiri (`b82548d`)
+
+### 🐛 fix
+
+- jangan paksa dash otomatis pada catatan/saran PA (`46add8d`)
+
 ## 2026-12-03
 
 ### ✨ feat
@@ -2455,4 +2465,4 @@
 
 - first commit (`a943d05`)
 
-<!-- changelog-upto: c4d5d58baec1480fbf1b7292d8fb71a8f615c4b5 -->
+<!-- changelog-upto: 46add8d44218e9615ec40668ab2ddf8d4f054350 -->

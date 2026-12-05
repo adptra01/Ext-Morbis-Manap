@@ -1135,13 +1135,21 @@ whenFeatureEnabled('paLabPrint', function () {
         .replace(/^(catatan|saran)\s*:?\s*/i, '')
         .trim();
 
-    const parseSideItem = (it: string): { marker: string; text: string } => {
-      const cleaned = stripSideLabel(it);
+    const parseSideItem = (it: string): { marker: string; text: string; indent: number } => {
+      const cleanedRaw = stripSideLabel(it);
+      const parsedLine = parseIndentedListLine(cleanedRaw);
+      const cleaned = parsedLine.trimmed;
       const mk = splitListMarker(cleaned);
-      if (mk) return { marker: mk[0], text: mk[1] };
+      if (mk) {
+        const level = mk[0] === '---' ? 2 : mk[0] === '--' ? 1 : parsedLine.indentLevel;
+        return { marker: mk[0], text: mk[1], indent: level };
+      }
       const mBullet = cleaned.match(/^([-•–—*]+)\s+(.+)$/);
-      if (mBullet) return { marker: mBullet[1], text: mBullet[2].trim() };
-      return { marker: '', text: cleaned.trim() };
+      if (mBullet) {
+        const level = mBullet[1] === '---' ? 2 : mBullet[1] === '--' ? 1 : parsedLine.indentLevel;
+        return { marker: mBullet[1], text: mBullet[2].trim(), indent: level };
+      }
+      return { marker: '', text: cleaned.trim(), indent: parsedLine.indentLevel };
     };
 
     // Export Word (format BARU, client-side): susun dokumen Word-HTML
@@ -1217,10 +1225,22 @@ whenFeatureEnabled('paLabPrint', function () {
             .map((it) => {
               const parsed = parseSideItem(it);
               const text = parsed.text || 'Tidak ada';
-              const prefix = parsed.marker ? parsed.marker + ' ' : '';
-              return '<b>' + esc(prefix) + applyInlineMarkdown(esc(text)) + '</b>';
+              const marker = parsed.marker;
+              const level =
+                marker === '---' || marker === '--' ? (marker === '---' ? 2 : 1) : parsed.indent;
+              const displayMarker = marker === '---' || marker === '--' ? '-' : marker;
+              const indent = level > 0 ? ` style="margin-left:${level * 18}pt;"` : '';
+              const prefix = marker ? displayMarker + ' ' : '';
+              return (
+                '<div' +
+                indent +
+                '><b>' +
+                esc(prefix) +
+                applyInlineMarkdown(esc(text)) +
+                '</b></div>'
+              );
             })
-            .join('<br>');
+            .join('');
           hasilDoc +=
             '<p style="margin:12pt 0 0 0;font-size:' +
             r.judul.fs +
@@ -1321,8 +1341,15 @@ whenFeatureEnabled('paLabPrint', function () {
             return /^[\dIVXLCa-z]+[.)]\s+/i.test(siblingParsed.trimmed);
           });
           const isPara = s.para.includes(i);
+          // "1 baris tanpa dash" hanya untuk section yang isinya 1 baris
+          // ber-dash. Multi-baris (mis. Mikroskopik 3 poin "- …") tetap
+          // pakai marker + hanging indent agar baris lanjutan sejajar.
           const dashOnly =
-            effectiveIndent === 0 && mk !== null && /^[-•–—*]$/.test(mk[0]) && !hasNumberedSibling;
+            s.items.length === 1 &&
+            effectiveIndent === 0 &&
+            mk !== null &&
+            /^[-•–—*]$/.test(mk[0]) &&
+            !hasNumberedSibling;
           const plain = dashOnly
             ? stripSideLabel(itemText)
                 .replace(/^[-•–—*]+\s*/, '')
@@ -1440,13 +1467,19 @@ whenFeatureEnabled('paLabPrint', function () {
               const parsed = parseSideItem(it);
               const text = parsed.text || 'Tidak ada';
               const marker = parsed.marker;
+              const level =
+                marker === '---' || marker === '--' ? (marker === '---' ? 2 : 1) : parsed.indent;
+              const displayMarker = marker === '---' || marker === '--' ? '-' : marker;
+              const indentStyle = level > 0 ? ` style="margin-left:${level * 2.8}ch;"` : '';
               return (
                 '<div class="catatan-item' +
                 (marker ? ' has-marker' : '') +
                 paraCls +
-                '">' +
+                '"' +
+                indentStyle +
+                '>' +
                 (marker
-                  ? '<span class="catatan-dash"><strong>' + esc(marker) + '</strong></span>'
+                  ? '<span class="catatan-dash"><strong>' + esc(displayMarker) + '</strong></span>'
                   : '') +
                 '<span><strong>' +
                 applyInlineMarkdown(esc(text)) +
@@ -1542,8 +1575,13 @@ whenFeatureEnabled('paLabPrint', function () {
                   const siblingParsed = parseIndentedListLine(sibling);
                   return /^[\dIVXLCa-z]+[.)]\s+/i.test(siblingParsed.trimmed);
                 });
+                // "1 baris tanpa dash" hanya untuk section 1 baris ber-dash;
+                // multi-baris tetap tampil sebagai daftar ber-gutter.
                 const hideSingleBullet =
-                  effectiveIndent === 0 && /^[-•–—*]$/.test(mk?.[0] || '') && !hasNumberedSibling;
+                  s.items.length === 1 &&
+                  effectiveIndent === 0 &&
+                  /^[-•–—*]$/.test(mk?.[0] || '') &&
+                  !hasNumberedSibling;
                 if (mk && !hideSingleBullet) {
                   const rest = boldAll
                     ? '<strong>' + applyInlineMarkdown(esc(mk[1])) + '</strong>'
