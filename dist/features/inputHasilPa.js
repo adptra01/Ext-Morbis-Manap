@@ -93,6 +93,15 @@ var __morbis_feature = (() => {
     ensureFont();
     return root;
   }
+  var tokensInjected = false;
+  function injectGlobalTokens() {
+    if (tokensInjected) return;
+    tokensInjected = true;
+    const style = document.createElement("style");
+    style.id = "ext-token-css";
+    style.textContent = TOKENS_CSS.replace(":host", ":root");
+    document.head.appendChild(style);
+  }
 
   // src/ui/web/ext-btn.ts
   var STYLE = `
@@ -600,16 +609,165 @@ var __morbis_feature = (() => {
       });
     }
     let hintObserver = null;
+    function ensurePaGuideStyle() {
+      if (document.getElementById("ext-pa-input-guide-style")) return;
+      injectGlobalTokens();
+      const style = document.createElement("style");
+      style.id = "ext-pa-input-guide-style";
+      style.textContent = `
+      #ext-pa-input-guide {
+        --pa-guide-ink: var(--ext-text, #1c2530);
+        --pa-guide-muted: var(--ext-text-muted, #667085);
+        --pa-guide-line: var(--ext-border, #d0d5dd);
+        --pa-guide-accent: var(--ext-primary, #00875a);
+        --pa-guide-soft: var(--ext-primary-soft, #e6f4ef);
+        --pa-guide-surface: var(--ext-surface, #ffffff);
+        box-sizing: border-box;
+        margin: 10px 0 14px;
+        border: 1px solid var(--pa-guide-line);
+        border-radius: var(--ext-radius-md, 10px);
+        background: var(--pa-guide-surface);
+        color: var(--pa-guide-ink);
+        font-family: var(--ext-font-family, "Plus Jakarta Sans", -apple-system, "Segoe UI", Arial, sans-serif);
+        font-size: 12px;
+        line-height: 1.45;
+        box-shadow: var(--ext-shadow-sm, 0 1px 2px rgba(16, 24, 40, 0.06));
+        overflow: hidden;
+      }
+      #ext-pa-input-guide *,
+      #ext-pa-input-guide *::before,
+      #ext-pa-input-guide *::after { box-sizing: border-box; }
+      #ext-pa-input-guide .pa-guide-head {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 12px 14px;
+        background: var(--ext-surface-2, #f8fafc);
+        border-bottom: 1px solid var(--pa-guide-line);
+      }
+      #ext-pa-input-guide[data-collapsed="1"] .pa-guide-head { border-bottom: none; }
+      #ext-pa-input-guide[data-collapsed="1"] .pa-guide-body { display: none; }
+      #ext-pa-input-guide .pa-guide-eyebrow {
+        margin: 0 0 2px;
+        color: var(--pa-guide-accent);
+        font-size: 10px;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+      #ext-pa-input-guide .pa-guide-title {
+        margin: 0 0 2px;
+        color: var(--pa-guide-ink);
+        font-size: 14px;
+        font-weight: 700;
+        line-height: 1.25;
+      }
+      #ext-pa-input-guide .pa-guide-sub {
+        color: var(--pa-guide-muted);
+        font-size: 11px;
+      }
+      #ext-pa-input-guide .pa-guide-toggle {
+        flex: 0 0 auto;
+        margin: 1px 0 0;
+        padding: 5px 10px;
+        border: 1px solid var(--pa-guide-line);
+        border-radius: 999px;
+        background: var(--pa-guide-surface);
+        color: var(--pa-guide-accent);
+        font: 600 11px/1.2 var(--ext-font-family, "Plus Jakarta Sans", -apple-system, "Segoe UI", Arial, sans-serif);
+        cursor: pointer;
+      }
+      #ext-pa-input-guide .pa-guide-toggle:hover { background: var(--pa-guide-soft); }
+      #ext-pa-input-guide .pa-guide-toggle:focus-visible {
+        outline: none;
+        box-shadow: var(--ext-ring, 0 0 0 3px rgba(0, 135, 90, 0.35));
+      }
+      #ext-pa-input-guide .pa-guide-body { padding: 12px 14px 14px; }
+      #ext-pa-input-guide .pa-guide-cols {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 16px 22px;
+      }
+      #ext-pa-input-guide .pa-guide-group h4 {
+        margin: 0 0 7px;
+        color: var(--pa-guide-accent);
+        font-size: 10px;
+        font-weight: 700;
+        letter-spacing: 0.07em;
+        text-transform: uppercase;
+      }
+      #ext-pa-input-guide .pa-guide-list { display: grid; gap: 5px; }
+      #ext-pa-input-guide .pa-guide-item {
+        display: grid;
+        grid-template-columns: minmax(70px, max-content) minmax(0, 1fr);
+        gap: 8px;
+        align-items: baseline;
+      }
+      #ext-pa-input-guide .pa-guide-item code {
+        display: inline-block;
+        width: max-content;
+        max-width: 100%;
+        padding: 1px 5px;
+        border: 1px solid var(--pa-guide-line);
+        border-radius: 4px;
+        background: var(--ext-surface-2, #f8fafc);
+        color: var(--pa-guide-accent);
+        font-family: ui-monospace, Consolas, "Courier New", monospace;
+        font-size: 11px;
+        line-height: 1.4;
+        white-space: nowrap;
+      }
+      #ext-pa-input-guide .pa-guide-ex {
+        color: var(--pa-guide-muted);
+        font-size: 11px;
+      }
+      #ext-pa-input-guide .pa-guide-notes {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px 14px;
+        margin-top: 11px;
+        padding-top: 9px;
+        border-top: 1px dashed var(--pa-guide-line);
+        color: var(--pa-guide-muted);
+        font-size: 11px;
+      }
+      #ext-pa-input-guide .pa-guide-notes b { color: var(--pa-guide-ink); font-weight: 600; }
+      #ext-pa-input-guide .pa-guide-foot {
+        margin-top: 7px;
+        color: var(--pa-guide-muted);
+        font-size: 11px;
+      }
+      @media (max-width: 720px) {
+        #ext-pa-input-guide .pa-guide-cols { grid-template-columns: 1fr; }
+      }
+      @media print {
+        #ext-pa-input-guide { display: none !important; }
+      }
+    `;
+      document.head.appendChild(style);
+    }
     function addPaInputGuide() {
       if (document.getElementById("ext-pa-input-guide")) return;
+      const makroTextarea = document.querySelector(
+        '#tblDistribusi textarea[name$="[makroskopis]"], textarea[name*="makroskopis"]'
+      );
       const host = document.querySelector("#tblDistribusi") || Array.from(document.querySelectorAll("table")).find(
         (t) => /makroskopis/i.test(t.textContent || "")
-      );
+      ) || makroTextarea?.closest("table") || makroTextarea?.closest("fieldset");
       if (!host?.parentElement) return;
-      const box = document.createElement("details");
+      ensurePaGuideStyle();
+      const box = document.createElement("section");
       box.id = "ext-pa-input-guide";
-      box.style.cssText = "margin:8px 0;padding:6px 10px;border:1px solid #cbd5e1;border-radius:6px;background:#f8fafc;font-size:12px;line-height:1.4;";
-      box.innerHTML = '<summary style="cursor:pointer;font-weight:600;">Panduan input PA (marker teks)</summary><div style="margin-top:6px;display:grid;gap:4px;"><div><code>I. </code>/<code>II. </code> nomor utama, <code>1. </code> angka, <code>a. </code> sub-huruf, <code>- </code> poin, <code>-- </code> sub-poin, <code>--- </code> sub-sub-poin.</div><div><code>*teks*</code> tebal, <code>_teks_</code> miring, <code>*_teks_*</code> tebal+miring. Tulis marker setelah simbol daftar, mis. <code>- *Papilla mamma:*</code>.</div><div><code>1x Enter</code> baris baru, <code>2x Enter</code> baris kosong/jeda paragraf (mis. sebelum <code>DD:</code>). <code>DD:</code> setelah baris kosong akan rata kiri.</div><div>Kesimpulan/Catatan/Saran/ICD-O dicetak tebal otomatis oleh sistem.</div></div>';
+      box.setAttribute("data-collapsed", "0");
+      box.innerHTML = '<div class="pa-guide-head"><div><div class="pa-guide-eyebrow">Input hasil PA</div><div class="pa-guide-title">Panduan simbol input</div><div class="pa-guide-sub">Simbol di bawah otomatis diubah saat hasil dicetak.</div></div><button type="button" class="pa-guide-toggle" data-act="toggle" aria-expanded="true">Sembunyikan</button></div><div class="pa-guide-body"><div class="pa-guide-cols"><div class="pa-guide-group"><h4>Penomoran &amp; poin</h4><div class="pa-guide-list"><div class="pa-guide-item"><code>I. II. III.</code><span>Nomor utama <span class="pa-guide-ex">\xB7 I. Sediaan \u2026</span></span></div><div class="pa-guide-item"><code>1. 2. 3.</code><span>Nomor angka <span class="pa-guide-ex">\xB7 1. Deskripsi \u2026</span></span></div><div class="pa-guide-item"><code>a. b. c.</code><span>Sub-huruf <span class="pa-guide-ex">\xB7 a. Rincian \u2026</span></span></div><div class="pa-guide-item"><code>-</code><span>Poin <span class="pa-guide-ex">\xB7 - Negative for malignancy</span></span></div><div class="pa-guide-item"><code>--</code><span>Sub-poin <span class="pa-guide-ex">\xB7 -- Sub-detail \u2026</span></span></div><div class="pa-guide-item"><code>---</code><span>Sub-sub-poin <span class="pa-guide-ex">\xB7 --- Rincian \u2026</span></span></div></div></div><div class="pa-guide-group"><h4>Gaya teks</h4><div class="pa-guide-list"><div class="pa-guide-item"><code>*teks*</code><span>Tebal <span class="pa-guide-ex">\xB7 <strong>teks</strong></span></span></div><div class="pa-guide-item"><code>_teks_</code><span>Miring <span class="pa-guide-ex">\xB7 <em>teks</em></span></span></div><div class="pa-guide-item"><code>__teks__</code><span>Garis bawah <span class="pa-guide-ex">\xB7 <u>teks</u></span></span></div><div class="pa-guide-item"><code>*_teks_*</code><span>Tebal + miring <span class="pa-guide-ex">\xB7 <strong><em>teks</em></strong></span></span></div></div></div></div><div class="pa-guide-notes"><span><b>1x Enter</b> baris baru</span><span><b>2x Enter</b> baris kosong / jeda paragraf</span><span><b>DD:</b> setelah baris kosong jadi rata kiri</span><span><b>ICD-O : 8070/3</b> otomatis rata kiri &amp; tebal</span></div><div class="pa-guide-foot">Kesimpulan, Catatan, Saran, dan ICD-O otomatis dicetak tebal. Tulis marker tanpa spasi di dalamnya.</div></div>';
+      const toggle = box.querySelector('[data-act="toggle"]');
+      toggle?.addEventListener("click", () => {
+        const collapsed = box.getAttribute("data-collapsed") === "1";
+        box.setAttribute("data-collapsed", collapsed ? "0" : "1");
+        toggle.setAttribute("aria-expanded", collapsed ? "true" : "false");
+        toggle.textContent = collapsed ? "Sembunyikan" : "Tampilkan";
+      });
       host.parentElement.insertBefore(box, host);
     }
     function injectUi() {

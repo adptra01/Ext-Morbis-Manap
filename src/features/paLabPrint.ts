@@ -368,7 +368,7 @@ whenFeatureEnabled('paLabPrint', function () {
           }
           return;
         }
-        if (/^icd[\s-]*o\b\s*:/i.test(text)) {
+        if (/^icd[\s-]*[o0]\b\s*:/i.test(text)) {
           // ICD-O ditangani section virtual (bare) dari pemrosesan items.
           curKey = 'icdo';
           return;
@@ -655,7 +655,9 @@ whenFeatureEnabled('paLabPrint', function () {
     // "ICD-O: …" — cukup baris "ICD-O : 8070/3" saja.
     const MARK_CATATAN = /^\*?catatan\s*:?\*?/i;
     const MARK_SARAN = /^\*?saran\s*:?\*?/i;
-    const MARK_ICDO = /^icd[\s-]*o\b\s*:?/i;
+    // Label ICD-O bisa terbungkus bold rich editor ("*ICD-O*: …") dan
+    // masih membawa spasi indentasi HTML — tetap dikenali.
+    const MARK_ICDO = /^\*{0,2}\s*icd[\s-]*[o0]\b\s*\*{0,2}\s*:?/i;
     const splitSections: Array<{
       title: string;
       items: string[];
@@ -717,9 +719,12 @@ whenFeatureEnabled('paLabPrint', function () {
         if (mIc) {
           // Virtual ICD-O tampil tanpa judul (bare): judul "ICD-0" +
           // isi "ICD-O: …" dobel — cukup baris "ICD-O : …" saja.
+          // Nilai diambil dari teks setelah label lalu ditempatkan pada
+          // HTML inject sendiri (rata kiri, tanpa indentasi daftar).
           if (normTitle(cur.title) !== 'icdo') open('ICD-0', true);
+          const rest = itTrim.slice(mIc[0].length).trim();
           if (s.para.includes(i)) cur.para.push(cur.items.length);
-          cur.items.push(itTrim);
+          cur.items.push(rest ? 'ICD-O : ' + rest : 'ICD-O');
           return;
         }
         if (s.para.includes(i)) cur.para.push(cur.items.length);
@@ -1458,7 +1463,7 @@ whenFeatureEnabled('paLabPrint', function () {
         // adanya (ol/ul/li/p/b/i/u + indentasi) — tanpa splitListMarker.
         // Font & spasi tetap dari panel ⚙️ Gaya lewat class section-isi.
         let isi: string;
-        if (s.rawHtml !== undefined) {
+        if (s.rawHtml !== undefined && !s.bare) {
           isi =
             '<div class="section-isi rich-html' +
             (isKesimpulan ? ' section-kesimpulan' : '') +
@@ -1485,17 +1490,20 @@ whenFeatureEnabled('paLabPrint', function () {
                 const isDoubleDash = mk?.[0] === '--';
                 const isSingleDash = mk !== null && /^[-•–—*]$/.test(mk[0]);
                 const isSubDash = hasRomanSibling && parsed.indentLevel === 0 && isSingleDash;
-                const effectiveIndent = isTripleDash
-                  ? hasRomanSibling
-                    ? 3
-                    : 2
-                  : isDoubleDash
-                    ? hasRomanSibling
-                      ? 2
-                      : 1
-                    : isSubDash
-                      ? 1
-                      : parsed.indentLevel;
+                const effectiveIndent =
+                  s.bare || isIcdo
+                    ? 0
+                    : isTripleDash
+                      ? hasRomanSibling
+                        ? 3
+                        : 2
+                      : isDoubleDash
+                        ? hasRomanSibling
+                          ? 2
+                          : 1
+                        : isSubDash
+                          ? 1
+                          : parsed.indentLevel;
                 const indentStyle =
                   effectiveIndent > 0 ? ` style="margin-left:${effectiveIndent * 2.8}ch;"` : '';
                 // Baris pengantar yang dipisah baris kosong dari item
@@ -2065,6 +2073,17 @@ whenFeatureEnabled('paLabPrint', function () {
             font-weight: bold;
         }
 
+        /* Samakan bobot bold antar section. <b>/<strong> di dalam section
+           yang sudah bold memakai bolder bawaan browser sehingga naik ke
+           900 (Saran/ICD-O), sedangkan Kesimpulan dari rich editor tetap
+           700 — terlihat berbeda. Paksa semuanya 700 (format baku PA). */
+        .section-kesimpulan :is(b, strong),
+        .section-icdo :is(b, strong),
+        .section-isi-bare :is(b, strong),
+        .section-catatan :is(b, strong) {
+            font-weight: bold;
+        }
+
         /* Isi ICD-O yang dirender server DENGAN judul section sendiri:
            menyatu dengan Catatan/Saran → ikut grup Isi yang sama
            (user 2026-11-06), selalu bold.
@@ -2107,13 +2126,13 @@ whenFeatureEnabled('paLabPrint', function () {
         /* Item tanpa penomoran dalam section yang punya penomoran (mis.
            "Diterima 2 buah jaringan..." di Makroskopik) ikut terindent
            agar sejajar dengan teks setelah Romawi. */
-        .section-isi:has(.item-list.has-marker) .item-list:not(.has-marker) {
+        .section-isi:not(.section-isi-bare):has(.item-list.has-marker) .item-list:not(.has-marker) {
             padding-left: 2.8ch;
         }
 
         /* Baris pengantar / paragraf baru setelah baris kosong → rata kiri. */
-        .section-isi:has(.item-list.has-marker) .item-list.item-intro,
-        .section-isi:has(.item-list.has-marker) .item-list.item-flush {
+        .section-isi:not(.section-isi-bare):has(.item-list.has-marker) .item-list.item-intro,
+        .section-isi:not(.section-isi-bare):has(.item-list.has-marker) .item-list.item-flush {
             padding-left: 0;
         }
 

@@ -15,6 +15,7 @@
 
 ### 📌 misc
 
+- samakan SARAN dengan format simbol CATATAN (`4fe09e2`)
 - perkuat split CATATAN dan render samping judul (`5c003a8`)
 - paksa section-catatan flex untuk CATATAN samping judul (`eed6d92`)
 - rapikan layout CATATAN samping judul (`a7b37a7`)
@@ -2454,4 +2455,4 @@
 
 - first commit (`a943d05`)
 
-<!-- changelog-upto: 5426c2817560f75b536d7b326484390fc396e00f -->
+<!-- changelog-upto: c4d5d58baec1480fbf1b7292d8fb71a8f615c4b5 -->

@@ -488,7 +488,7 @@ var __morbis_feature = (() => {
             }
             return;
           }
-          if (/^icd[\s-]*o\b\s*:/i.test(text)) {
+          if (/^icd[\s-]*[o0]\b\s*:/i.test(text)) {
             curKey = "icdo";
             return;
           }
@@ -642,7 +642,7 @@ var __morbis_feature = (() => {
       });
       const MARK_CATATAN = /^\*?catatan\s*:?\*?/i;
       const MARK_SARAN = /^\*?saran\s*:?\*?/i;
-      const MARK_ICDO = /^icd[\s-]*o\b\s*:?/i;
+      const MARK_ICDO = /^\*{0,2}\s*icd[\s-]*[o0]\b\s*\*{0,2}\s*:?/i;
       const splitSections = [];
       for (const s of sections) {
         const extraRich = s._extraRich || {};
@@ -689,8 +689,9 @@ var __morbis_feature = (() => {
           }
           if (mIc) {
             if (normTitle(cur.title) !== "icdo") open("ICD-0", true);
+            const rest = itTrim.slice(mIc[0].length).trim();
             if (s.para.includes(i)) cur.para.push(cur.items.length);
-            cur.items.push(itTrim);
+            cur.items.push(rest ? "ICD-O : " + rest : "ICD-O");
             return;
           }
           if (s.para.includes(i)) cur.para.push(cur.items.length);
@@ -1065,7 +1066,7 @@ var __morbis_feature = (() => {
           (sibling) => /^[IVXLC]+\.\s+/i.test(parseIndentedListLine(sibling).trimmed)
         );
         let isi;
-        if (s.rawHtml !== void 0) {
+        if (s.rawHtml !== void 0 && !s.bare) {
           isi = '<div class="section-isi rich-html' + (isKesimpulan ? " section-kesimpulan" : "") + '">' + s.rawHtml + "</div>";
         } else {
           isi = '<div class="' + (s.bare ? "section-isi section-isi-bare" : "section-isi") + (isKesimpulan ? " section-kesimpulan" : "") + (isIcdo && !s.bare ? " section-icdo" : "") + '">' + s.items.map((it, i) => {
@@ -1077,7 +1078,7 @@ var __morbis_feature = (() => {
             const isDoubleDash = mk?.[0] === "--";
             const isSingleDash = mk !== null && /^[-•–—*]$/.test(mk[0]);
             const isSubDash = hasRomanSibling && parsed.indentLevel === 0 && isSingleDash;
-            const effectiveIndent = isTripleDash ? hasRomanSibling ? 3 : 2 : isDoubleDash ? hasRomanSibling ? 2 : 1 : isSubDash ? 1 : parsed.indentLevel;
+            const effectiveIndent = s.bare || isIcdo ? 0 : isTripleDash ? hasRomanSibling ? 3 : 2 : isDoubleDash ? hasRomanSibling ? 2 : 1 : isSubDash ? 1 : parsed.indentLevel;
             const indentStyle = effectiveIndent > 0 ? ` style="margin-left:${effectiveIndent * 2.8}ch;"` : "";
             const isIntro = !mk && /:\s*$/.test(itemText) && i + 1 < s.items.length && !!splitListMarker(s.items[i + 1]) && s.para.includes(i + 1) || !!paraCls && !mk;
             const hasNumberedSibling = s.items.some((sibling) => {
@@ -1504,6 +1505,17 @@ var __morbis_feature = (() => {
             font-weight: bold;
         }
 
+        /* Samakan bobot bold antar section. <b>/<strong> di dalam section
+           yang sudah bold memakai bolder bawaan browser sehingga naik ke
+           900 (Saran/ICD-O), sedangkan Kesimpulan dari rich editor tetap
+           700 \u2014 terlihat berbeda. Paksa semuanya 700 (format baku PA). */
+        .section-kesimpulan :is(b, strong),
+        .section-icdo :is(b, strong),
+        .section-isi-bare :is(b, strong),
+        .section-catatan :is(b, strong) {
+            font-weight: bold;
+        }
+
         /* Isi ICD-O yang dirender server DENGAN judul section sendiri:
            menyatu dengan Catatan/Saran \u2192 ikut grup Isi yang sama
            (user 2026-11-06), selalu bold.
@@ -1546,13 +1558,13 @@ var __morbis_feature = (() => {
         /* Item tanpa penomoran dalam section yang punya penomoran (mis.
            "Diterima 2 buah jaringan..." di Makroskopik) ikut terindent
            agar sejajar dengan teks setelah Romawi. */
-        .section-isi:has(.item-list.has-marker) .item-list:not(.has-marker) {
+        .section-isi:not(.section-isi-bare):has(.item-list.has-marker) .item-list:not(.has-marker) {
             padding-left: 2.8ch;
         }
 
         /* Baris pengantar / paragraf baru setelah baris kosong \u2192 rata kiri. */
-        .section-isi:has(.item-list.has-marker) .item-list.item-intro,
-        .section-isi:has(.item-list.has-marker) .item-list.item-flush {
+        .section-isi:not(.section-isi-bare):has(.item-list.has-marker) .item-list.item-intro,
+        .section-isi:not(.section-isi-bare):has(.item-list.has-marker) .item-list.item-flush {
             padding-left: 0;
         }
 
