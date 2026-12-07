@@ -303,13 +303,31 @@ var __morbis_bg = (() => {
       },
       antrianPoliklinikDisplay: {
         enabled: true,
-        allowedRoles: ["admin", "pendaftaran", "casemix", "kasir", "dokter", "apotek", "labor", "igd"],
+        allowedRoles: [
+          "admin",
+          "pendaftaran",
+          "casemix",
+          "kasir",
+          "dokter",
+          "apotek",
+          "labor",
+          "igd"
+        ],
         name: "Papan Antrian Poliklinik (per Poli)",
         description: "Ubah display antrian poliklinik jadi kartu per poli: nomor panggilan dominan, tab/filter, sisa antrian, rotasi TV opsional, nama pasien disamarkan"
       },
       ketersediaanBedDisplay: {
         enabled: true,
-        allowedRoles: ["admin", "pendaftaran", "casemix", "kasir", "dokter", "apotek", "labor", "igd"],
+        allowedRoles: [
+          "admin",
+          "pendaftaran",
+          "casemix",
+          "kasir",
+          "dokter",
+          "apotek",
+          "labor",
+          "igd"
+        ],
         name: "Papan Ketersediaan Bed",
         description: "Tampilan publik ketersediaan tempat tidur: ringkasan kapasitas, status tersedia/terbatas/penuh, filter, dan pembaruan otomatis"
       },

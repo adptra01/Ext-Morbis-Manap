@@ -9,8 +9,13 @@
 
 ## 2026-12-07
 
+### ✨ feat
+
+- mark Readmisi & Pulang Sendiri di M-KLAIM + hint deteksi otomatis (`97b6a0f`)
+
 ### 🐛 fix
 
+- jangan salah map field RS ke nama pasien saat override cetak PA (`3400ce7`)
 - bullet bertingkat tampil seperti Word + indent manual > (`28f09f0`)
 
 ## 2026-12-05
@@ -2472,4 +2477,4 @@
 
 - first commit (`a943d05`)
 
-<!-- changelog-upto: 28f09f0cb5054c4b6ad8ef73e42e9027221cf7bf -->
+<!-- changelog-upto: 97b6a0f27b739e0f68d703f55eab477898afc590 -->
