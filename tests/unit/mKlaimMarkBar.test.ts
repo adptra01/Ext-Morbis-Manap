@@ -5,6 +5,7 @@ import {
   detailTriggerLabel,
   hasLegacyMarkButton,
   marksSignature,
+  readRowHints,
   readRowMarks,
   triggerLabel,
 } from '../../src/features/shared/mKlaimMarkBar.js';
@@ -51,6 +52,8 @@ describe('mKlaimMarkBar — gate aktif/nonaktif', () => {
       'mKlaimMarks',
       'mKlaimMarks',
       'mKlaimMarks',
+      'mKlaimMarks',
+      'mKlaimMarks',
     ]);
   });
 
@@ -60,6 +63,8 @@ describe('mKlaimMarkBar — gate aktif/nonaktif', () => {
       'labor',
       'radiologi',
       'batal-berobat',
+      'readmisi',
+      'pulang-sendiri',
       'pre-op',
       'telaah',
       'partial',
@@ -73,7 +78,7 @@ describe('mKlaimMarkBar — gate aktif/nonaktif', () => {
 });
 
 describe('mKlaimMarkBar — baca mark dari tombol lama', () => {
-  it('membaca ke-6 mark', () => {
+  it('membaca ke-8 mark', () => {
     const all = Object.fromEntries(MARK_DEFS.map((d) => [d.key, true]));
     expect(readRowMarks(rowWithMarks(all))).toEqual(MARK_DEFS.map((d) => d.key));
   });
@@ -85,6 +90,21 @@ describe('mKlaimMarkBar — baca mark dari tombol lama', () => {
 
   it('baris tanpa mark menghasilkan array kosong', () => {
     expect(readRowMarks(rowWithMarks({}))).toEqual([]);
+  });
+
+  it('membaca hint otomatis dari data-ext-mk-hint', () => {
+    const row = {
+      querySelector(selector: string) {
+        const def = MARK_DEFS.find((d) => d.button === selector);
+        if (!def || def.key !== 'readmisi') return null;
+        return {
+          getAttribute: (name: string) => (name === 'data-ext-mk-hint' ? 'true' : null),
+          classList: { contains: () => false },
+        };
+      },
+    } as unknown as HTMLTableRowElement;
+    expect(readRowHints(row)).toEqual(['readmisi']);
+    expect(readRowMarks(row)).toEqual([]);
   });
 });
 

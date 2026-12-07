@@ -1,8 +1,9 @@
 /**
  * mKlaimMarkBar — satu UI mark untuk seluruh tabel M-KLAIM.
  *
- * Menggantikan 6 tombol per baris (Labor/Radiologi/Batal Berobat/Pre-op/
- * Telaah/Partial) dengan 1 tombol pemicu + 1 popover bersama + multi-chip.
+ * Menggantikan 8 tombol per baris (Labor/Radiologi/Batal Berobat/Readmisi/
+ * Pulang Sendiri/Pre-op/Telaah/Partial) dengan 1 tombol pemicu + 1 popover
+ * bersama + multi-chip.
  * Tombol lama sengaja DIBIARKAN di DOM (disembunyikan CSS) karena engine
  * masing-masing fitur masih memakainya untuk toggle + sinkron pusat — cukup
  * dikirimi `.click()` dari popover. Jadi tidak ada duplikasi logika simpan.
@@ -48,6 +49,22 @@ export const MARK_DEFS: MarkDef[] = [
     label: 'Batal Berobat',
     badge: 'BATAL BEROBAT',
     button: 'button.ext-mk-btn[data-ext-mk="batal-berobat"]',
+    stateAttr: 'data-ext-mk-marked',
+    configKey: 'mKlaimMarks',
+  },
+  {
+    key: 'readmisi',
+    label: 'Readmisi',
+    badge: 'READMISI',
+    button: 'button.ext-mk-btn[data-ext-mk="readmisi"]',
+    stateAttr: 'data-ext-mk-marked',
+    configKey: 'mKlaimMarks',
+  },
+  {
+    key: 'pulang-sendiri',
+    label: 'Pulang Sendiri',
+    badge: 'PULANG SENDIRI',
+    button: 'button.ext-mk-btn[data-ext-mk="pulang-sendiri"]',
     stateAttr: 'data-ext-mk-marked',
     configKey: 'mKlaimMarks',
   },
@@ -113,6 +130,10 @@ table tbody tr .ext-partial-btn:not(.ext-partial-large),
 .ext-chip[data-type="labor"]         { background:#e0f2fe;color:#0369a1;border:1px solid #bae6fd; }
 .ext-chip[data-type="radiologi"]     { background:#fef3c7;color:#b45309;border:1px solid #fde68a; }
 .ext-chip[data-type="batal-berobat"] { background:#fee2e2;color:#b91c1c;border:1px solid #fecaca; }
+.ext-chip[data-type="readmisi"]       { background:#ffedd5;color:#c2410c;border:1px solid #fed7aa; }
+.ext-chip[data-type="pulang-sendiri"] { background:#ccfbf1;color:#0f766e;border:1px solid #99f6e4; }
+.ext-chip.hint { border-style:dashed !important; opacity:.8; }
+.ext-pop-hint { margin-left:auto; font-size:10px; font-style:italic; color:#94a3b8; }
 .ext-chip[data-type="pre-op"]        { background:#f3e8ff;color:#7e22ce;border:1px solid #e9d5ff; }
 .ext-chip[data-type="telaah"]        { background:#dcfce7;color:#15803d;border:1px solid #bbf7d0; }
 .ext-chip[data-type="partial"]       { background:#f1f5f9;color:#334155;border:1px solid #cbd5e1; }
@@ -132,6 +153,8 @@ tr.ext-has-marks > td:first-child { box-shadow:inset 3px 0 0 #64748b; }
 .ext-pop-dot[data-type="labor"]         { background:#0284c7; }
 .ext-pop-dot[data-type="radiologi"]     { background:#d97706; }
 .ext-pop-dot[data-type="batal-berobat"] { background:#dc2626; }
+.ext-pop-dot[data-type="readmisi"]       { background:#ea580c; }
+.ext-pop-dot[data-type="pulang-sendiri"] { background:#0d9488; }
 .ext-pop-dot[data-type="pre-op"]        { background:#7c3aed; }
 .ext-pop-dot[data-type="telaah"]        { background:#16a34a; }
 .ext-pop-dot[data-type="partial"]       { background:#64748b; }
@@ -169,6 +192,38 @@ export function readRowMarks(row: HTMLTableRowElement, defs: MarkDef[] = MARK_DE
     if (attr === 'true' || btn.classList.contains('active')) out.push(def.key);
   }
   return out;
+}
+
+/** Baca hint deteksi otomatis (bukan mark) dari tombol legacy pada satu baris. */
+export function readRowHints(row: HTMLTableRowElement, defs: MarkDef[] = MARK_DEFS): string[] {
+  const out: string[] = [];
+  for (const def of defs) {
+    const btn = row.querySelector<HTMLElement>(def.button);
+    if (btn && btn.getAttribute('data-ext-mk-hint') === 'true') out.push(def.key);
+  }
+  return out;
+}
+
+/** Tandai item popover yang terdeteksi otomatis (belum tercentang) dengan teks kecil. */
+function syncPopoverHintTags(
+  popover: HTMLElement,
+  hintKeys: ReadonlySet<string>,
+  checkedKeys: ReadonlySet<string>,
+): void {
+  popover.querySelectorAll<HTMLElement>('[data-ext-pop]').forEach((label) => {
+    const key = label.getAttribute('data-ext-pop') ?? '';
+    let tag = label.querySelector<HTMLElement>('.ext-pop-hint');
+    if (hintKeys.has(key) && !checkedKeys.has(key)) {
+      if (!tag) {
+        tag = document.createElement('span');
+        tag.className = 'ext-pop-hint';
+        tag.textContent = 'terdeteksi';
+        label.appendChild(tag);
+      }
+    } else {
+      tag?.remove();
+    }
+  });
 }
 
 /** Label tombol tunggal di footer detail. */
@@ -249,12 +304,22 @@ export function startMarkBar(enabledKeys: ReadonlySet<string>): void {
       wrap.className = 'ext-chips-wrap';
       cell.appendChild(wrap);
     }
-    const html = marks
-      .map((key) => {
-        const def = defs.find((d) => d.key === key);
-        return def ? `<span class="ext-chip" data-type="${def.key}">${def.badge}</span>` : '';
-      })
-      .join('');
+    const hints = readRowHints(row, defs).filter((key) => !marks.includes(key));
+    const html =
+      marks
+        .map((key) => {
+          const def = defs.find((d) => d.key === key);
+          return def ? `<span class="ext-chip" data-type="${def.key}">${def.badge}</span>` : '';
+        })
+        .join('') +
+      hints
+        .map((key) => {
+          const def = defs.find((d) => d.key === key);
+          return def
+            ? `<span class="ext-chip hint" data-type="${def.key}" title="Terdeteksi otomatis — buka + Mark untuk menandai">${def.badge}?</span>`
+            : '';
+        })
+        .join('');
     if (wrap.innerHTML !== html) wrap.innerHTML = html;
     row.classList.toggle('ext-has-marks', marks.length > 0);
   }
@@ -271,8 +336,9 @@ export function startMarkBar(enabledKeys: ReadonlySet<string>): void {
         if (!id) continue; // baris klaim tanpa id_visit tak bisa disinkronkan
         const marks = readRowMarks(row, defs);
         ensureTrigger(row, id); // idempoten — tahan redraw DataTables
-        if (cache.get(id) === marksSignature(marks)) continue;
-        cache.set(id, marksSignature(marks));
+        const sig = marksSignature(marks) + ';h:' + marksSignature(readRowHints(row, defs));
+        if (cache.get(id) === sig) continue;
+        cache.set(id, sig);
         paint(row, marks);
       }
     });
@@ -295,6 +361,7 @@ export function startMarkBar(enabledKeys: ReadonlySet<string>): void {
     popover.querySelectorAll<HTMLInputElement>('input[type="checkbox"]').forEach((cb) => {
       cb.checked = marks.includes(cb.value);
     });
+    syncPopoverHintTags(popover, new Set(readRowHints(row, defs)), new Set(marks));
     popover.classList.add('open');
     const rect = trigger.getBoundingClientRect();
     const width = popover.offsetWidth;
@@ -319,7 +386,10 @@ export function startMarkBar(enabledKeys: ReadonlySet<string>): void {
     // Optimistic: chip langsung berubah; engine lama yang menangani POST.
     const marks = readRowMarks(activeRow, defs).filter((x) => x !== def.key);
     if (cb.checked) marks.push(def.key);
-    cache.set(rowId(activeRow), marksSignature(marks));
+    cache.set(
+      rowId(activeRow),
+      marksSignature(marks) + ';h:' + marksSignature(readRowHints(activeRow, defs)),
+    );
     paint(activeRow, marks);
     if (legacy && !('disabled' in legacy && (legacy as HTMLButtonElement).disabled)) {
       (legacy as HTMLButtonElement).click();
@@ -446,6 +516,16 @@ export function startDetailMarkBar(enabledKeys: ReadonlySet<string>): void {
     popover.querySelectorAll<HTMLInputElement>('input[type="checkbox"]').forEach((cb) => {
       cb.checked = marks.includes(cb.value);
     });
+    const hintKeys = new Set(
+      defs
+        .filter(
+          (d) =>
+            document.querySelector<HTMLElement>(d.button)?.getAttribute('data-ext-mk-hint') ===
+            'true',
+        )
+        .map((d) => d.key),
+    );
+    syncPopoverHintTags(popover, hintKeys, new Set(marks));
     popover.classList.add('open');
     const rect = trigger.getBoundingClientRect();
     const w = popover.offsetWidth;
@@ -492,6 +572,7 @@ export function startDetailMarkBar(enabledKeys: ReadonlySet<string>): void {
     attributes: true,
     attributeFilter: [
       'data-ext-mk-marked',
+      'data-ext-mk-hint',
       'data-ext-preop-marked',
       'data-ext-telaah-marked',
       'data-ext-partial-marked',

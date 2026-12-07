@@ -10,6 +10,8 @@ const MARK_MODULES = new Set([
   'laborMarker',
   'radiologiMarker',
   'batalBerobatMarker',
+  'readmisiMarker',
+  'pulangSendiriMarker',
 ]);
 
 declare global {

@@ -259,14 +259,32 @@ const DEFAULT_CONFIG: ExtensionConfig = {
     },
     antrianPoliklinikDisplay: {
       enabled: true,
-      allowedRoles: ['admin', 'pendaftaran', 'casemix', 'kasir', 'dokter', 'apotek', 'labor', 'igd'],
+      allowedRoles: [
+        'admin',
+        'pendaftaran',
+        'casemix',
+        'kasir',
+        'dokter',
+        'apotek',
+        'labor',
+        'igd',
+      ],
       name: 'Papan Antrian Poliklinik (per Poli)',
       description:
         'Ubah display antrian poliklinik jadi kartu per poli: nomor panggilan dominan, tab/filter, sisa antrian, rotasi TV opsional, nama pasien disamarkan',
     },
     ketersediaanBedDisplay: {
       enabled: true,
-      allowedRoles: ['admin', 'pendaftaran', 'casemix', 'kasir', 'dokter', 'apotek', 'labor', 'igd'],
+      allowedRoles: [
+        'admin',
+        'pendaftaran',
+        'casemix',
+        'kasir',
+        'dokter',
+        'apotek',
+        'labor',
+        'igd',
+      ],
       name: 'Papan Ketersediaan Bed',
       description:
         'Tampilan publik ketersediaan tempat tidur: ringkasan kapasitas, status tersedia/terbatas/penuh, filter, dan pembaruan otomatis',
@@ -334,7 +352,7 @@ const DEFAULT_CONFIG: ExtensionConfig = {
       allowedRoles: ['casemix', 'admin'],
       name: 'Mark M-KLAIM',
       description:
-        'Tandai pasien (Pre-op, Telaah, Partial, Labor, Radiologi, Batal) di list + footer klaim, sinkron lintas-PC',
+        'Tandai pasien (Pre-op, Telaah, Partial, Labor, Radiologi, Batal, Readmisi, Pulang Sendiri) di list + footer klaim, sinkron lintas-PC',
     },
     mKlaimVerifLog: {
       enabled: true,
@@ -633,6 +651,8 @@ chrome.runtime.onMessage.addListener(
             'laborMarker',
             'radiologiMarker',
             'batalBerobatMarker',
+            'readmisiMarker',
+            'pulangSendiriMarker',
           ]);
           const raw = validated.key as string;
           const key = MARK_KEYS.has(raw) ? 'mKlaimMarks' : raw;

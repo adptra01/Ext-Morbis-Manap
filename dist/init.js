@@ -57,7 +57,9 @@ var __morbis_init = (() => {
     "partialBerkas",
     "laborMarker",
     "radiologiMarker",
-    "batalBerobatMarker"
+    "batalBerobatMarker",
+    "readmisiMarker",
+    "pulangSendiriMarker"
   ]);
   async function initExtension() {
     window.log("Menginisialisasi Open Detail Extension (Modular)");

@@ -130,7 +130,9 @@ var __morbis_core = (() => {
     "partialBerkas",
     "laborMarker",
     "radiologiMarker",
-    "batalBerobatMarker"
+    "batalBerobatMarker",
+    "readmisiMarker",
+    "pulangSendiriMarker"
   ]);
   function isFeatureAllowed(featureKey, role) {
     const key = MARK_MODULES.has(featureKey) ? "mKlaimMarks" : featureKey;

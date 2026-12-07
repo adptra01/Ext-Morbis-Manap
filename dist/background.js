@@ -371,7 +371,7 @@ var __morbis_bg = (() => {
         enabled: true,
         allowedRoles: ["casemix", "admin"],
         name: "Mark M-KLAIM",
-        description: "Tandai pasien (Pre-op, Telaah, Partial, Labor, Radiologi, Batal) di list + footer klaim, sinkron lintas-PC"
+        description: "Tandai pasien (Pre-op, Telaah, Partial, Labor, Radiologi, Batal, Readmisi, Pulang Sendiri) di list + footer klaim, sinkron lintas-PC"
       },
       mKlaimVerifLog: {
         enabled: true,
@@ -610,7 +610,9 @@ var __morbis_bg = (() => {
               "partialBerkas",
               "laborMarker",
               "radiologiMarker",
-              "batalBerobatMarker"
+              "batalBerobatMarker",
+              "readmisiMarker",
+              "pulangSendiriMarker"
             ]);
             const raw = validated.key;
             const key = MARK_KEYS.has(raw) ? "mKlaimMarks" : raw;

@@ -206,6 +206,13 @@ var __morbis_feature = (() => {
     }
     return out;
   }
+  async function fetchResumeCentral(idVisit, tipe, fetcher = fetch) {
+    if (!idVisit) return [];
+    const q = "/api/reports/resume-history?id_visit=" + encodeURIComponent(idVisit) + (tipe ? "&tipe=" + tipe : "");
+    const j = await getJson(q, fetcher);
+    if (!j?.ok || !Array.isArray(j.data)) return [];
+    return j.data;
+  }
   var CASEMIX_BASE_FALLBACK, BASE_OVERRIDE_KEY, BATCH_MAX, CENTRAL_TIMEOUT_MS, CASEMIX_ALLOWED_HOSTS, CASEMIX_ALLOWED_SUFFIX, CASEMIX_HTTPS_REQUIRED, CASEMIX_HTTP_ALLOWED_HOSTS, CASEMIX_HTTPS_LOCK_REASON, pinnedFallbackBase;
   var init_casemixApi = __esm({
     "src/features/shared/casemixApi.ts"() {
@@ -2140,6 +2147,22 @@ var __morbis_feature = (() => {
       configKey: "mKlaimMarks"
     },
     {
+      key: "readmisi",
+      label: "Readmisi",
+      badge: "READMISI",
+      button: 'button.ext-mk-btn[data-ext-mk="readmisi"]',
+      stateAttr: "data-ext-mk-marked",
+      configKey: "mKlaimMarks"
+    },
+    {
+      key: "pulang-sendiri",
+      label: "Pulang Sendiri",
+      badge: "PULANG SENDIRI",
+      button: 'button.ext-mk-btn[data-ext-mk="pulang-sendiri"]',
+      stateAttr: "data-ext-mk-marked",
+      configKey: "mKlaimMarks"
+    },
+    {
       key: "pre-op",
       label: "Pre-op",
       badge: "PRE-OP",
@@ -2198,6 +2221,10 @@ table tbody tr .ext-partial-btn:not(.ext-partial-large),
 .ext-chip[data-type="labor"]         { background:#e0f2fe;color:#0369a1;border:1px solid #bae6fd; }
 .ext-chip[data-type="radiologi"]     { background:#fef3c7;color:#b45309;border:1px solid #fde68a; }
 .ext-chip[data-type="batal-berobat"] { background:#fee2e2;color:#b91c1c;border:1px solid #fecaca; }
+.ext-chip[data-type="readmisi"]       { background:#ffedd5;color:#c2410c;border:1px solid #fed7aa; }
+.ext-chip[data-type="pulang-sendiri"] { background:#ccfbf1;color:#0f766e;border:1px solid #99f6e4; }
+.ext-chip.hint { border-style:dashed !important; opacity:.8; }
+.ext-pop-hint { margin-left:auto; font-size:10px; font-style:italic; color:#94a3b8; }
 .ext-chip[data-type="pre-op"]        { background:#f3e8ff;color:#7e22ce;border:1px solid #e9d5ff; }
 .ext-chip[data-type="telaah"]        { background:#dcfce7;color:#15803d;border:1px solid #bbf7d0; }
 .ext-chip[data-type="partial"]       { background:#f1f5f9;color:#334155;border:1px solid #cbd5e1; }
@@ -2217,6 +2244,8 @@ tr.ext-has-marks > td:first-child { box-shadow:inset 3px 0 0 #64748b; }
 .ext-pop-dot[data-type="labor"]         { background:#0284c7; }
 .ext-pop-dot[data-type="radiologi"]     { background:#d97706; }
 .ext-pop-dot[data-type="batal-berobat"] { background:#dc2626; }
+.ext-pop-dot[data-type="readmisi"]       { background:#ea580c; }
+.ext-pop-dot[data-type="pulang-sendiri"] { background:#0d9488; }
 .ext-pop-dot[data-type="pre-op"]        { background:#7c3aed; }
 .ext-pop-dot[data-type="telaah"]        { background:#16a34a; }
 .ext-pop-dot[data-type="partial"]       { background:#64748b; }
@@ -2239,6 +2268,30 @@ tr.ext-has-marks > td:first-child { box-shadow:inset 3px 0 0 #64748b; }
       if (attr === "true" || btn.classList.contains("active")) out.push(def.key);
     }
     return out;
+  }
+  function readRowHints(row, defs = MARK_DEFS) {
+    const out = [];
+    for (const def of defs) {
+      const btn = row.querySelector(def.button);
+      if (btn && btn.getAttribute("data-ext-mk-hint") === "true") out.push(def.key);
+    }
+    return out;
+  }
+  function syncPopoverHintTags(popover, hintKeys, checkedKeys) {
+    popover.querySelectorAll("[data-ext-pop]").forEach((label) => {
+      const key2 = label.getAttribute("data-ext-pop") ?? "";
+      let tag = label.querySelector(".ext-pop-hint");
+      if (hintKeys.has(key2) && !checkedKeys.has(key2)) {
+        if (!tag) {
+          tag = document.createElement("span");
+          tag.className = "ext-pop-hint";
+          tag.textContent = "terdeteksi";
+          label.appendChild(tag);
+        }
+      } else {
+        tag?.remove();
+      }
+    });
   }
   function detailTriggerLabel(count) {
     return count > 0 ? `TANDAI (${count})` : "TANDAI";
@@ -2299,9 +2352,13 @@ tr.ext-has-marks > td:first-child { box-shadow:inset 3px 0 0 #64748b; }
         wrap.className = "ext-chips-wrap";
         cell.appendChild(wrap);
       }
+      const hints = readRowHints(row, defs).filter((key2) => !marks.includes(key2));
       const html = marks.map((key2) => {
         const def = defs.find((d) => d.key === key2);
         return def ? `<span class="ext-chip" data-type="${def.key}">${def.badge}</span>` : "";
+      }).join("") + hints.map((key2) => {
+        const def = defs.find((d) => d.key === key2);
+        return def ? `<span class="ext-chip hint" data-type="${def.key}" title="Terdeteksi otomatis \u2014 buka + Mark untuk menandai">${def.badge}?</span>` : "";
       }).join("");
       if (wrap.innerHTML !== html) wrap.innerHTML = html;
       row.classList.toggle("ext-has-marks", marks.length > 0);
@@ -2317,8 +2374,9 @@ tr.ext-has-marks > td:first-child { box-shadow:inset 3px 0 0 #64748b; }
           if (!id) continue;
           const marks = readRowMarks(row, defs);
           ensureTrigger(row, id);
-          if (cache.get(id) === marksSignature(marks)) continue;
-          cache.set(id, marksSignature(marks));
+          const sig = marksSignature(marks) + ";h:" + marksSignature(readRowHints(row, defs));
+          if (cache.get(id) === sig) continue;
+          cache.set(id, sig);
           paint(row, marks);
         }
       });
@@ -2339,6 +2397,7 @@ tr.ext-has-marks > td:first-child { box-shadow:inset 3px 0 0 #64748b; }
       popover.querySelectorAll('input[type="checkbox"]').forEach((cb) => {
         cb.checked = marks.includes(cb.value);
       });
+      syncPopoverHintTags(popover, new Set(readRowHints(row, defs)), new Set(marks));
       popover.classList.add("open");
       const rect = trigger.getBoundingClientRect();
       const width = popover.offsetWidth;
@@ -2356,7 +2415,10 @@ tr.ext-has-marks > td:first-child { box-shadow:inset 3px 0 0 #64748b; }
       const legacy = activeRow.querySelector(def.button);
       const marks = readRowMarks(activeRow, defs).filter((x) => x !== def.key);
       if (cb.checked) marks.push(def.key);
-      cache.set(rowId(activeRow), marksSignature(marks));
+      cache.set(
+        rowId(activeRow),
+        marksSignature(marks) + ";h:" + marksSignature(readRowHints(activeRow, defs))
+      );
       paint(activeRow, marks);
       if (legacy && !("disabled" in legacy && legacy.disabled)) {
         legacy.click();
@@ -2459,6 +2521,12 @@ body.ext-detail-marks button.ext-preop-btn.ext-preop-large { display:none !impor
       popover.querySelectorAll('input[type="checkbox"]').forEach((cb) => {
         cb.checked = marks.includes(cb.value);
       });
+      const hintKeys = new Set(
+        defs.filter(
+          (d) => document.querySelector(d.button)?.getAttribute("data-ext-mk-hint") === "true"
+        ).map((d) => d.key)
+      );
+      syncPopoverHintTags(popover, hintKeys, new Set(marks));
       popover.classList.add("open");
       const rect = trigger.getBoundingClientRect();
       const w = popover.offsetWidth;
@@ -2501,6 +2569,7 @@ body.ext-detail-marks button.ext-preop-btn.ext-preop-large { display:none !impor
       attributes: true,
       attributeFilter: [
         "data-ext-mk-marked",
+        "data-ext-mk-hint",
         "data-ext-preop-marked",
         "data-ext-telaah-marked",
         "data-ext-partial-marked",
@@ -2667,6 +2736,161 @@ body.ext-detail-marks button.ext-preop-btn.ext-preop-large { display:none !impor
       base(mark) + "/list?ids=" + encodeURIComponent(q)
     );
     return res && res.ok !== false ? res.marks ?? {} : null;
+  }
+
+  // src/features/mKlaimMarks.ts
+  init_casemixApi();
+
+  // src/features/shared/markHints.ts
+  var APS_REGEX = /\baps\b/;
+  var PULANG_SENDIRI_PHRASE = "atas permintaan sendiri";
+  function isPulangSendiriSnap(after) {
+    if (after === null || after === void 0) return false;
+    if (typeof after !== "object") return false;
+    const keadaanKeluar = firstString(after["keadaan_keluar"]);
+    const caraKeluar = firstString(after["cara_keluar"]);
+    if (keadaanKeluar === "31") return true;
+    if (caraKeluar === "167") return true;
+    if (caraKeluar === "35") return true;
+    return hasPulangSendiriText(keadaanKeluar) || hasPulangSendiriText(caraKeluar);
+  }
+  function hasPulangSendiriText(value) {
+    const lower = value.toLowerCase();
+    return lower.includes(PULANG_SENDIRI_PHRASE) || APS_REGEX.test(lower);
+  }
+  function firstString(value) {
+    if (typeof value === "string") return value.trim();
+    if (Array.isArray(value)) {
+      for (const item of value) {
+        if (typeof item === "string") return item.trim();
+      }
+    }
+    return "";
+  }
+  function latestResumeAfter(entries) {
+    if (!Array.isArray(entries)) return null;
+    let bestAfter = null;
+    let bestTime = 0;
+    let found = false;
+    for (const entry of entries) {
+      if (entry === null || entry === void 0) continue;
+      const after = entry.after;
+      if (after === null || after === void 0) continue;
+      const waktu = entry.waktu;
+      if (typeof waktu !== "string") continue;
+      const time = Date.parse(waktu);
+      if (Number.isNaN(time)) continue;
+      if (!found || time > bestTime) {
+        found = true;
+        bestTime = time;
+        bestAfter = after;
+      }
+    }
+    return bestAfter;
+  }
+  var MS_PER_DAY = 24 * 60 * 60 * 1e3;
+  function readmisiHintIds(visits, windowDays = 30) {
+    if (!Array.isArray(visits)) return [];
+    const seenIds = /* @__PURE__ */ new Set();
+    const staged = [];
+    for (let order = 0; order < visits.length; order++) {
+      const visit = visits[order];
+      if (visit === null || visit === void 0) continue;
+      const normRaw = visit.norm;
+      const norm = typeof normRaw === "string" ? normRaw.trim() : "";
+      if (!norm) continue;
+      const time = parseVisitDatetime(visit.visitDatetime);
+      if (time === null) continue;
+      const idVisit = typeof visit.idVisit === "string" ? visit.idVisit : "";
+      if (!idVisit) continue;
+      if (seenIds.has(idVisit)) continue;
+      seenIds.add(idVisit);
+      staged.push({ idVisit, norm, time, order });
+    }
+    const windowMs = windowDays * MS_PER_DAY;
+    const byNorm = /* @__PURE__ */ new Map();
+    for (const s of staged) {
+      const list = byNorm.get(s.norm);
+      if (list) list.push(s);
+      else byNorm.set(s.norm, [s]);
+    }
+    const included = /* @__PURE__ */ new Set();
+    for (const list of byNorm.values()) {
+      list.sort((a, b) => a.time - b.time || a.order - b.order);
+      for (let j = 0; j < list.length; j++) {
+        const cur = list[j];
+        if (!cur) continue;
+        for (let k = 0; k < j; k++) {
+          const prev = list[k];
+          if (!prev) continue;
+          if (prev.idVisit === cur.idVisit) continue;
+          if (cur.time - prev.time <= windowMs) {
+            included.add(cur.idVisit);
+            break;
+          }
+        }
+      }
+    }
+    return staged.filter((s) => included.has(s.idVisit)).map((s) => s.idVisit);
+  }
+  function parseVisitDatetime(value) {
+    if (typeof value !== "string") return null;
+    const s = value.trim();
+    if (!s) return null;
+    let match = /^(\d{2})\/(\d{2})\/(\d{4}) (\d{2}):(\d{2})$/.exec(s);
+    if (match) {
+      const day = Number(match[1]);
+      const month = Number(match[2]);
+      const year = Number(match[3]);
+      const hour = Number(match[4]);
+      const minute = Number(match[5]);
+      return buildLocalTimestamp(year, month, day, hour, minute, 0);
+    }
+    match = /^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2}):(\d{2})$/.exec(s);
+    if (match) {
+      const year = Number(match[1]);
+      const month = Number(match[2]);
+      const day = Number(match[3]);
+      const hour = Number(match[4]);
+      const minute = Number(match[5]);
+      const second = Number(match[6]);
+      return buildLocalTimestamp(year, month, day, hour, minute, second);
+    }
+    const isoDate = /^(\d{4})-(\d{2})-(\d{2})T/.exec(s);
+    if (isoDate) {
+      const year = Number(isoDate[1]);
+      const month = Number(isoDate[2]);
+      const day = Number(isoDate[3]);
+      if (!isValidCalendarDate(year, month, day)) return null;
+      const t = Date.parse(s);
+      return Number.isNaN(t) ? null : t;
+    }
+    return null;
+  }
+  function buildLocalTimestamp(year, month, day, hour, minute, second) {
+    if (!isValidCalendarDate(year, month, day)) return null;
+    if (!isValidTimeOfDay(hour, minute, second)) return null;
+    const d = new Date(2e3, 0, 1, 12, 0, 0, 0);
+    d.setFullYear(year, month - 1, day);
+    d.setHours(hour, minute, second, 0);
+    return d.getTime();
+  }
+  function isValidCalendarDate(year, month, day) {
+    if (!Number.isInteger(year) || !Number.isInteger(month) || !Number.isInteger(day)) return false;
+    if (month < 1 || month > 12 || day < 1) return false;
+    return day <= daysInMonth(year, month);
+  }
+  function isValidTimeOfDay(hour, minute, second) {
+    return Number.isInteger(hour) && Number.isInteger(minute) && Number.isInteger(second) && hour >= 0 && hour < 24 && minute >= 0 && minute < 60 && second >= 0 && second < 60;
+  }
+  function daysInMonth(year, month) {
+    if (month === 2 && isLeapYear(year)) return 29;
+    const days = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+    const base2 = days[month - 1];
+    return base2 === void 0 ? 0 : base2;
+  }
+  function isLeapYear(year) {
+    return year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
   }
 
   // src/features/mKlaimTelaah.ts
@@ -3385,6 +3609,24 @@ body.ext-detail-marks button.ext-preop-btn.ext-preop-large { display:none !impor
       color: "#b91c1c",
       border: "#fca5a5",
       bg: "#fee2e2"
+    },
+    {
+      key: "readmisiMarker",
+      mark: "readmisi",
+      label: "Readmisi",
+      badge: "READMISI",
+      color: "#ea580c",
+      border: "#fed7aa",
+      bg: "#ffedd5"
+    },
+    {
+      key: "pulangSendiriMarker",
+      mark: "pulang-sendiri",
+      label: "Pulang Sendiri",
+      badge: "PULANG SENDIRI",
+      color: "#0d9488",
+      border: "#99f6e4",
+      bg: "#ccfbf1"
     }
   ];
   var cssInjected = false;
@@ -3529,11 +3771,51 @@ body.ext-detail-marks button.ext-preop-btn.ext-preop-large { display:none !impor
     }, 1e4);
     void logUsage(rt.cfg.key, next ? "mark" : "unmark", true, { idVisit: id });
   }
+  var pulangHintCache = /* @__PURE__ */ new Map();
+  var pulangHintChecked = /* @__PURE__ */ new Set();
+  var pulangHintQueue = [];
+  var pulangHintActive = 0;
+  function pumpPulangHints() {
+    while (pulangHintActive < 3 && pulangHintQueue.length) {
+      const id = pulangHintQueue.shift();
+      if (!id) break;
+      pulangHintActive++;
+      void fetchResumeCentral(id, "ranap").then((entries) => {
+        pulangHintCache.set(id, isPulangSendiriSnap(latestResumeAfter(entries)));
+      }).catch(() => {
+        pulangHintCache.set(id, false);
+      }).finally(() => {
+        pulangHintChecked.add(id);
+        pulangHintActive--;
+        const detailBtn = document.getElementById("ext-mk-detail-pulang-sendiri");
+        if (detailBtn) syncHintAttr(detailBtn, pulangHintCache.get(id) === true);
+        const rt = runtimes["pulangSendiriMarker"];
+        const path = window.location?.pathname ?? "";
+        if (rt && !rt.scanning && !path.includes("/detail")) scanList(rt);
+        pumpPulangHints();
+      });
+    }
+  }
+  function ensurePulangHints(ids) {
+    for (const id of ids) {
+      if (!id || pulangHintChecked.has(id) || pulangHintCache.has(id)) continue;
+      if (!pulangHintQueue.includes(id)) pulangHintQueue.push(id);
+    }
+    pumpPulangHints();
+  }
+  function syncHintAttr(btn, hint) {
+    if (hint) btn.setAttribute("data-ext-mk-hint", "true");
+    else btn.removeAttribute("data-ext-mk-hint");
+  }
   function scanList(rt) {
     if (rt.scanning) return;
     rt.scanning = true;
     try {
       const local = loadMarkMap(rt.cfg.mark);
+      const isReadmisi = rt.cfg.mark === "readmisi";
+      const isPulang = rt.cfg.mark === "pulang-sendiri";
+      const seenBtns = [];
+      const visits = [];
       for (const table of document.querySelectorAll("table")) {
         for (const row of table.querySelectorAll("tbody tr")) {
           if (row.classList.contains("dataTables_empty")) continue;
@@ -3560,7 +3842,27 @@ body.ext-detail-marks button.ext-preop-btn.ext-preop-large { display:none !impor
             paintButton(rt, btn, marked, false);
             paintBadge(rt, row, marked);
           }
+          if (isReadmisi || isPulang) seenBtns.push({ btn, id });
+          if (isReadmisi) {
+            try {
+              const info = extractPatientInfo(row);
+              visits.push({
+                idVisit: id,
+                norm: info?.norm ?? null,
+                visitDatetime: info?.visitDatetime ?? null
+              });
+            } catch {
+              visits.push({ idVisit: id });
+            }
+          }
         }
+      }
+      if (isReadmisi) {
+        const hints = new Set(readmisiHintIds(visits));
+        for (const { btn, id } of seenBtns) syncHintAttr(btn, hints.has(id));
+      } else if (isPulang) {
+        ensurePulangHints(seenBtns.map((x) => x.id));
+        for (const { btn, id } of seenBtns) syncHintAttr(btn, pulangHintCache.get(id) === true);
       }
     } finally {
       rt.scanning = false;
@@ -3604,6 +3906,10 @@ body.ext-detail-marks button.ext-preop-btn.ext-preop-large { display:none !impor
     if (last?.parentNode === footer) footer.insertBefore(btn, last.nextSibling);
     else footer.appendChild(btn);
     paintButton(rt, btn, effective(rt, id, loadMarkMap(rt.cfg.mark)), false);
+    if (rt.cfg.mark === "pulang-sendiri") {
+      ensurePulangHints([id]);
+      syncHintAttr(btn, pulangHintCache.get(id) === true);
+    }
     void fetchMarkBatch(rt.cfg.mark, [id]).then((marks) => {
       if (!marks) return;
       rt.central = marks;

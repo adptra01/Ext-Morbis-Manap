@@ -1,6 +1,7 @@
 /**
- * mKlaimMarks — mark tambahan M-KLAIM (Labor, Radiologi, Batal Berobat).
- * Satu engine generik untuk 3 mark, masing-masing punya toggle config,
+ * mKlaimMarks — mark tambahan M-KLAIM (Labor, Radiologi, Batal Berobat,
+ * Readmisi, Pulang Sendiri).
+ * Satu engine generik untuk 5 mark, masing-masing punya toggle config,
  * tombol + badge di list & footer detail, sinkron pusat lintas-PC.
  */
 import { getMorbisGlobals } from './shared/types.js';
@@ -21,6 +22,13 @@ import {
   type MarkMap,
 } from './shared/markStorage.js';
 import { toggleMarkCentral, fetchMarkBatch, type CentralMark } from './shared/markApi.js';
+import { fetchResumeCentral } from './shared/casemixApi.js';
+import {
+  isPulangSendiriSnap,
+  latestResumeAfter,
+  readmisiHintIds,
+  type VisitHintInput,
+} from './shared/markHints.js';
 import {
   detailIdVisit,
   parseDetailPairs,
@@ -68,6 +76,24 @@ const CONFIGS: MarkConfig[] = [
     color: '#b91c1c',
     border: '#fca5a5',
     bg: '#fee2e2',
+  },
+  {
+    key: 'readmisiMarker',
+    mark: 'readmisi',
+    label: 'Readmisi',
+    badge: 'READMISI',
+    color: '#ea580c',
+    border: '#fed7aa',
+    bg: '#ffedd5',
+  },
+  {
+    key: 'pulangSendiriMarker',
+    mark: 'pulang-sendiri',
+    label: 'Pulang Sendiri',
+    badge: 'PULANG SENDIRI',
+    color: '#0d9488',
+    border: '#99f6e4',
+    bg: '#ccfbf1',
   },
 ];
 
@@ -244,11 +270,62 @@ function toggle(rt: Runtime, id: string, btn: HTMLButtonElement, info?: PatientI
   void logUsage(rt.cfg.key, next ? 'mark' : 'unmark', true, { idVisit: id });
 }
 
+/* ── Auto-hint Readmisi & Pulang Sendiri ──
+ * Hint TIDAK pernah disimpan sebagai mark (lokal/pusat): hanya atribut
+ * `data-ext-mk-hint` pada tombol legacy sebagai sinyal untuk mKlaimMarkBar
+ * menggambar chip "terdeteksi". User tetap harus klik popover untuk menandai. */
+const pulangHintCache = new Map<string, boolean>();
+const pulangHintChecked = new Set<string>();
+const pulangHintQueue: string[] = [];
+let pulangHintActive = 0;
+
+function pumpPulangHints(): void {
+  while (pulangHintActive < 3 && pulangHintQueue.length) {
+    const id = pulangHintQueue.shift();
+    if (!id) break;
+    pulangHintActive++;
+    void fetchResumeCentral(id, 'ranap')
+      .then((entries) => {
+        pulangHintCache.set(id, isPulangSendiriSnap(latestResumeAfter(entries)));
+      })
+      .catch(() => {
+        pulangHintCache.set(id, false);
+      })
+      .finally(() => {
+        pulangHintChecked.add(id);
+        pulangHintActive--;
+        const detailBtn = document.getElementById('ext-mk-detail-pulang-sendiri');
+        if (detailBtn) syncHintAttr(detailBtn, pulangHintCache.get(id) === true);
+        const rt = runtimes['pulangSendiriMarker'];
+        const path = window.location?.pathname ?? '';
+        if (rt && !rt.scanning && !path.includes('/detail')) scanList(rt);
+        pumpPulangHints();
+      });
+  }
+}
+
+function ensurePulangHints(ids: string[]): void {
+  for (const id of ids) {
+    if (!id || pulangHintChecked.has(id) || pulangHintCache.has(id)) continue;
+    if (!pulangHintQueue.includes(id)) pulangHintQueue.push(id);
+  }
+  pumpPulangHints();
+}
+
+function syncHintAttr(btn: HTMLElement, hint: boolean): void {
+  if (hint) btn.setAttribute('data-ext-mk-hint', 'true');
+  else btn.removeAttribute('data-ext-mk-hint');
+}
+
 function scanList(rt: Runtime): void {
   if (rt.scanning) return;
   rt.scanning = true;
   try {
     const local = loadMarkMap(rt.cfg.mark);
+    const isReadmisi = rt.cfg.mark === 'readmisi';
+    const isPulang = rt.cfg.mark === 'pulang-sendiri';
+    const seenBtns: Array<{ btn: HTMLButtonElement; id: string }> = [];
+    const visits: VisitHintInput[] = [];
     for (const table of document.querySelectorAll<HTMLTableElement>('table')) {
       for (const row of table.querySelectorAll<HTMLTableRowElement>('tbody tr')) {
         if (row.classList.contains('dataTables_empty')) continue;
@@ -275,7 +352,27 @@ function scanList(rt: Runtime): void {
           paintButton(rt, btn, marked, false);
           paintBadge(rt, row, marked);
         }
+        if (isReadmisi || isPulang) seenBtns.push({ btn, id });
+        if (isReadmisi) {
+          try {
+            const info = extractPatientInfo(row);
+            visits.push({
+              idVisit: id,
+              norm: info?.norm ?? null,
+              visitDatetime: info?.visitDatetime ?? null,
+            });
+          } catch {
+            visits.push({ idVisit: id });
+          }
+        }
       }
+    }
+    if (isReadmisi) {
+      const hints = new Set(readmisiHintIds(visits));
+      for (const { btn, id } of seenBtns) syncHintAttr(btn, hints.has(id));
+    } else if (isPulang) {
+      ensurePulangHints(seenBtns.map((x) => x.id));
+      for (const { btn, id } of seenBtns) syncHintAttr(btn, pulangHintCache.get(id) === true);
     }
   } finally {
     rt.scanning = false;
@@ -323,6 +420,10 @@ function scanDetail(rt: Runtime): void {
   if (last?.parentNode === footer) footer.insertBefore(btn, last.nextSibling);
   else footer.appendChild(btn);
   paintButton(rt, btn, effective(rt, id, loadMarkMap(rt.cfg.mark)), false);
+  if (rt.cfg.mark === 'pulang-sendiri') {
+    ensurePulangHints([id]);
+    syncHintAttr(btn, pulangHintCache.get(id) === true);
+  }
   void fetchMarkBatch(rt.cfg.mark, [id]).then((marks) => {
     if (!marks) return;
     rt.central = marks;
