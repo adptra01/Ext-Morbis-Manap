@@ -7,6 +7,12 @@
 
 ---
 
+## 2026-12-07
+
+### 🐛 fix
+
+- bullet bertingkat tampil seperti Word + indent manual > (`28f09f0`)
+
 ## 2026-12-05
 
 ### ✨ feat
@@ -15,6 +21,7 @@
 
 ### 🐛 fix
 
+- rapikan bullet bertingkat & hanging indent cetak PA (`542e941`)
 - jangan paksa dash otomatis pada catatan/saran PA (`46add8d`)
 
 ## 2026-12-03
@@ -2465,4 +2472,4 @@
 
 - first commit (`a943d05`)
 
-<!-- changelog-upto: 46add8d44218e9615ec40668ab2ddf8d4f054350 -->
+<!-- changelog-upto: 28f09f0cb5054c4b6ad8ef73e42e9027221cf7bf -->

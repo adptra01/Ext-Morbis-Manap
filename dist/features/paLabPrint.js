@@ -748,7 +748,8 @@ var __morbis_feature = (() => {
           const { val, ctx } = fieldText(el);
           if (!val || val === printVal) return;
           if (!val.toLowerCase().includes(anchor)) return;
-          const score = ctxRe.test(ctx) ? 2 : 0;
+          if (!ctxRe.test(ctx)) return;
+          const score = 2;
           if (score > bestScore) {
             bestScore = score;
             best = val;

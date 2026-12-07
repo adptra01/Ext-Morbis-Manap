@@ -792,7 +792,10 @@ whenFeatureEnabled('paLabPrint', function () {
         const { val, ctx } = fieldText(el);
         if (!val || val === printVal) return;
         if (!val.toLowerCase().includes(anchor)) return;
-        const score = ctxRe.test(ctx) ? 2 : 0;
+        // Wajib konteks cocok (dokter/rs) agar tidak salah ambil field lain
+        // yang kebetulan berbagi token (mis. nama pasien "ABDUL..." vs RS).
+        if (!ctxRe.test(ctx)) return;
+        const score = 2;
         if (score > bestScore) {
           bestScore = score;
           best = val;
