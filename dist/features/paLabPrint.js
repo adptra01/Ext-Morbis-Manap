@@ -186,10 +186,18 @@ var __morbis_feature = (() => {
   var MARKER_RE = /^(---|--|\(?[IVXLC]+[.)]|\d+[.)]|[a-z][.)]|[-•–—*])\s+/i;
   function parseIndentedListLine(rawLine) {
     const leadingSpaces = rawLine.match(/^( +)/)?.[1].length ?? 0;
-    const indentLevel = Math.floor(leadingSpaces / 2);
+    const spaceIndent = Math.floor(leadingSpaces / 2);
+    const afterSpaces = rawLine.slice(spaceIndent * 2);
+    const quoteIndent = afterSpaces.match(/^(>{1,3})\s+(.*)$/);
+    if (quoteIndent) {
+      return {
+        indentLevel: spaceIndent + quoteIndent[1].length,
+        trimmed: quoteIndent[2]
+      };
+    }
     return {
-      indentLevel,
-      trimmed: rawLine.slice(indentLevel * 2)
+      indentLevel: spaceIndent,
+      trimmed: afterSpaces
     };
   }
   function shouldRestoreInitialRomanMarker(items) {
@@ -1051,10 +1059,12 @@ var __morbis_feature = (() => {
               return /^[\dIVXLCa-z]+[.)]\s+/i.test(siblingParsed.trimmed);
             });
             const isPara = s.para.includes(i);
+            const isNestedDash = mk?.[0] === "--" || mk?.[0] === "---";
             const dashOnly = s.items.length === 1 && effectiveIndent === 0 && mk !== null && /^[-•–—*]$/.test(mk[0]) && !hasNumberedSibling;
-            const plain = dashOnly ? stripSideLabel(itemText).replace(/^[-•–—*]+\s*/, "").trim() || mk[1] : itemText;
+            const displayText = isNestedDash ? "- " + (mk?.[1] ?? itemText) : itemText;
+            const plain = dashOnly ? stripSideLabel(itemText).replace(/^[-•–—*]+\s*/, "").trim() || mk[1] : displayText;
             const body = boldAll ? "<b>" + applyInlineMarkdown(esc(plain)) + "</b>" : fmtItem(plain);
-            const isIntro = !mk && /:\s*$/.test(itemText) && i + 1 < s.items.length && !!splitListMarker(s.items[i + 1]) && s.para.includes(i + 1) || isPara && !mk;
+            const isIntro = !mk && (/:\s*$/.test(itemText) && i + 1 < s.items.length && !!splitListMarker(s.items[i + 1]) && s.para.includes(i + 1) || isPara && effectiveIndent === 0);
             const hang = mk && !dashOnly ? `margin-left:${18 + effectiveIndent * 18}pt;text-indent:-18pt;` : effectiveIndent > 0 && !isIntro ? `margin-left:${effectiveIndent * 18}pt;` : "";
             hasilDoc += '<p style="margin:' + (isPara ? "10pt" : "0") + " 0 6pt 0;font-size:" + fs + "pt;line-height:" + lh + ";text-align:justify;" + hang + '">' + body + "</p>";
           });
@@ -1108,15 +1118,17 @@ var __morbis_feature = (() => {
             const isSubDash = hasRomanSibling && parsed.indentLevel === 0 && isSingleDash;
             const effectiveIndent = s.bare || isIcdo ? 0 : isTripleDash ? hasRomanSibling ? 3 : 2 : isDoubleDash ? hasRomanSibling ? 2 : 1 : isSubDash ? 1 : parsed.indentLevel;
             const indentStyle = effectiveIndent > 0 ? ` style="margin-left:${effectiveIndent * 2.8}ch;"` : "";
-            const isIntro = !mk && /:\s*$/.test(itemText) && i + 1 < s.items.length && !!splitListMarker(s.items[i + 1]) && s.para.includes(i + 1) || !!paraCls && !mk;
+            const isIntro = !mk && (/:\s*$/.test(itemText) && i + 1 < s.items.length && !!splitListMarker(s.items[i + 1]) && s.para.includes(i + 1) || !!paraCls && effectiveIndent === 0);
             const hasNumberedSibling = s.items.some((sibling) => {
               const siblingParsed = parseIndentedListLine(sibling);
               return /^[\dIVXLCa-z]+[.)]\s+/i.test(siblingParsed.trimmed);
             });
             const hideSingleBullet = s.items.length === 1 && effectiveIndent === 0 && /^[-•–—*]$/.test(mk?.[0] || "") && !hasNumberedSibling;
             if (mk && !hideSingleBullet) {
+              const isNestedDash = mk[0] === "--" || mk[0] === "---";
+              const displayMarker = isNestedDash ? "-" : mk[0];
               const rest = boldAll ? "<strong>" + applyInlineMarkdown(esc(mk[1])) + "</strong>" : fmtItem(mk[1]);
-              return '<div class="item-list has-marker' + (isSubDash ? " sub-dash" : "") + paraCls + '"' + indentStyle + '><span class="item-marker">' + (boldAll ? "<strong>" + esc(mk[0]) + "</strong>" : esc(mk[0])) + "</span><span>" + rest + "</span></div>";
+              return '<div class="item-list has-marker' + (isSubDash ? " sub-dash" : "") + paraCls + '"' + indentStyle + '><span class="item-marker">' + (boldAll ? "<strong>" + esc(displayMarker) + "</strong>" : esc(displayMarker)) + "</span><span>" + rest + "</span></div>";
             }
             return '<div class="item-list' + paraCls + (isIntro ? " item-intro item-flush" : "") + '"' + indentStyle + ">" + (boldAll ? "<strong>" + applyInlineMarkdown(esc(itemText)) + "</strong>" : fmtItem(itemText)) + "</div>";
           }).join("") + "</div>";
@@ -1583,14 +1595,9 @@ var __morbis_feature = (() => {
             white-space: nowrap;
         }
 
-        /* Item tanpa penomoran dalam section yang punya penomoran (mis.
-           "Diterima 2 buah jaringan..." di Makroskopik) ikut terindent
-           agar sejajar dengan teks setelah Romawi. */
-        .section-isi:not(.section-isi-bare):has(.item-list.has-marker) .item-list:not(.has-marker) {
-            padding-left: 2.8ch;
-        }
-
-        /* Baris pengantar / paragraf baru setelah baris kosong \u2192 rata kiri. */
+        /* Baris tanpa penomoran tetap rata kiri (jangan auto-tab).
+           Untuk geser kanan manual tanpa nomor/poin gunakan sintaks:
+           "> teks" (level 1), ">> teks" (level 2), atau indent spasi. */
         .section-isi:not(.section-isi-bare):has(.item-list.has-marker) .item-list.item-intro,
         .section-isi:not(.section-isi-bare):has(.item-list.has-marker) .item-list.item-flush {
             padding-left: 0;

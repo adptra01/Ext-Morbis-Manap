@@ -667,6 +667,7 @@ whenFeatureEnabled('labHistory', function () {
       '<div class="pa-guide-item"><code>-</code><span>Poin <span class="pa-guide-ex">· - Negative for malignancy</span></span></div>' +
       '<div class="pa-guide-item"><code>--</code><span>Sub-poin <span class="pa-guide-ex">· -- Sub-detail …</span></span></div>' +
       '<div class="pa-guide-item"><code>---</code><span>Sub-sub-poin <span class="pa-guide-ex">· --- Rincian …</span></span></div>' +
+      '<div class="pa-guide-item"><code>&gt;</code><span>Geser kanan tanpa nomor/poin <span class="pa-guide-ex">&rarr; &gt; Teks menjorok</span></span></div>' +
       '</div>' +
       '</div>' +
       '<div class="pa-guide-group">' +

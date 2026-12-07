@@ -1344,25 +1344,27 @@ whenFeatureEnabled('paLabPrint', function () {
           // "1 baris tanpa dash" hanya untuk section yang isinya 1 baris
           // ber-dash. Multi-baris (mis. Mikroskopik 3 poin "- …") tetap
           // pakai marker + hanging indent agar baris lanjutan sejajar.
+          const isNestedDash = mk?.[0] === '--' || mk?.[0] === '---';
           const dashOnly =
             s.items.length === 1 &&
             effectiveIndent === 0 &&
             mk !== null &&
             /^[-•–—*]$/.test(mk[0]) &&
             !hasNumberedSibling;
+          const displayText = isNestedDash ? '- ' + (mk?.[1] ?? itemText) : itemText;
           const plain = dashOnly
             ? stripSideLabel(itemText)
                 .replace(/^[-•–—*]+\s*/, '')
                 .trim() || mk[1]
-            : itemText;
+            : displayText;
           const body = boldAll ? '<b>' + applyInlineMarkdown(esc(plain)) + '</b>' : fmtItem(plain);
           const isIntro =
-            (!mk &&
-              /:\s*$/.test(itemText) &&
+            !mk &&
+            ((/:\s*$/.test(itemText) &&
               i + 1 < s.items.length &&
               !!splitListMarker(s.items[i + 1]) &&
               s.para.includes(i + 1)) ||
-            (isPara && !mk);
+              (isPara && effectiveIndent === 0));
           const hang =
             mk && !dashOnly
               ? `margin-left:${18 + effectiveIndent * 18}pt;text-indent:-18pt;`
@@ -1562,13 +1564,14 @@ whenFeatureEnabled('paLabPrint', function () {
                 // Baris pengantar yang dipisah baris kosong dari item
                 // bernomor berikutnya → rata kiri (tidak ikut indent).
                 // Bila tanpa baris kosong, tetap mengikuti indent item.
+                // Indent manual (> / spasi) tetap dihormati.
                 const isIntro =
-                  (!mk &&
-                    /:\s*$/.test(itemText) &&
+                  !mk &&
+                  ((/:\s*$/.test(itemText) &&
                     i + 1 < s.items.length &&
                     !!splitListMarker(s.items[i + 1]) &&
                     s.para.includes(i + 1)) ||
-                  (!!paraCls && !mk);
+                    (!!paraCls && effectiveIndent === 0));
                 // Section 1 baris ber-dash → tampil polos tanpa "-"
                 // (permintaan user 2026-11-06).
                 const hasNumberedSibling = s.items.some((sibling) => {
@@ -1583,6 +1586,8 @@ whenFeatureEnabled('paLabPrint', function () {
                   /^[-•–—*]$/.test(mk?.[0] || '') &&
                   !hasNumberedSibling;
                 if (mk && !hideSingleBullet) {
+                  const isNestedDash = mk[0] === '--' || mk[0] === '---';
+                  const displayMarker = isNestedDash ? '-' : mk[0];
                   const rest = boldAll
                     ? '<strong>' + applyInlineMarkdown(esc(mk[1])) + '</strong>'
                     : fmtItem(mk[1]);
@@ -1593,7 +1598,7 @@ whenFeatureEnabled('paLabPrint', function () {
                     '"' +
                     indentStyle +
                     '><span class="item-marker">' +
-                    (boldAll ? '<strong>' + esc(mk[0]) + '</strong>' : esc(mk[0])) +
+                    (boldAll ? '<strong>' + esc(displayMarker) + '</strong>' : esc(displayMarker)) +
                     '</span><span>' +
                     rest +
                     '</span></div>'
@@ -2181,14 +2186,9 @@ whenFeatureEnabled('paLabPrint', function () {
             white-space: nowrap;
         }
 
-        /* Item tanpa penomoran dalam section yang punya penomoran (mis.
-           "Diterima 2 buah jaringan..." di Makroskopik) ikut terindent
-           agar sejajar dengan teks setelah Romawi. */
-        .section-isi:not(.section-isi-bare):has(.item-list.has-marker) .item-list:not(.has-marker) {
-            padding-left: 2.8ch;
-        }
-
-        /* Baris pengantar / paragraf baru setelah baris kosong → rata kiri. */
+        /* Baris tanpa penomoran tetap rata kiri (jangan auto-tab).
+           Untuk geser kanan manual tanpa nomor/poin gunakan sintaks:
+           "> teks" (level 1), ">> teks" (level 2), atau indent spasi. */
         .section-isi:not(.section-isi-bare):has(.item-list.has-marker) .item-list.item-intro,
         .section-isi:not(.section-isi-bare):has(.item-list.has-marker) .item-list.item-flush {
             padding-left: 0;

@@ -59,4 +59,11 @@ describe('paList — splitListMarker', () => {
     expect(splitListMarker('1.')).toBeNull();
     expect(splitListMarker('-')).toBeNull();
   });
+
+  it('> / >> jadi indent manual tanpa marker', () => {
+    expect(parseIndentedListLine('> abc')).toEqual({ indentLevel: 1, trimmed: 'abc' });
+    expect(parseIndentedListLine('>> abc')).toEqual({ indentLevel: 2, trimmed: 'abc' });
+    expect(parseIndentedListLine('  > abc')).toEqual({ indentLevel: 2, trimmed: 'abc' });
+    expect(splitListMarker('> abc')).toBeNull();
+  });
 });

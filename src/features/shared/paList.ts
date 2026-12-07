@@ -17,10 +17,19 @@ export function parseIndentedListLine(rawLine: string): {
   trimmed: string;
 } {
   const leadingSpaces = rawLine.match(/^( +)/)?.[1].length ?? 0;
-  const indentLevel = Math.floor(leadingSpaces / 2);
+  const spaceIndent = Math.floor(leadingSpaces / 2);
+  const afterSpaces = rawLine.slice(spaceIndent * 2);
+  // '>' / '>>' / '>>>' = indent manual tanpa nomor/poin (UI cetak PA).
+  const quoteIndent = afterSpaces.match(/^(>{1,3})\s+(.*)$/);
+  if (quoteIndent) {
+    return {
+      indentLevel: spaceIndent + quoteIndent[1].length,
+      trimmed: quoteIndent[2],
+    };
+  }
   return {
-    indentLevel,
-    trimmed: rawLine.slice(indentLevel * 2),
+    indentLevel: spaceIndent,
+    trimmed: afterSpaces,
   };
 }
 
