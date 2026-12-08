@@ -11,7 +11,11 @@
 
 ### ✨ feat
 
-- **mark** — mark M-KLAIM tahan refresh/offline + sinkron pusat + job harian 09:00 (`2e06713`)
+- **mark** — mark M-KLAIM tahan refresh/offline + sinkron pusat + job harian 09:00 (`f9b776b`)
+
+### 🧹 chore
+
+- rebuild dist (mark outbox + job harian 09:00) (`a38730c`)
 
 ## 2026-12-07
 
@@ -2487,4 +2491,4 @@
 
 - first commit (`a943d05`)
 
-<!-- changelog-upto: 2e0671384a366dec6cd5747915bc7787ce176358 -->
+<!-- changelog-upto: dca7240b104811b118909a9bfcdd11cc82612318 -->
