@@ -8,6 +8,9 @@ import {
   markUnmarked,
   clearUnmark,
   collectStaleMark,
+  forgetMark,
+  collectAbsentMarks,
+  reconcileTombstones,
 } from '../../src/features/shared/markStorage.js';
 
 function mem(): { getItem(k: string): string | null; setItem(k: string, v: string): void } {
@@ -52,5 +55,68 @@ describe('markStorage (generic: labor/radiologi/batal-berobat)', () => {
         1000 + 120000,
       ),
     ).toEqual(['1']);
+  });
+
+  it('cerminan pusat tidak boleh menimpa mark milik user', () => {
+    const s = mem();
+    setMark('labor', '1', s, 1000, false);
+    // fromCentral datang belakangan: entry user tidak berubah/turun jadi cermin.
+    setMark('labor', '1', s, 2000, true);
+    expect(loadMarkMap('labor', s, 2000)['1']).toMatchObject({
+      fromCentral: false,
+      markedAt: 1000,
+    });
+  });
+
+  it('cerminan yang sudah ada tidak di-refresh umurnya', () => {
+    const s = mem();
+    setMark('labor', '1', s, 1000, true);
+    setMark('labor', '1', s, 5000, true);
+    expect(loadMarkMap('labor', s, 5000)['1']?.markedAt).toBe(1000);
+  });
+
+  it('forgetMark membuang tanpa tombstone; collectAbsentMarks aman untuk antrean', () => {
+    const s = mem();
+    const now = Date.now();
+    setMark('labor', '1', s, now);
+    setMark('labor', '2', s, now);
+    setMark('labor', '3', s, now);
+    expect(forgetMark('labor', '1', s)).toBe(true);
+    expect(loadMarkMap('labor', s, now)['1']).toBeUndefined();
+    const absent = collectAbsentMarks(
+      loadMarkMap('labor', s, now),
+      () => false,
+      (id) => id === '2', // id 2 masih antre → jangan dibuang
+      now + 120000,
+      60000,
+    );
+    expect(absent).toEqual(['3']);
+  });
+
+  it('collectAbsentMarks menghormati tenggang mark baru', () => {
+    const s = mem();
+    const now = Date.now();
+    setMark('labor', '1', s, now);
+    expect(
+      collectAbsentMarks(
+        loadMarkMap('labor', s, now),
+        () => false,
+        () => false,
+        now,
+        60000,
+      ),
+    ).toEqual([]);
+  });
+
+  it('reconcileTombstones hanya membuang tombstone tanpa mark pusat & tanpa antrean', () => {
+    markUnmarked('labor', '11');
+    markUnmarked('labor', '12');
+    markUnmarked('labor', '13');
+    const removed = reconcileTombstones(
+      'labor',
+      (id) => id === '12', // masih ada di pusat
+      (id) => id === '13', // masih antre kirim
+    );
+    expect(removed).toBe(1);
   });
 });

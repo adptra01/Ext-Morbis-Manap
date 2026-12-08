@@ -18,7 +18,7 @@ REM    [1] Pasang / Perbarui  - policy browser, perlu PC "managed"
 REM    [2] Verifikasi         - cek policy tanpa mengubah apa pun
 REM    [3] Pasang manual      - unpacked, untuk PC tanpa policy
 REM    [4] Uninstall          - hapus policy
-REM    [5] Jadwalkan update   - tarik update harian 05:00
+REM    [5] Jadwalkan update   - tarik update harian 09:00
 REM    [6] Pulihkan policy    - kembalikan dari backup .reg
 REM  pull = mode MESIN untuk tugas terjadwal (tanpa nomor menu,
 REM         dipanggil sebagai "Install_Morbis_Ext.bat pull").
@@ -114,7 +114,7 @@ echo      (butuh 1 klik REFRESH saat ada versi baru).
 echo.
 echo  [4] UNINSTALL           (hapus policy dari semua browser)
 echo.
-echo  [5] JADWALKAN UPDATE     (tarik versi baru tiap hari 05:00)
+echo  [5] JADWALKAN UPDATE     (tarik versi baru tiap hari 09:00)
 echo      Untuk mode [3] saja, jadi Anda tidak perlu
 echo      menjalankan skrip update secara manual.
 echo.
@@ -299,7 +299,7 @@ echo  - chrome://extensions akan menampilkan "Dimuat sebagai
 echo    unpacked" dan extension bisa dinonaktifkan user.
 echo  - Auto-update TIDAK jalan; perlu klik REFRESH di
 echo    chrome://extensions setiap ada versi baru (tugas terjadwal
-echo    sudah menarik file terbaru-nya tiap jam 05:00).
+echo    sudah menarik file terbaru-nya tiap jam 09:00).
 echo.
 pause
 
@@ -334,7 +334,7 @@ echo    (bukan folder di dalam, bukan folder dist)
 echo 3. Pastikan kartu MORBIS Ext muncul, TIDAK ada label "blocked"
 echo 4. Supaya update harian tetap jalan, jalankan mode [5]
 echo    "Jadwalkan update" dari skrip ini (sekali saja).
-echo      Menarik file baru tiap hari 05:00; Anda tetap klik
+echo      Menarik file baru tiap hari 09:00; Anda tetap klik
 echo      REFRESH di chrome://extensions untuk memakainya.
 echo.
 call :Hold
@@ -343,7 +343,7 @@ exit /B 0
 REM ============================================================
 REM  Jalur A - Penjadwal update harian.
 REM  Yang dijadwalkan adalah mode [6] "pull" milik file ini sendiri:
-REM  menarik branch main ke %USERPROFILE%\morbis-ext tiap hari 05:00.
+REM  menarik branch main ke %USERPROFILE%\morbis-ext tiap hari 09:00.
 REM  CATATAN: skrip yang dijalankan task adalah SALINAN file ini di
 REM  %LOCALAPPDATA%\Morbis\morbis-utilitas.bat - bukan installer yang
 REM  sedang berjalan dan bukan file di dalam folder clone. Alasannya,
@@ -359,7 +359,7 @@ echo     RSUD H. ABDUL MANAP
 echo ===================================================
 echo.
 echo Membuat tugas Windows "Morbis Ext Update": setiap hari
-echo pukul 05:00 file di !USERPROFILE!\morbis-ext ditarik
+echo pukul 09:00 file di !USERPROFILE!\morbis-ext ditarik
 echo ulang dari branch main.
 echo.
 echo Syarat:
@@ -380,15 +380,15 @@ if not exist "!TOOL_DIR!" mkdir "!TOOL_DIR!" >nul 2>&1
 copy /Y "%~f0" "!TOOL!" >nul 2>&1
 if not exist "!TOOL!" goto :SCHED_FAIL
 
-"%SystemRoot%\System32\schtasks.exe" /Create /F /TN "Morbis Ext Update" /TR "\"!TOOL!\" pull" /SC DAILY /ST 05:00
+"%SystemRoot%\System32\schtasks.exe" /Create /F /TN "Morbis Ext Update" /TR "\"!TOOL!\" pull" /SC DAILY /ST 09:00
 if errorlevel 1 goto :SCHED_FAIL
 REM Stability "run task as soon as possible after a scheduled start is
 REM missed" TIDAK bisa diset lewat flag schtasks, hanya lewat XML.
-REM Tanpa itu, PC yang mati/hibernate jam 05:00 langsung kehilangan
+REM Tanpa itu, PC yang mati/hibernate jam 09:00 langsung kehilangan
 REM update hari itu - dan tidak ada yang mengetahuinya.
 REM Ekspor task yang baru dibuat, suntik <StartWhenAvailable>true</...>
 REM ke dalam XML, lalu import ulang. Kalau gagal, task tetap ada
-REM dengan jadwal 05:00 (lebih baik daripada tidak ada task sama
+REM dengan jadwal 09:00 (lebih baik daripada tidak ada task sama
 REM sekali), hanya tanpa fitur catch-up.
 set "TASK_TMP=%TEMP%\morbis-task.xml"
 "%SystemRoot%\System32\schtasks.exe" /Query /TN "Morbis Ext Update" /XML > "!TASK_TMP!" 2>nul
@@ -399,19 +399,34 @@ if exist "!TASK_TMP!" (
     if not errorlevel 1 (
         "%SystemRoot%\System32\schtasks.exe" /Create /F /TN "Morbis Ext Update" /XML "!TASK_TMP!" >nul 2>&1
         if errorlevel 1 (
-            echo    CATATAN: catch-up saat terlewat GAGAL di-setup, jadwal 05:00 tetap aktif.
+            echo    CATATAN: catch-up saat terlewat GAGAL di-setup, jadwal 09:00 tetap aktif.
         ) else (
             echo    Catch-up update terlewat: AKTIF
         )
     ) else (
-        echo    CATATAN: catch-up update terlewat GAGAL di-setup, jadwal 05:00 tetap aktif.
+        echo    CATATAN: catch-up update terlewat GAGAL di-setup, jadwal 09:00 tetap aktif.
     )
     del "!TASK_TMP!" >nul 2>&1
 )
 
 echo.
+REM --- Protokol morbisext://update (tombol "Update" di ekstensi) --------
+REM Didaftarkan per-user (HKCU) supaya tidak butuh admin tambahan. Nilai
+REM menunjuk salinan utilitas yang BERTAHAN di %LOCALAPPDATA%\Morbis,
+REM bukan folder clone yang bisa digeser saat pull.
+reg add "HKCU\Software\Classes\morbisext" /ve /t REG_SZ /d "URL:Morbis Ext Update" /f >nul 2>&1
+reg add "HKCU\Software\Classes\morbisext" /v "URL Protocol" /t REG_SZ /d "" /f >nul 2>&1
+reg add "HKCU\Software\Classes\morbisext\shell\open\command" /ve /t REG_SZ /d "cmd /c \"\"!TOOL!\" pull\"" /f >nul 2>&1
+if errorlevel 1 (
+    echo    CATATAN: protokol morbisext://update GAGAL didaftarkan.
+    echo             Tombol Update di ekstensi hanya menampilkan instruksi.
+) else (
+    echo    Tombol Update ekstensi: AKTIF (morbisext://update)
+)
+
+echo.
 echo ===== SUKSES =====
-echo Tugas "Morbis Ext Update" dibuat: tiap hari pukul 05:00.
+echo Tugas "Morbis Ext Update" dibuat: tiap hari pukul 09:00.
 echo File versi baru ditarik otomatis dari branch main.
 echo.
 echo Utilitas tersimpan di:
@@ -423,7 +438,7 @@ echo    setelah file tertarik (ekstensi unpacked tidak bisa
 echo    di-reload otomatis oleh Chromium).
 echo  - Tugas HANYA bisa jalan kalau user sedang LOGGED ON,
 echo    karena kredensial PC tidak disimpan sama sekali.
-echo    Kalau PC menyala SETELAH 05:00, catch-up ("run as soon
+echo    Kalau PC menyala SETELAH 09:00, catch-up ("run as soon
 echo    as possible after a missed start") TIDAK berjalan.
 echo.
 echo    Untuk berjalan tanpa user login sama sekali, task harus
@@ -433,7 +448,7 @@ echo.
 echo Log utilisitas (kirim ke admin kalau ada masalah):
 echo   !LOGFILE!
 echo.
-call :Log "SCHEDULE sukses - task harian 05:00 dibuat"
+call :Log "SCHEDULE sukses - task harian 09:00 dibuat"
 call :Hold
 exit /B 0
 
@@ -1275,7 +1290,7 @@ REM ============================================================
 REM  SUBROUTINE: log_ke_file
 REM
 REM  Awalnya semua output hanya ke console. Untuk mode "pull" yang
-REM  jalan sendiri jam 05:00 lewat schtasks, tidak ada yang melihat
+REM  jalan sendiri jam 09:00 lewat schtasks, tidak ada yang melihat
 REM  console-nya sama sekali - kalau gagal, tidak ada bukti apa pun
 REM  yang bisa dikirim ke admin.
 REM

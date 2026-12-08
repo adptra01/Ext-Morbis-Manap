@@ -34,6 +34,9 @@ export const MessageTypes = {
   // SW fetch bebas PNA/CORS halaman (host_permissions http://*/*) sehingga
   // halaman HTTP publik MORBIS bisa ambil MP3 dari 127.0.0.1:8765.
   TTS_LOCAL: 'TTS_LOCAL',
+  // Antrean mark durable: konten meminta SW mengirim sekarang (bukan
+  // menunggu alarm). SW menjawab {sent, failed, pending}.
+  MARKS_FLUSH: 'MARKS_FLUSH',
 } as const;
 
 export type MessageType = (typeof MessageTypes)[keyof typeof MessageTypes];
@@ -80,6 +83,9 @@ type RequestMap = {
   // TTS local: content script → background → 127.0.0.1:8765/tts → MP3 bytes
   TTS_LOCAL: { type: 'TTS_LOCAL'; text: string };
 
+  // Kirim antrean mark sekarang (idempoten).
+  MARKS_FLUSH: { type: 'MARKS_FLUSH' };
+
   // Batch actions
   BATCH_UPLOAD_ACTION: { type: 'BATCH_UPLOAD_ACTION'; payload: unknown };
   BATCH_DELETE_ACTION: { type: 'BATCH_DELETE_ACTION'; payload: unknown };
@@ -110,6 +116,7 @@ type ResponseMap = {
   PROXY_FETCH: { success: boolean; html?: string; error?: string };
   QUEUE_API: { ok: boolean; status?: number; contentType?: string; data?: unknown; error?: string };
   TTS_LOCAL: { ok: boolean; mime?: string; data?: string; reason?: string };
+  MARKS_FLUSH: { ok: boolean; sent?: number; failed?: number; pending?: number; error?: string };
 };
 
 export function sendMessage<T extends MessageType>(

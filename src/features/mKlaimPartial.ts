@@ -318,10 +318,14 @@ function scanListRows(): void {
         b.addEventListener('click', (e) => {
           e.preventDefault();
           e.stopPropagation();
+          // Id + baris LIVE saat klik (baris dipakai ulang DataTables).
+          const liveId = b.getAttribute('data-ext-partial-btn') || '';
+          if (!liveId) return;
+          const liveRow = (b.closest('tr') as HTMLTableRowElement | null) ?? row;
           try {
-            void togglePartial(id, b, extractPatientInfo(row));
+            void togglePartial(liveId, b, extractPatientInfo(liveRow));
           } catch {
-            void togglePartial(id, b);
+            void togglePartial(liveId, b);
           }
         });
       }

@@ -93,9 +93,45 @@ export function isAllowedCasemixBase(url: string): boolean {
 export function resolveCasemixBase(): string {
   try {
     const ov = localStorage.getItem(BASE_OVERRIDE_KEY);
-    if (ov && isAllowedCasemixBase(ov)) return ov.replace(/\/+$/, '');
+    if (ov && isAllowedCasemixBase(ov)) {
+      const clean = ov.replace(/\/+$/, '');
+      mirrorBaseOverride(clean);
+      return clean;
+    }
   } catch {
     /* ignore */
+  }
+  return CASEMIX_BASE_FALLBACK;
+}
+
+/**
+ * Cermin override base ke chrome.storage.local. Service worker TIDAK punya
+ * localStorage halaman, jadi tanpa cermin ini antrean mark bisa terkirim ke
+ * server fallback yang salah saat PC memakai base override.
+ */
+function mirrorBaseOverride(value: string): void {
+  try {
+    const local = globalThis.chrome?.storage?.local;
+    if (local) void local.set({ [BASE_OVERRIDE_KEY]: value });
+  } catch {
+    /* bukan konteks extension — abaikan */
+  }
+}
+
+/**
+ * Base efektif untuk service worker (tanpa localStorage). Prioritas: cermin
+ * override di chrome.storage.local (bila masih di allowlist) → fallback.
+ */
+export async function resolveCasemixBaseForBackground(): Promise<string> {
+  try {
+    const local = globalThis.chrome?.storage?.local;
+    if (local) {
+      const raw = (await local.get(BASE_OVERRIDE_KEY)) as Record<string, unknown>;
+      const ov = raw?.[BASE_OVERRIDE_KEY];
+      if (typeof ov === 'string' && isAllowedCasemixBase(ov)) return ov.replace(/\/+$/, '');
+    }
+  } catch {
+    /* abaikan — pakai fallback */
   }
   return CASEMIX_BASE_FALLBACK;
 }
@@ -329,6 +365,35 @@ export function postFireForget(
       /* pusat tak terjangkau — data lokal tetap aman, antrean migrasi mengunggah nanti */
     })
     .finally(() => globalThis.clearTimeout(t));
+}
+
+/**
+ * POST yang mengembalikan status HTTP (bukan fire-and-forget). Dipakai
+ * antrean mark durable: 2xx = ACK, 400/422 = ditolak permanen, null/
+ * lainnya = coba lagi nanti. Tidak pernah "menelan" kegagalan.
+ */
+export async function postCentralStatus(
+  path: string,
+  payload: Record<string, unknown>,
+  fetcher: typeof fetch = fetch,
+): Promise<number | null> {
+  if (casemixTransportBlockReason()) return null;
+  try {
+    const res = await requestCentral(
+      path,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify(payload),
+        keepalive: true,
+        credentials: 'omit',
+      },
+      fetcher,
+    );
+    return res ? res.status : null;
+  } catch {
+    return null; // offline/timeout — antrean mencoba lagi
+  }
 }
 
 /* ── Pre-op ── */

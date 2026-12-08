@@ -477,11 +477,15 @@ function scanListRows(): void {
         b.addEventListener('click', (e) => {
           e.preventDefault();
           e.stopPropagation();
+          // Id + baris LIVE saat klik (baris dipakai ulang DataTables).
+          const liveId = b.getAttribute('data-ext-telaah-btn') || '';
+          if (!liveId) return;
+          const liveRow = (b.closest('tr') as HTMLTableRowElement | null) ?? row;
           // Info segar dari baris saat klik (bukan saat scan).
           try {
-            void toggleTelaah(id, b, extractPatientInfo(row));
+            void toggleTelaah(liveId, b, extractPatientInfo(liveRow));
           } catch {
-            void toggleTelaah(id, b);
+            void toggleTelaah(liveId, b);
           }
         });
       }

@@ -14,7 +14,14 @@ export interface MarkItem {
 export type MarkMap = Record<string, MarkItem>;
 
 const TTL_MS = 30 * 24 * 60 * 60 * 1000;
-const TOMBSTONE_MS = 30000;
+/**
+ * Tombstone unmark TIDAK lagi 30 detik. Dulu setelah 30 dtk mark pusat boleh
+ * menang lagi sehingga mark "hidup sendiri" bila POST unmark belum sampai
+ * (offline / PC mati). Sekarang tombstone bertahan sampai ada bukti dari
+ * server: ACK unmark, atau refresh pusat yang sukses menunjukkan mark sudah
+ * tidak ada DAN antrean sudah kosong (lihat reconcileTombstones / applyCentral).
+ */
+const TOMBSTONE_MS = TTL_MS;
 
 const key = (mark: string): string => 'morbis_mark_' + mark + '_markers';
 
@@ -143,6 +150,14 @@ export function setMark(
   fromCentral = false,
 ): void {
   const map = loadMarkMap(mark, s, now);
+  const existing = map[idVisit];
+  // Mark hasil klik user TIDAK boleh "diturunkan" jadi cerminan pusat —
+  // kalau diturunkan, rekonsiliasi berikutnya bisa menghapus mark milik
+  // user hanya karena PC lain belum melihatnya.
+  if (fromCentral && existing && !existing.fromCentral) return;
+  // Cerminan yang sudah ada tidak di-refresh markedAt-nya: umur entry
+  // dipakai tenggang rekonsiliasi (mark basi harus bisa kedaluwarsa).
+  if (fromCentral && existing) return;
   map[idVisit] = { idVisit, markedAt: now, fromCentral };
   saveMarkMap(mark, map, s);
 }
@@ -191,4 +206,67 @@ export function forgetMarkCentral(
   delete map[idVisit];
   saveMarkMap(mark, map, s);
   return true;
+}
+
+/**
+ * Lupakan mark lokal TANPA antre unmark. Dipakai rekonsiliasi: mark itu
+ * sudah tidak ada di pusat (PC lain meng-unmark) atau memang basi, jadi
+ * tidak ada yang perlu dikirim. Berbeda dari `removeMark` yang menulis
+ * tombstone + antrean.
+ */
+export function forgetMark(mark: string, idVisit: string, s: Store | null = store()): boolean {
+  const map = loadMarkMap(mark, s);
+  if (!(idVisit in map)) return false;
+  delete map[idVisit];
+  saveMarkMap(mark, map, s);
+  return true;
+}
+
+/**
+ * Id lokal yang harus dibuang karena tidak ada di pusat DAN tidak punya
+ * antrean kirim. Dua sumber:
+ * - entry `fromCentral` (dulu ditarik dari pusat) → PC lain meng-unmark;
+ * - entry klik user yang sudah lewat tenggang & sudah terkirim (ACK) →
+ *   berarti PC lain meng-unmark setelah itu; tanpa ini unmark lintas-PC
+ *   tidak pernah sampai ke PC ini.
+ * Entry yang masih punya antrean (termasuk saat offline) SELALU aman.
+ */
+export function collectAbsentMarks(
+  map: MarkMap,
+  centralHas: (id: string) => boolean,
+  hasPending: (id: string) => boolean,
+  now = Date.now(),
+  graceMs = RECONCILE_GRACE_MS,
+): string[] {
+  const out: string[] = [];
+  for (const [id, item] of Object.entries(map)) {
+    if (!item) continue;
+    if (centralHas(id)) continue;
+    if (hasPending(id)) continue;
+    if (now - item.markedAt < graceMs) continue; // baru dibuat — beri kesempatan
+    out.push(id);
+  }
+  return out;
+}
+
+/**
+ * Buang tombstone yang sudah tidak relevan: mark TIDAK ada di pusat dan
+ * TIDAK ada di antrean. Tanpa ini tombstone unmark bertahan 30 hari dan
+ * menutupi mark baru yang sah dari PC lain.
+ * Mengembalikan jumlah yang dibuang.
+ */
+export function reconcileTombstones(
+  mark: string,
+  centralHas: (id: string) => boolean,
+  hasPending: (id: string) => boolean,
+): number {
+  const unmarks = loadUnmarks(mark);
+  let removed = 0;
+  for (const id of Object.keys(unmarks)) {
+    if (centralHas(id) || hasPending(id)) continue;
+    delete unmarks[id];
+    removed++;
+  }
+  if (removed > 0) saveUnmarks(mark, unmarks);
+  return removed;
 }

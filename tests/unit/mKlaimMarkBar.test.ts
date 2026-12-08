@@ -7,6 +7,7 @@ import {
   marksSignature,
   readRowHints,
   readRowMarks,
+  readRowOutbox,
   triggerLabel,
 } from '../../src/features/shared/mKlaimMarkBar.js';
 
@@ -28,6 +29,21 @@ describe('mKlaimMarkBar — state diffing', () => {
   it('signature stabil walau urutan mark berbeda', () => {
     expect(marksSignature(['labor', 'pre-op'])).toBe(marksSignature(['pre-op', 'labor']));
     expect(marksSignature([])).toBe('');
+  });
+
+  it('membaca status antrean kirim dari tombol legacy', () => {
+    const row = {
+      querySelector(selector: string) {
+        if (selector !== 'button.ext-mk-btn[data-ext-mk="readmisi"]') return null;
+        return { getAttribute: (n: string) => (n === 'data-ext-outbox' ? 'pending' : null) };
+      },
+    } as unknown as HTMLTableRowElement;
+    expect(readRowOutbox(row)).toEqual({ readmisi: 'pending' });
+  });
+
+  it('baris tanpa tombol legacy → status antrean kosong', () => {
+    const row = { querySelector: () => null } as unknown as HTMLTableRowElement;
+    expect(readRowOutbox(row)).toEqual({});
   });
 });
 

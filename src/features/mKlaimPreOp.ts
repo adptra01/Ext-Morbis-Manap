@@ -532,8 +532,15 @@ function ensurePreOpButton(row: HTMLTableRowElement, idVisit: string): HTMLButto
   }
   if (!actionCell) return null;
 
-  let btn = row.querySelector<HTMLButtonElement>(`button[data-ext-preop-btn="${idVisit}"]`);
-  if (btn) return btn;
+  // Tombol dicari TANPA id: DataTables memakai ulang <tr>, jadi tombol lama
+  // bisa kini menempel di baris pasien lain. Dulu pencarian per-id membuat
+  // tombol duplikat + handler ber-id basi (mark salah pasien / hilang).
+  let btn = row.querySelector<HTMLButtonElement>('button.ext-preop-btn');
+  if (btn) {
+    if (btn.getAttribute('data-ext-preop-btn') !== idVisit)
+      btn.setAttribute('data-ext-preop-btn', idVisit);
+    return btn;
+  }
 
   btn = document.createElement('button');
   btn.type = 'button';
@@ -543,34 +550,44 @@ function ensurePreOpButton(row: HTMLTableRowElement, idVisit: string): HTMLButto
   btn.addEventListener('click', (e) => {
     e.preventDefault();
     e.stopPropagation();
+    // Id LIVE dari tombol (bukan closure scan) — baris bisa sudah dipakai
+    // ulang untuk pasien lain setelah DataTables redraw.
+    const liveId = btn.getAttribute('data-ext-preop-btn') || '';
+    if (!liveId) return;
     // Cegah klik ganda selama kirim ke pusat (tombol juga di-disable).
-    if (_pendingToggle.has(idVisit) || btn.disabled) return;
+    if (_pendingToggle.has(liveId) || btn.disabled) return;
 
-    const info = extractPatientInfo(row);
+    const liveRow = (btn.closest('tr') as HTMLTableRowElement | null) ?? row;
+    const info = extractPatientInfo(liveRow);
     // Status SAAT INI = status yang terlihat user (lokal + pusat), bukan
     // hanya lokal: tanda milik PC lain tak ada di localStorage, sehingga
     // toggle berbasis lokal akan menandai ulang saat user mau membatalkan.
-    const nextState = !effectiveMarked(idVisit, loadPreOpMap());
-    if (nextState) setPreOp(idVisit, info);
-    else removePreOp(idVisit);
-    if (nextState) delete _localUnmarkAt[idVisit];
-    else _localUnmarkAt[idVisit] = Date.now();
+    const nextState = !effectiveMarked(liveId, loadPreOpMap());
+    if (nextState) setPreOp(liveId, info);
+    else removePreOp(liveId);
+    if (nextState) delete _localUnmarkAt[liveId];
+    else _localUnmarkAt[liveId] = Date.now();
 
     // Optimistic UI seketika, lalu kunci tombol + spinner sampai pusat merespons.
-    updateRowVisual(row, idVisit, nextState, badgeCellFor(row));
-    _pendingToggle.add(idVisit);
+    updateRowVisual(liveRow, liveId, nextState, badgeCellFor(liveRow));
+    _pendingToggle.add(liveId);
     paintPending(btn);
     const settle = () => {
-      _pendingToggle.delete(idVisit);
+      _pendingToggle.delete(liveId);
       try {
-        updateRowVisual(row, idVisit, effectiveMarked(idVisit, loadPreOpMap()), badgeCellFor(row));
+        updateRowVisual(
+          liveRow,
+          liveId,
+          effectiveMarked(liveId, loadPreOpMap()),
+          badgeCellFor(liveRow),
+        );
       } catch {
         /* baris sudah hilang dari DOM (redraw) — scan berikut yang urus */
       }
     };
     try {
       void Promise.resolve(
-        togglePreOpCentral(idVisit, nextState, {
+        togglePreOpCentral(liveId, nextState, {
           norm: info.norm,
           nama: info.nama,
           noReg: info.noReg,
@@ -584,10 +601,10 @@ function ensurePreOpButton(row: HTMLTableRowElement, idVisit: string): HTMLButto
     }
     // Pengaman: server lambat/mati pun kunci dibuka maksimal segini.
     window.setTimeout(() => {
-      if (_pendingToggle.has(idVisit)) settle();
+      if (_pendingToggle.has(liveId)) settle();
     }, PENDING_FALLBACK_MS);
     void logUsage('mKlaimPreOp', nextState ? 'mark_preop' : 'unmark_preop', true, {
-      idVisit,
+      idVisit: liveId,
       norm: info.norm,
       nama: info.nama,
     });

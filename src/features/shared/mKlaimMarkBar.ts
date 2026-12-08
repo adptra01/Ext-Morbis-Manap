@@ -133,6 +133,9 @@ table tbody tr .ext-partial-btn:not(.ext-partial-large),
 .ext-chip[data-type="readmisi"]       { background:#ffedd5;color:#c2410c;border:1px solid #fed7aa; }
 .ext-chip[data-type="pulang-sendiri"] { background:#ccfbf1;color:#0f766e;border:1px solid #99f6e4; }
 .ext-chip.hint { border-style:dashed !important; opacity:.8; }
+/* Status antrean kirim: belum terkirim = putus-putus, ditolak = merah. */
+.ext-chip[data-outbox="pending"] { border-style:dashed; opacity:.9; }
+.ext-chip[data-outbox="failed"] { background:#fee2e2 !important;color:#b91c1c !important;border-color:#dc2626 !important;cursor:pointer; }
 .ext-pop-hint { margin-left:auto; font-size:10px; font-style:italic; color:#94a3b8; }
 .ext-chip[data-type="pre-op"]        { background:#f3e8ff;color:#7e22ce;border:1px solid #e9d5ff; }
 .ext-chip[data-type="telaah"]        { background:#dcfce7;color:#15803d;border:1px solid #bbf7d0; }
@@ -190,6 +193,24 @@ export function readRowMarks(row: HTMLTableRowElement, defs: MarkDef[] = MARK_DE
     if (!btn) continue;
     const attr = btn.getAttribute(def.stateAttr);
     if (attr === 'true' || btn.classList.contains('active')) out.push(def.key);
+  }
+  return out;
+}
+
+/**
+ * Status antrean kirim per mark dari tombol legacy (`data-ext-outbox`).
+ * Dipakai chip supaya user tahu mark belum sampai pusat (offline) atau
+ * ditolak server — bukan diam-diam hilang setelah refresh.
+ */
+export function readRowOutbox(
+  row: HTMLTableRowElement,
+  defs: MarkDef[] = MARK_DEFS,
+): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const def of defs) {
+    const btn = row.querySelector<HTMLElement>(def.button);
+    const state = btn?.getAttribute('data-ext-outbox');
+    if (state) out[def.key] = state;
   }
   return out;
 }
@@ -265,15 +286,24 @@ export function startMarkBar(enabledKeys: ReadonlySet<string>): void {
     .join('');
   document.body.appendChild(popover);
 
-  const cache = new Map<string, string>();
+  /**
+   * Cache signature per NODE baris (WeakMap), bukan per id_visit.
+   * DataTables memakai ulang <tr> untuk pasien lain; cache per-id membuat
+   * baris baru dianggap "sudah digambar" → chip hilang setelah pindah
+   * halaman/refresh. Signature juga memuat id, jadi id yang berubah pada
+   * node yang sama selalu memicu repaint.
+   */
+  const cache = new WeakMap<HTMLTableRowElement, string>();
   let activeRow: HTMLTableRowElement | null = null;
   let frame = 0;
 
+  /** id_visit dari tombol legacy yang saat ini menempel di baris (live). */
   function rowId(row: HTMLTableRowElement): string {
-    const known = row.getAttribute('data-ext-mark-row-id');
-    if (known) return known;
     const btn = row.querySelector<HTMLElement>(defs.map((d) => d.button).join(','));
-    if (!btn) return '';
+    if (!btn) {
+      row.removeAttribute('data-ext-mark-row-id');
+      return '';
+    }
     const attrs = [
       btn.getAttribute('data-ext-mk-id'),
       btn.getAttribute('data-ext-preop-btn'),
@@ -281,7 +311,10 @@ export function startMarkBar(enabledKeys: ReadonlySet<string>): void {
       btn.getAttribute('data-ext-partial-btn'),
     ];
     const id = attrs.find((x) => !!x) || '';
-    if (id) row.setAttribute('data-ext-mark-row-id', id);
+    // Atribut hanya cermin untuk debugging — selalu ditimpa dengan id live.
+    if (id && row.getAttribute('data-ext-mark-row-id') !== id)
+      row.setAttribute('data-ext-mark-row-id', id);
+    else if (!id) row.removeAttribute('data-ext-mark-row-id');
     return id;
   }
 
@@ -294,7 +327,11 @@ export function startMarkBar(enabledKeys: ReadonlySet<string>): void {
     btn.classList.toggle('has-count', count > 0);
   }
 
-  function paint(row: HTMLTableRowElement, marks: string[]): void {
+  function paint(
+    row: HTMLTableRowElement,
+    marks: string[],
+    outbox: Record<string, string> = {},
+  ): void {
     updateTriggerBadge(row, marks.length);
     const cell = badgeCellFor(row);
     if (!cell) return;
@@ -304,24 +341,38 @@ export function startMarkBar(enabledKeys: ReadonlySet<string>): void {
       wrap.className = 'ext-chips-wrap';
       cell.appendChild(wrap);
     }
+    // Chip mark yang sudah aktif + chip hint (terdeteksi, belum ditandai).
     const hints = readRowHints(row, defs).filter((key) => !marks.includes(key));
-    const html =
-      marks
-        .map((key) => {
-          const def = defs.find((d) => d.key === key);
-          return def ? `<span class="ext-chip" data-type="${def.key}">${def.badge}</span>` : '';
-        })
-        .join('') +
-      hints
-        .map((key) => {
-          const def = defs.find((d) => d.key === key);
-          return def
-            ? `<span class="ext-chip hint" data-type="${def.key}" title="Terdeteksi otomatis — buka + Mark untuk menandai">${def.badge}?</span>`
+    const chip = (key: string, hint: boolean): string => {
+      const def = defs.find((d) => d.key === key);
+      if (!def) return '';
+      const state = outbox[key];
+      const attrs = `data-type="${def.key}"` + (state ? ` data-outbox="${state}"` : '');
+      if (hint) {
+        return `<span class="ext-chip hint" ${attrs} title="Terdeteksi otomatis — buka + Mark untuk menandai">${def.badge}?</span>`;
+      }
+      const title =
+        state === 'failed'
+          ? 'Gagal terkirim ke pusat — klik untuk coba ulang'
+          : state === 'pending'
+            ? 'Menunggu terkirim ke pusat (otomatis, tahan offline)'
             : '';
-        })
-        .join('');
+      const titleAttr = title ? ` title="${title}"` : '';
+      return `<span class="ext-chip" ${attrs}${titleAttr}>${def.badge}</span>`;
+    };
+    const html =
+      marks.map((key) => chip(key, false)).join('') + hints.map((key) => chip(key, true)).join('');
     if (wrap.innerHTML !== html) wrap.innerHTML = html;
     row.classList.toggle('ext-has-marks', marks.length > 0);
+  }
+
+  /** Ada bagian UI yang hilang/ketinggalan walau signature belum berubah. */
+  function needsRepaint(row: HTMLTableRowElement, marks: string[]): boolean {
+    const trigger = row.querySelector<HTMLElement>('.ext-mark-trigger');
+    if (!trigger) return true;
+    if (trigger.textContent !== triggerLabel(marks.length)) return true;
+    if (marks.length > 0 && !row.querySelector('.ext-chips-wrap')) return true;
+    return false;
   }
 
   /** Diff + rAF: hanya baris yang benar-benar berubah yang disentuh. */
@@ -335,24 +386,43 @@ export function startMarkBar(enabledKeys: ReadonlySet<string>): void {
         const id = rowId(row);
         if (!id) continue; // baris klaim tanpa id_visit tak bisa disinkronkan
         const marks = readRowMarks(row, defs);
-        ensureTrigger(row, id); // idempoten — tahan redraw DataTables
-        const sig = marksSignature(marks) + ';h:' + marksSignature(readRowHints(row, defs));
-        if (cache.get(id) === sig) continue;
-        cache.set(id, sig);
-        paint(row, marks);
+        const outbox = readRowOutbox(row, defs);
+        const created = ensureTrigger(row, id);
+        const sig =
+          id +
+          '|' +
+          marksSignature(marks) +
+          ';h:' +
+          marksSignature(readRowHints(row, defs)) +
+          ';o:' +
+          Object.keys(outbox)
+            .sort()
+            .map((k) => k + '=' + outbox[k])
+            .join(',');
+        if (!created && !needsRepaint(row, marks) && cache.get(row) === sig) continue;
+        cache.set(row, sig);
+        paint(row, marks, outbox);
       }
     });
   }
 
-  function ensureTrigger(row: HTMLTableRowElement, id: string): void {
+  function ensureTrigger(row: HTMLTableRowElement, id: string): boolean {
     const cell = row.cells[row.cells.length - 1];
-    if (!cell || cell.querySelector('.ext-mark-trigger')) return;
+    if (!cell) return false;
+    const existing = cell.querySelector<HTMLButtonElement>('.ext-mark-trigger');
+    if (existing) {
+      // Baris dipakai ulang DataTables: id tombol harus ikut pasien sekarang.
+      if (existing.getAttribute('data-ext-mark-trigger') !== id)
+        existing.setAttribute('data-ext-mark-trigger', id);
+      return false;
+    }
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'ext-mark-trigger';
     btn.textContent = '+ Mark';
     btn.setAttribute('data-ext-mark-trigger', id);
     cell.appendChild(btn);
+    return true;
   }
 
   function openPopover(row: HTMLTableRowElement, trigger: HTMLElement): void {
@@ -383,22 +453,35 @@ export function startMarkBar(enabledKeys: ReadonlySet<string>): void {
     const def = defs.find((d) => d.key === cb.value);
     if (!def) return;
     const legacy = activeRow.querySelector<HTMLElement>(def.button);
-    // Optimistic: chip langsung berubah; engine lama yang menangani POST.
+    // Optimistic: chip langsung berubah; engine lama yang menangani simpan.
     const marks = readRowMarks(activeRow, defs).filter((x) => x !== def.key);
     if (cb.checked) marks.push(def.key);
-    cache.set(
-      rowId(activeRow),
-      marksSignature(marks) + ';h:' + marksSignature(readRowHints(activeRow, defs)),
-    );
-    paint(activeRow, marks);
     if (legacy && !('disabled' in legacy && (legacy as HTMLButtonElement).disabled)) {
       (legacy as HTMLButtonElement).click();
     }
+    // Engine legacy menulis status secara sinkron → baca ulang DOM; kalau
+    // tombolnya tidak ada, pakai hasil optimistis.
+    const liveMarks = legacy ? readRowMarks(activeRow, defs) : marks;
+    cache.delete(activeRow);
+    paint(activeRow, liveMarks, readRowOutbox(activeRow, defs));
     activeRow.querySelector<HTMLButtonElement>('.ext-mark-trigger')?.focus();
   });
 
   document.addEventListener('click', (e) => {
     const target = e.target as HTMLElement;
+    // Chip "gagal terkirim" = tombol kirim ulang (tanpa membuka Mark).
+    const failedChip = target.closest<HTMLElement>('.ext-chip[data-outbox="failed"]');
+    if (failedChip) {
+      e.preventDefault();
+      e.stopPropagation();
+      document.dispatchEvent(new CustomEvent('ext:marks-outbox-retry'));
+      const row = failedChip.closest('tr');
+      if (row) {
+        cache.delete(row);
+        scan();
+      }
+      return;
+    }
     const trigger = target.closest<HTMLElement>('.ext-mark-trigger');
     if (trigger) {
       e.preventDefault();

@@ -4,6 +4,9 @@ import type { MessagePayload } from './types.js';
 import { createLogger } from './shared/logger';
 import { buildTtsUrl, sanitizeTtsText } from './features/shared/casemixApi.js';
 import { saveDossier } from './features/shared/printDossier.js';
+import { flushMarkOutbox } from './features/shared/markOutboxFlush.js';
+import { runDailyJob, DAILY_LAST_KEY } from './features/shared/dailyJob.js';
+import { nextNineAm, isDailyRunDue } from './features/shared/updateCheck.js';
 
 const log = createLogger('Background');
 
@@ -1018,6 +1021,21 @@ chrome.runtime.onMessage.addListener(
         return true;
       }
 
+      case 'MARKS_FLUSH': {
+        // Konten minta antrean mark dikirim sekarang (setelah klik). SW juga
+        // mengirim sendiri lewat alarm 1 menit + startup, jadi ini optimasi
+        // latensi — bukan satu-satunya jalur.
+        (async () => {
+          try {
+            const result = await flushMarkOutbox();
+            sendResponse({ ok: true, ...result });
+          } catch (e) {
+            sendResponse({ ok: false, error: e instanceof Error ? e.message : String(e) });
+          }
+        })();
+        return true;
+      }
+
       default:
         return false;
     }
@@ -1026,23 +1044,98 @@ chrome.runtime.onMessage.addListener(
 
 // --- Persistence Engine (Protocol 2) ---
 const HEARTBEAT_INTERVAL = 1; // minutes
+const DAILY_ALARM = 'morbis-daily';
+const DAILY_HOUR = 9;
 
-chrome.runtime.onInstalled.addListener(function () {
+/** Jadwalkan job harian berikutnya pada 09:00 lokal. */
+function scheduleDailyAlarm(): void {
+  try {
+    chrome.alarms.create(DAILY_ALARM, { when: nextNineAm() });
+    log.log('Daily alarm scheduled at', DAILY_HOUR + ':00');
+  } catch (e) {
+    log.error('scheduleDailyAlarm failed:', e);
+  }
+}
+
+function createBaseAlarms(): void {
   chrome.alarms.create('morbis-heartbeat', { periodInMinutes: HEARTBEAT_INTERVAL });
   chrome.alarms.create('morbis-state-sync', { periodInMinutes: 5 });
-  log.log('Heartbeat and state-sync alarms registered');
+}
+
+async function lastDailyRun(): Promise<number | null> {
+  try {
+    const raw = (await chrome.storage.local.get(DAILY_LAST_KEY)) as Record<string, unknown>;
+    const v = raw?.[DAILY_LAST_KEY];
+    return typeof v === 'number' ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Catch-up: PC mati/Chrome tertutup saat 09:00 → jalankan begitu browser
+ * hidup lagi (sekali per hari, tidak mengulang tiap SW bangun).
+ */
+async function maybeRunDailyCatchUp(): Promise<void> {
+  try {
+    if (!isDailyRunDue(await lastDailyRun())) return;
+    log.log('Daily catch-up: job 09:00 terlewat, menjalankan sekarang');
+    const r = await runDailyJob();
+    log.log('Daily catch-up selesai:', JSON.stringify(r.flushed), 'prefetch:', r.prefetched);
+  } catch (e) {
+    log.error('Daily catch-up gagal:', e);
+  }
+}
+
+/** Pastikan alarm inti ada walau SW restart / onInstalled tak jalan. */
+async function ensureAlarms(): Promise<void> {
+  try {
+    const [heartbeat, daily] = await Promise.all([
+      chrome.alarms.get('morbis-heartbeat'),
+      chrome.alarms.get(DAILY_ALARM),
+    ]);
+    if (!heartbeat) createBaseAlarms();
+    if (!daily) scheduleDailyAlarm();
+  } catch (e) {
+    log.error('ensureAlarms failed:', e);
+  }
+}
+
+chrome.runtime.onInstalled.addListener(function () {
+  createBaseAlarms();
+  scheduleDailyAlarm();
+  // Kirim antrean sisa (mis. tab ditutup sebelum respons server).
+  void flushMarkOutbox().catch(() => {});
+  void maybeRunDailyCatchUp();
+  log.log('Alarms registered (heartbeat, state-sync, daily 09:00)');
+});
+
+chrome.runtime.onStartup.addListener(function () {
+  createBaseAlarms();
+  scheduleDailyAlarm();
+  void flushMarkOutbox().catch(() => {});
+  void maybeRunDailyCatchUp();
 });
 
 chrome.alarms.onAlarm.addListener(function (alarm) {
   if (alarm.name === 'morbis-heartbeat') {
     log.log('Heartbeat: SW alive');
+    // Retry antrean mark tiap menit (backoff per-entry dihormati).
+    void flushMarkOutbox().catch(() => {});
   }
   if (alarm.name === 'morbis-state-sync') {
     syncStateToSession().catch(function () {});
     // TTS cache auto-hapus: entri >12 jam dibuang tiap 5 menit.
     ttsCacheSweep().catch(function () {});
   }
+  if (alarm.name === DAILY_ALARM) {
+    void runDailyJob()
+      .catch((e) => log.error('Daily job gagal:', e))
+      .finally(() => scheduleDailyAlarm());
+  }
 });
+
+void ensureAlarms();
 
 async function syncStateToSession(): Promise<void> {
   try {

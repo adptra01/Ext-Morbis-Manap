@@ -633,7 +633,16 @@ describe('Install_Morbis_Ext.bat - penjadwal update digabung sebagai mode', () =
     expect(body).toMatch(
       /"%SystemRoot%\\System32\\schtasks\.exe" \/Create \/F \/TN "Morbis Ext Update"/i,
     );
-    expect(body).toMatch(/\/SC DAILY\s+\/ST 05:00/);
+    expect(body).toMatch(/\/SC DAILY\s+\/ST 09:00/);
+  });
+
+  it('mendaftarkan protokol morbisext://update untuk tombol Update', () => {
+    const body = bodyOf('SCHEDULE');
+    // HKCU (tanpa admin tambahan) + menunjuk utilitas yang bertahan.
+    expect(body).toMatch(/reg add "HKCU\\Software\\Classes\\morbisext"/i);
+    expect(body).toMatch(/URL Protocol/i);
+    expect(body).toMatch(/morbisext\\shell\\open\\command/i);
+    expect(body).toMatch(/!TOOL!.*pull/i);
   });
 
   it('menolak membuat tugas kalau folder clone belum ada', () => {

@@ -3,6 +3,17 @@
  * Readmisi, Pulang Sendiri).
  * Satu engine generik untuk 5 mark, masing-masing punya toggle config,
  * tombol + badge di list & footer detail, sinkron pusat lintas-PC.
+ *
+ * Alur tulis (tahan offline/mati):
+ *   klik → state lokal + chip langsung berubah → `markOutbox.enqueue()`
+ *   (chrome.storage.local) → service worker mengirim dengan retry sampai
+ *   server menjawab 2xx. Tidak ada lagi "pending" yang menelan klik.
+ *
+ * Alur baca:
+ *   refresh pusat 15 dtk (atau segera saat daftar id halaman berubah) →
+ *   merge (bukan replace) → simpan mark pusat sebagai `fromCentral` →
+ *   rekonsiliasi unmark lintas-PC (mark yang tak ada di pusat & tak punya
+ *   antrean lokal dibuang).
  */
 import { getMorbisGlobals } from './shared/types.js';
 import { isFeatureEnabled, whenFeatureEnabled } from './shared/featureGate.js';
@@ -17,11 +28,21 @@ import {
   removeMark,
   resolveMark,
   clearUnmark,
-  collectStaleMark,
-  forgetMarkCentral,
+  readUnmarks,
+  forgetMark,
+  collectAbsentMarks,
+  reconcileTombstones,
   type MarkMap,
 } from './shared/markStorage.js';
-import { toggleMarkCentral, fetchMarkBatch, type CentralMark } from './shared/markApi.js';
+import { fetchMarkBatch, type CentralMark } from './shared/markApi.js';
+import {
+  enqueue,
+  statesByMark,
+  pendingIds,
+  retryAll,
+  subscribeOutbox,
+  type OutboxState,
+} from './shared/markOutbox.js';
 import { fetchResumeCentral } from './shared/casemixApi.js';
 import {
   isPulangSendiriSnap,
@@ -140,7 +161,9 @@ function ensureCss(): void {
     }
     .ext-mk-btn:hover { background:#f1f5f9;border-color:#94a3b8;color:#1e293b;transform:translateY(-1px); }
     .ext-mk-btn:disabled { opacity:.65;cursor:wait;transform:none; }
-    .ext-mk-btn.pending { border-style:dashed;animation:ext-mk-pulse 1s ease-in-out infinite; }
+    /* Status antrean: garis putus-putus = belum terkirim, merah = ditolak. */
+    .ext-mk-btn[data-ext-outbox="pending"] { border-style:dashed; }
+    .ext-mk-btn[data-ext-outbox="failed"] { border-color:#dc2626 !important; color:#b91c1c !important; }
     @keyframes ext-mk-pulse { 0%,100%{opacity:1} 50%{opacity:.55} }
     .ext-mk-badge {
       display:inline-block;padding:2px 6px;font-size:10px;font-weight:700;line-height:1.2;
@@ -153,8 +176,16 @@ function ensureCss(): void {
 interface Runtime {
   cfg: MarkConfig;
   central: Record<string, CentralMark> | null;
+  /** Sukses fetch pusat terakhir — hanya maju bila respons OK. */
   centralAt: number;
-  pending: Set<string>;
+  /** Percobaan fetch terakhir (termasuk gagal) — throttle, bukan sumber status. */
+  centralTriedAt: number;
+  /** Signature id halaman saat fetch terakhir dimulai. */
+  centralSig: string;
+  /** Nomor urut request — respons lama (out-of-order) dibuang. */
+  centralSeq: number;
+  /** Status antrean per id_visit untuk chip/popover. */
+  outbox: Record<string, OutboxState>;
   observer: MutationObserver | null;
   interval: number | null;
   booted: boolean;
@@ -162,6 +193,11 @@ interface Runtime {
 }
 
 const runtimes: Record<string, Runtime> = {};
+
+/** Jeda minimal antar-fetch untuk id yang sama (pusat). */
+const CENTRAL_TTL_MS = 15000;
+/** Cache prefetch 09:00 masih dianggap segar selama ini. */
+const CENTRAL_CACHE_TTL_MS = 48 * 60 * 60 * 1000;
 
 function effective(rt: Runtime, id: string, local: MarkMap): boolean {
   const centralHas = rt.central ? !!rt.central[id] : null;
@@ -176,20 +212,36 @@ function extractId(row: HTMLTableRowElement): string | null {
   return m ? m[1] : null;
 }
 
-function paintButton(rt: Runtime, btn: HTMLButtonElement, marked: boolean, busy: boolean): void {
+function outboxTitle(state: OutboxState | undefined): string {
+  if (state === 'pending') return 'Menunggu terkirim ke pusat (otomatis, tahan offline)';
+  if (state === 'failed') return 'Gagal terkirim — server menolak. Klik lagi untuk coba ulang';
+  return '';
+}
+
+function paintButton(
+  rt: Runtime,
+  btn: HTMLButtonElement,
+  marked: boolean,
+  state?: OutboxState,
+): void {
   const { cfg } = rt;
-  btn.disabled = busy;
-  btn.classList.toggle('pending', busy);
-  const text = busy ? '⏳ Menyimpan…' : marked ? '✓ ' + cfg.label : cfg.label;
+  btn.disabled = false;
+  btn.classList.remove('pending');
+  const text = marked ? '✓ ' + cfg.label : cfg.label;
   if (btn.textContent !== text) btn.textContent = text;
-  const title = busy
-    ? 'Menyimpan ke server pusat…'
-    : marked
-      ? `Ditandai sebagai ${cfg.label} (klik untuk batalkan)`
-      : `Tandai pasien sebagai ${cfg.label}`;
+  const base = marked
+    ? `Ditandai sebagai ${cfg.label} (klik untuk batalkan)`
+    : `Tandai pasien sebagai ${cfg.label}`;
+  const extra = outboxTitle(state);
+  const title = extra ? `${base} — ${extra}` : base;
   if (btn.title !== title) btn.title = title;
   const want = String(marked);
   if (btn.getAttribute('data-ext-mk-marked') !== want) btn.setAttribute('data-ext-mk-marked', want);
+  if (state) {
+    if (btn.getAttribute('data-ext-outbox') !== state) btn.setAttribute('data-ext-outbox', state);
+  } else if (btn.hasAttribute('data-ext-outbox')) {
+    btn.removeAttribute('data-ext-outbox');
+  }
   btn.classList.toggle('active', marked);
 }
 
@@ -229,8 +281,35 @@ function ensureButton(rt: Runtime, row: HTMLTableRowElement, id: string): HTMLBu
   return btn;
 }
 
+let flushRequestedAt = 0;
+/** Minta service worker mengirim antrean sekarang (debounce 3 dtk). */
+function requestFlush(): void {
+  const now = Date.now();
+  if (now - flushRequestedAt < 3000) return;
+  flushRequestedAt = now;
+  try {
+    const p = chrome.runtime.sendMessage({ type: 'MARKS_FLUSH' }) as unknown;
+    if (p && typeof (p as Promise<unknown>).catch === 'function') {
+      (p as Promise<unknown>).catch(() => {});
+    }
+  } catch {
+    /* SW tidak siap — alarm 1 menit tetap mengirim */
+  }
+}
+
+let retryBound = false;
+function bindRetryEvent(): void {
+  if (retryBound) return;
+  retryBound = true;
+  document.addEventListener('ext:marks-outbox-retry', () => {
+    void retryAll()
+      .then(() => requestFlush())
+      .catch(() => {});
+  });
+}
+
 function toggle(rt: Runtime, id: string, btn: HTMLButtonElement, info?: PatientInfo): void {
-  if (rt.pending.has(id) || btn.disabled) return;
+  if (!id) return;
   const local = loadMarkMap(rt.cfg.mark);
   const next = !effective(rt, id, local);
   if (next) {
@@ -239,34 +318,33 @@ function toggle(rt: Runtime, id: string, btn: HTMLButtonElement, info?: PatientI
   } else {
     removeMark(rt.cfg.mark, id);
   }
-  const row = btn.closest('tr') as HTMLTableRowElement | null;
-  paintButton(rt, btn, next, true);
+  const row = btn.closest('tr');
+  rt.outbox = { ...rt.outbox, [id]: 'pending' };
+  paintButton(rt, btn, next, 'pending');
   if (row) paintBadge(rt, row, next);
-  rt.pending.add(id);
-  const settle = (): void => {
-    rt.pending.delete(id);
-    try {
-      paintButton(rt, btn, effective(rt, id, loadMarkMap(rt.cfg.mark)), false);
-    } catch {
-      /* DOM hilang */
-    }
-  };
-  const payload = {
+
+  const payload: PatientInfo & { user?: string } = {
     norm: info?.norm,
     nama: info?.nama,
     noReg: info?.noReg,
-    user: readPetugas(),
     visitDatetime: info?.visitDatetime,
     poli: info?.poli,
+    user: readPetugas(),
   };
-  try {
-    void toggleMarkCentral(rt.cfg.mark, id, next, payload).then(settle, settle);
-  } catch {
-    settle();
-  }
-  window.setTimeout(() => {
-    if (rt.pending.has(id)) settle();
-  }, 10000);
+  void enqueue(rt.cfg.mark, id, next, payload)
+    .then(() => {
+      requestFlush();
+    })
+    .catch(() => {
+      // Storage penuh/diblokir: jangan diam-diam. Tandai gagal agar terlihat
+      // dan user bisa mencoba lagi (klik berikutnya enqueue ulang).
+      rt.outbox = { ...rt.outbox, [id]: 'failed' };
+      try {
+        paintButton(rt, btn, effective(rt, id, loadMarkMap(rt.cfg.mark)), 'failed');
+      } catch {
+        /* DOM hilang */
+      }
+    });
   void logUsage(rt.cfg.key, next ? 'mark' : 'unmark', true, { idVisit: id });
 }
 
@@ -319,6 +397,11 @@ function syncHintAttr(btn: HTMLElement, hint: boolean): void {
 
 function scanList(rt: Runtime): void {
   if (rt.scanning) return;
+  try {
+    if (document.hidden) return; // tab tak terlihat — interval berikut yang urus
+  } catch {
+    /* ignore */
+  }
   rt.scanning = true;
   try {
     const local = loadMarkMap(rt.cfg.mark);
@@ -333,23 +416,34 @@ function scanList(rt: Runtime): void {
         if (!id) continue;
         const btn = ensureButton(rt, row, id);
         if (!btn) continue;
+        // DataTables memakai ulang <tr>: id di tombol WAJIB ikut baris saat ini.
         if (btn.getAttribute('data-ext-mk-id') !== id) btn.setAttribute('data-ext-mk-id', id);
         if (!btn.dataset.bound) {
           btn.dataset.bound = '1';
           btn.addEventListener('click', (e) => {
             e.preventDefault();
             e.stopPropagation();
+            // Baca id SAAT KLIK (bukan closure scan) — baris bisa sudah
+            // dipakai ulang untuk pasien lain → dulu mark salah pasien.
+            const liveId = btn.getAttribute('data-ext-mk-id') || '';
+            if (!liveId) return;
+            const liveRow = btn.closest('tr') as HTMLTableRowElement | null;
+            let info: PatientInfo | undefined;
             try {
-              toggle(rt, id, btn, extractPatientInfo(row));
+              info = liveRow ? extractPatientInfo(liveRow) : undefined;
             } catch {
-              toggle(rt, id, btn);
+              info = undefined;
             }
+            toggle(rt, liveId, btn, info);
           });
         }
         const marked = effective(rt, id, local);
-        if (rt.pending.has(id)) paintButton(rt, btn, marked, true);
-        else if (btn.getAttribute('data-ext-mk-marked') !== String(marked)) {
-          paintButton(rt, btn, marked, false);
+        const state = rt.outbox[id];
+        if (
+          btn.getAttribute('data-ext-mk-marked') !== String(marked) ||
+          (btn.getAttribute('data-ext-outbox') ?? undefined) !== state
+        ) {
+          paintButton(rt, btn, marked, state);
           paintBadge(rt, row, marked);
         }
         if (isReadmisi || isPulang) seenBtns.push({ btn, id });
@@ -379,39 +473,141 @@ function scanList(rt: Runtime): void {
   }
 }
 
-function refreshCentral(rt: Runtime): void {
-  const now = Date.now();
-  if (rt.central && now - rt.centralAt < 15000) return;
-  rt.centralAt = now;
+function collectListIds(): string[] {
   const ids: string[] = [];
   for (const row of document.querySelectorAll<HTMLTableRowElement>('table tbody tr')) {
+    if (row.classList.contains('dataTables_empty')) continue;
     const id = extractId(row);
     if (id) ids.push(id);
   }
+  return [...new Set(ids)];
+}
+
+/** Gabung hasil batch: hanya id yang di-fetch yang boleh menghapus entry lama. */
+function mergeCentral(
+  prev: Record<string, CentralMark> | null,
+  marks: Record<string, CentralMark>,
+  ids: string[],
+): Record<string, CentralMark> {
+  const next: Record<string, CentralMark> = { ...(prev ?? {}) };
+  for (const id of ids) {
+    if (marks[id]) next[id] = marks[id];
+    else delete next[id];
+  }
+  return next;
+}
+
+/**
+ * Terapkan hasil pusat: simpan cerminan lokal, buang mark yang sudah hilang
+ * dari pusat (PC lain unmark), dan segarkan status antrean.
+ */
+async function applyCentral(
+  rt: Runtime,
+  marks: Record<string, CentralMark>,
+  ids: string[],
+  complete: boolean,
+  seq: number,
+): Promise<void> {
+  const slug = rt.cfg.mark;
+  const local = loadMarkMap(slug);
+  const pending = await pendingIds(slug);
+  if (seq !== rt.centralSeq) return; // sudah ada fetch lebih baru
+
+  const now = Date.now();
+  const unmarks = readUnmarks(slug);
+  for (const id of Object.keys(marks)) {
+    if (id in local) continue;
+    if (unmarks[id] !== undefined) continue; // PC ini sudah unmark — jangan hidupkan
+    setMark(slug, id, undefined, now, true);
+  }
+
+  if (complete) {
+    const map = loadMarkMap(slug);
+    // Hanya id yang benar-benar diperiksa pada batch ini. Tanpa filter ini,
+    // mark dari halaman lain (paginasi) yang tidak ikut di-fetch akan
+    // dianggap "hilang dari pusat" lalu terhapus.
+    const checked: MarkMap = {};
+    for (const id of ids) if (map[id]) checked[id] = map[id];
+    for (const id of collectAbsentMarks(
+      checked,
+      (x) => !!marks[x],
+      (x) => pending.has(x),
+      now,
+    )) {
+      forgetMark(slug, id);
+    }
+    // Tombstone hanya berguna selama mark masih ada di pusat / masih antre.
+    reconcileTombstones(
+      slug,
+      (x) => !!marks[x],
+      (x) => pending.has(x),
+    );
+  }
+
+  rt.outbox = await statesByMark(slug);
+  if (seq !== rt.centralSeq) return;
+}
+
+function refreshCentral(rt: Runtime, force = false): void {
+  try {
+    if (document.hidden) return; // tab tak terlihat → tunda, hemat baterai/CPU
+  } catch {
+    /* ignore */
+  }
+  const ids = collectListIds();
   if (!ids.length) return;
-  void fetchMarkBatch(rt.cfg.mark, ids).then((marks) => {
-    if (!marks) return;
-    rt.central = marks;
-    const local = loadMarkMap(rt.cfg.mark);
-    for (const id of collectStaleMark(local, (x) => !!marks[x])) forgetMarkCentral(rt.cfg.mark, id);
-    scanList(rt);
-  });
+  // Batas server 500 id; di atas itu tetap kirim 500 pertama tapi jangan
+  // lakukan rekonsiliasi (ketidakadaan id terpotong bukan bukti unmark).
+  const complete = ids.length <= 400;
+  const batch = ids.slice(0, 500);
+  const sig = batch.join(',');
+  const now = Date.now();
+  const sigChanged = sig !== rt.centralSig;
+  if (!force && !sigChanged && now - rt.centralTriedAt < CENTRAL_TTL_MS) return;
+  rt.centralSig = sig;
+  rt.centralTriedAt = now;
+  const seq = ++rt.centralSeq;
+  void fetchMarkBatch(rt.cfg.mark, batch)
+    .then(async (marks) => {
+      if (seq !== rt.centralSeq) return; // respons out-of-order — buang
+      if (marks === null) return; // offline/gagal: centralAt TIDAK maju
+      rt.centralAt = Date.now();
+      rt.central = mergeCentral(rt.central, marks, batch);
+      await applyCentral(rt, marks, batch, complete, seq);
+      scanList(rt);
+    })
+    .catch(() => {
+      /* jaringan — tetap pakai state lokal, coba lagi nanti */
+    });
+}
+
+function setCentralFromBatch(rt: Runtime, marks: Record<string, CentralMark>, ids: string[]): void {
+  rt.central = mergeCentral(rt.central, marks, ids);
 }
 
 function scanDetail(rt: Runtime): void {
   const id = detailIdVisit(window.location.search);
   if (!id) return;
   const domId = 'ext-mk-detail-' + rt.cfg.mark;
-  if (document.getElementById(domId)) return;
+  let btn = document.getElementById(domId) as HTMLButtonElement | null;
+  if (btn) {
+    // Tombol sudah ada: cukup segarkan id + status (mark pusat/antrean bisa
+    // berubah tanpa reload halaman).
+    if (btn.getAttribute('data-ext-mk-id') !== id) btn.setAttribute('data-ext-mk-id', id);
+    paintButton(rt, btn, effective(rt, id, loadMarkMap(rt.cfg.mark)), rt.outbox[id]);
+    if (rt.cfg.mark === 'pulang-sendiri') syncHintAttr(btn, pulangHintCache.get(id) === true);
+    return;
+  }
   const footer = findDetailFooter(document);
   if (!footer) return;
-  const btn = document.createElement('button');
+  btn = document.createElement('button');
   btn.type = 'button';
   // Footer detail: samakan ukuranBootstrap dengan tombol Telaah/Partial
   // (btn btn-primary), tapi warna khas tiap mark lewat .ext-mk-large.
   btn.className = 'btn btn-primary ext-mk-btn ext-mk-large';
   btn.id = domId;
   btn.setAttribute('data-ext-mk', rt.cfg.mark);
+  btn.setAttribute('data-ext-mk-id', id);
   const last = Array.from(
     footer.querySelectorAll<HTMLElement>(
       'button, a.btn, input[type="button"], input[type="submit"]',
@@ -419,46 +615,98 @@ function scanDetail(rt: Runtime): void {
   ).pop();
   if (last?.parentNode === footer) footer.insertBefore(btn, last.nextSibling);
   else footer.appendChild(btn);
-  paintButton(rt, btn, effective(rt, id, loadMarkMap(rt.cfg.mark)), false);
+  paintButton(rt, btn, effective(rt, id, loadMarkMap(rt.cfg.mark)), rt.outbox[id]);
   if (rt.cfg.mark === 'pulang-sendiri') {
     ensurePulangHints([id]);
     syncHintAttr(btn, pulangHintCache.get(id) === true);
   }
-  void fetchMarkBatch(rt.cfg.mark, [id]).then((marks) => {
-    if (!marks) return;
-    rt.central = marks;
-    rt.centralAt = Date.now();
-    if (marks[id] && !(id in loadMarkMap(rt.cfg.mark)))
-      setMark(rt.cfg.mark, id, undefined, Date.now(), true);
-    if (!rt.pending.has(id))
-      paintButton(rt, btn, effective(rt, id, loadMarkMap(rt.cfg.mark)), false);
+  void fetchMarkBatch(rt.cfg.mark, [id]).then(async (marks) => {
+    if (marks === null) return;
+    setCentralFromBatch(rt, marks, [id]);
+    const seq = rt.centralSeq;
+    await applyCentral(rt, marks, [id], true, seq);
+    const live = document.getElementById(domId) as HTMLButtonElement | null;
+    if (!live) return;
+    const liveId = live.getAttribute('data-ext-mk-id') || id;
+    paintButton(rt, live, effective(rt, liveId, loadMarkMap(rt.cfg.mark)), rt.outbox[liveId]);
   });
+  // Klik SELALU memakai id terkini dari tombol (detail page pun bisa rerender).
   btn.addEventListener('click', () => {
+    const liveId = btn?.getAttribute('data-ext-mk-id') || '';
+    if (!liveId) return;
     const info = parseDetailPairs(collectDetailPairs(document));
-    const marked = effective(rt, id, loadMarkMap(rt.cfg.mark));
-    const who = info.nama?.trim() || `kunjungan ID ${id}`;
+    const marked = effective(rt, liveId, loadMarkMap(rt.cfg.mark));
+    const who = info.nama?.trim() || `kunjungan ID ${liveId}`;
     const ok = window.confirm(
       marked
         ? `Batalkan tanda ${rt.cfg.label} untuk ${who}?`
         : `Tandai ${rt.cfg.label} untuk ${who}?`,
     );
-    if (ok) toggle(rt, id, btn, info);
+    if (ok) toggle(rt, liveId, btn as HTMLButtonElement, info);
   });
 }
 
+/** Pull cepat saat halaman dibuka: cerminan pusat dari cache prefetch 09:00. */
+async function seedFromCache(rt: Runtime): Promise<void> {
+  try {
+    const key = 'morbis_mark_cache_' + rt.cfg.mark;
+    const raw = (await chrome.storage.local.get(key)) as Record<string, unknown>;
+    const cache = raw[key] as { at?: number; ids?: unknown } | undefined;
+    if (!cache || typeof cache.at !== 'number' || !Array.isArray(cache.ids)) return;
+    if (Date.now() - cache.at > CENTRAL_CACHE_TTL_MS) return;
+    const local = loadMarkMap(rt.cfg.mark);
+    const unmarks = readUnmarks(rt.cfg.mark);
+    const now = Date.now();
+    for (const id of cache.ids) {
+      if (typeof id !== 'string' || !id) continue;
+      if (id in local || unmarks[id] !== undefined) continue;
+      setMark(rt.cfg.mark, id, undefined, now, true);
+    }
+  } catch {
+    /* cache opsional */
+  }
+}
+
 function start(rt: Runtime): void {
+  // featureModules + whenFeatureEnabled bisa sama-sama memanggil start;
+  // double observer/interval membuat scan & fetch pusat berlipat.
+  if (rt.observer) return;
   ensureCss();
+  bindRetryEvent();
   const detail = (window.location.pathname || '').includes('/detail');
   rt.observer = new MutationObserver(() => {
     window.setTimeout(() => (detail ? scanDetail(rt) : scanList(rt)), 100);
   });
   rt.observer.observe(document.body, { childList: true, subtree: true });
+  const unsubscribeOutbox = subscribeOutbox(() => {
+    void statesByMark(rt.cfg.mark).then((states) => {
+      rt.outbox = states;
+      if (detail) scanDetail(rt);
+      else scanList(rt);
+    });
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && !detail) refreshCentral(rt, true);
+  });
   runWhenIdle(() => {
     rt.booted = true;
-    if (detail) scanDetail(rt);
-    else {
-      scanList(rt);
-      refreshCentral(rt);
+    if (detail) {
+      void statesByMark(rt.cfg.mark).then((states) => {
+        rt.outbox = states;
+        scanDetail(rt);
+      });
+    } else {
+      void seedFromCache(rt)
+        .then(() => statesByMark(rt.cfg.mark))
+        .then((states) => {
+          rt.outbox = states;
+          scanList(rt);
+          refreshCentral(rt, true);
+        })
+        .catch(() => {
+          scanList(rt);
+          refreshCentral(rt, true);
+        });
     }
     rt.interval = window.setInterval(() => {
       if (detail) scanDetail(rt);
@@ -469,6 +717,7 @@ function start(rt: Runtime): void {
     }, 1500);
   });
   window.addEventListener('pagehide', () => {
+    unsubscribeOutbox();
     rt.observer?.disconnect();
     if (rt.interval !== null) window.clearInterval(rt.interval);
   });
@@ -479,7 +728,10 @@ for (const cfg of CONFIGS) {
     cfg,
     central: null,
     centralAt: 0,
-    pending: new Set(),
+    centralTriedAt: 0,
+    centralSig: '',
+    centralSeq: 0,
+    outbox: {},
     observer: null,
     interval: null,
     booted: false,

@@ -25,7 +25,7 @@ Unduh → klik 2× → pilih menu:
 | **[2] Verifikasi**        | Kapan saja untuk memastikan policy masih utuh (tidak mengubah apa pun).                                                                         |
 | **[3] Pasang manual**     | PC yang tidak bisa pakai policy (unmanaged/tanpa admin). Muat unpacked dari `%USERPROFILE%\morbis-ext`; perlu klik REFRESH saat ada versi baru. |
 | **[4] Uninstall**         | Saat PC dikembalikan / ganti user. Sekali seumur juga. Backup policy dipertahankan di `%LOCALAPPDATA%\Morbis\backup`.                           |
-| **[5] Jadwalkan update**  | Untuk jalur `[3]`: tarik versi baru tiap hari 05:00 + catch-up otomatis setelah login bila terlewat.                                            |
+| **[5] Jadwalkan update**  | Untuk jalur `[3]`: tarik versi baru tiap hari 09:00 + catch-up otomatis setelah login bila terlewat.                                            |
 | **[6] Pulihkan policy**   | Kembalikan policy dari backup `.reg` bila mode `[1]` menyebabkan masalah.                                                                       |
 
 Setelah opsi [1] selesai, **skrip tidak perlu dijalankan lagi** — setiap tag
@@ -166,7 +166,7 @@ Sebelum menulis, installer membuat backup registry per browser di
   versi di sana harus ≤ versi `update.xml` live.
 
 > Jalur cadangan (A) mode `[5] Jadwalkan` di `Install_Morbis_Ext.bat`
-> (schtasks 05:00 + catch-up otomatis setelah login bila terlewat + mode mesin
+> (schtasks 09:00 + catch-up otomatis setelah login bila terlewat + mode mesin
 > `pull`) masih ada untuk PC yang tidak bisa pakai policy, tapi tetap butuh
 > satu klik REFRESH di `chrome://extensions` — prefer Jalur B.
 
@@ -244,8 +244,20 @@ bukan rencana migrasi HTTPS). Ringkasannya:
 | CRX gagal load / "invalid"               | Pastikan versi CRX di Pages benar-benar ada (`releases/v<versi>/morbis-v<versi>.crx` → 404 berarti versi di update.xml ≠ CRX yang ada; jangan pernah edit update.xml manual).                                                  |
 | ID di policy ≠ ID ekstensi               | EXT_ID di `Install_Morbis_Ext.bat` salah vs key signing → jalankan ulang installer (CI guard menolak deploy kalau tidak sinkron; jangan ubah EXT_ID manual).                                                                   |
 | Ekstensi hilang setelah reinstall Chrome | Reinstall Chrome menghapus profil/ekstensi → jalankan ulang `Install_Morbis_Ext.bat` (policy tetap ada, ekstensi akan terpasang lagi otomatis).                                                                                |
-| PC offline saat 05:00 (jalur A)          | Catch-up otomatis jalan sesaat setelah user login berikutnya; kalau perlu segera, jalankan `Install_Morbis_Ext.bat pull` manual. Jangan pakai `/RU SYSTEM` - `%USERPROFILE%`/Git user tidak ter-resolve dan pull akan gagal.   |
+| PC offline saat 09:00 (jalur A)          | Catch-up otomatis jalan sesaat setelah user login berikutnya; kalau perlu segera, jalankan `Install_Morbis_Ext.bat pull` manual. Jangan pakai `/RU SYSTEM` - `%USERPROFILE%`/Git user tidak ter-resolve dan pull akan gagal.   |
 | TTS tidak bunyi di kiosk                 | Policy `AutoplayAllowed=1` sudah ditulis installer; tutup & buka ulang browser; cek `chrome://policy`.                                                                                                                         |
+| Tombol Update tidak bereaksi             | Protokol `morbisext://update` didaftarkan oleh mode **[5] Jadwalkan update** (HKCU). Jalankan mode itu sekali di PC tersebut; tanpa itu tombol hanya menampilkan instruksi.                                                    |
+
+### Tombol Update di popup/sidepanel
+
+- **Cek**: membaca `update.xml` production dan membandingkan dengan versi
+  terpasang; badge `⬆` di toolbar menyala bila ada versi lebih baru.
+- **Update**: membuka `morbisext://update` → menjalankan
+  `%LOCALAPPDATA%\Morbis\morbis-utilitas.bat pull` (setara `Install_Morbis_Ext.bat pull`).
+  Protokol ini didaftarkan oleh mode **[5] Jadwalkan update**.
+- **Muat ulang**: `chrome.runtime.reload()` agar Chrome membaca file hasil pull.
+  Chrome juga menarik CRX dari `update_url` sendiri saat start/berkala; jadwal
+  09:00 di Windows hanya menarik file di disk, bukan memasang CRX.
 
 ---
 
