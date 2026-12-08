@@ -11828,7 +11828,8 @@ var MessageTypes = {
 	BATCH_DELETE_ACTION: "BATCH_DELETE_ACTION",
 	PROXY_FETCH: "PROXY_FETCH",
 	QUEUE_API: "QUEUE_API",
-	TTS_LOCAL: "TTS_LOCAL"
+	TTS_LOCAL: "TTS_LOCAL",
+	MARKS_FLUSH: "MARKS_FLUSH"
 };
 function sendMessage(message) {
 	return new Promise((resolve, reject) => {

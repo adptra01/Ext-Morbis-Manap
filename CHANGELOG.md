@@ -7,6 +7,12 @@
 
 ---
 
+## 2026-12-08
+
+### ✨ feat
+
+- **mark** — mark M-KLAIM tahan refresh/offline + sinkron pusat + job harian 09:00 (`2e06713`)
+
 ## 2026-12-07
 
 ### ✨ feat
@@ -17,6 +23,10 @@
 
 - jangan salah map field RS ke nama pasien saat override cetak PA (`3400ce7`)
 - bullet bertingkat tampil seperti Word + indent manual > (`28f09f0`)
+
+### 🧹 chore
+
+- rebuild dist untuk versi 1.5.356 (`8ca80a4`)
 
 ## 2026-12-05
 
@@ -2477,4 +2487,4 @@
 
 - first commit (`a943d05`)
 
-<!-- changelog-upto: 97b6a0f27b739e0f68d703f55eab477898afc590 -->
+<!-- changelog-upto: 2e0671384a366dec6cd5747915bc7787ce176358 -->

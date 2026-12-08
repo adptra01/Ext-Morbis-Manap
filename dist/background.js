@@ -34,7 +34,10 @@ var __morbis_bg = (() => {
     // TTS: content script → background service worker → local TTS service.
     // SW fetch bebas PNA/CORS halaman (host_permissions http://*/*) sehingga
     // halaman HTTP publik MORBIS bisa ambil MP3 dari 127.0.0.1:8765.
-    TTS_LOCAL: "TTS_LOCAL"
+    TTS_LOCAL: "TTS_LOCAL",
+    // Antrean mark durable: konten meminta SW mengirim sekarang (bukan
+    // menunggu alarm). SW menjawab {sent, failed, pending}.
+    MARKS_FLUSH: "MARKS_FLUSH"
   };
 
   // src/shared/logger.ts
@@ -50,8 +53,29 @@ var __morbis_bg = (() => {
   // src/features/shared/casemixApi.ts
   var CASEMIX_BASE_FALLBACK = "http://dev.rsudkotajambi.id/rs";
   var BASE_OVERRIDE_KEY = "ext-farmasi-app-base";
+  var CENTRAL_TIMEOUT_MS = 25e3;
   var CASEMIX_ALLOWED_HOSTS = ["dev.rsudkotajambi.id", "103.147.236.138", "localhost", "127.0.0.1"];
   var CASEMIX_ALLOWED_SUFFIX = ".rsudkotajambi.id";
+  var CASEMIX_HTTPS_REQUIRED = true;
+  var CASEMIX_HTTP_ALLOWED_HOSTS = [
+    "dev.rsudkotajambi.id",
+    "103.147.236.138",
+    "localhost",
+    "127.0.0.1"
+  ];
+  var CASEMIX_HTTPS_LOCK_REASON = "Fitur nonaktif: server Reports menggunakan HTTP (belum mendukung HTTPS)";
+  function casemixTransportBlockReason(baseUrl) {
+    if (!CASEMIX_HTTPS_REQUIRED) return null;
+    try {
+      const u = new URL(baseUrl ?? resolveCasemixBase());
+      if (u.protocol === "https:") return null;
+      const h = u.hostname.toLowerCase();
+      if (CASEMIX_HTTP_ALLOWED_HOSTS.includes(h)) return null;
+      return CASEMIX_HTTPS_LOCK_REASON;
+    } catch {
+      return CASEMIX_HTTPS_LOCK_REASON;
+    }
+  }
   function isAllowedCasemixBase(url) {
     try {
       const u = new URL(url);
@@ -66,10 +90,89 @@ var __morbis_bg = (() => {
   function resolveCasemixBase() {
     try {
       const ov = localStorage.getItem(BASE_OVERRIDE_KEY);
-      if (ov && isAllowedCasemixBase(ov)) return ov.replace(/\/+$/, "");
+      if (ov && isAllowedCasemixBase(ov)) {
+        const clean = ov.replace(/\/+$/, "");
+        mirrorBaseOverride(clean);
+        return clean;
+      }
     } catch {
     }
     return CASEMIX_BASE_FALLBACK;
+  }
+  function mirrorBaseOverride(value) {
+    try {
+      const local = globalThis.chrome?.storage?.local;
+      if (local) void local.set({ [BASE_OVERRIDE_KEY]: value });
+    } catch {
+    }
+  }
+  function readOverrideBase() {
+    try {
+      const ov = localStorage.getItem(BASE_OVERRIDE_KEY);
+      if (ov && isAllowedCasemixBase(ov)) {
+        const b = ov.replace(/\/+$/, "");
+        return b === CASEMIX_BASE_FALLBACK ? null : b;
+      }
+    } catch {
+    }
+    return null;
+  }
+  function effectiveCasemixBase() {
+    if (pinnedFallbackBase) return CASEMIX_BASE_FALLBACK;
+    return resolveCasemixBase();
+  }
+  var pinnedFallbackBase = false;
+  async function isCasemixBaseAlive(base2, fetcher = fetch, timeoutMs = 8e3) {
+    if (casemixTransportBlockReason(base2)) return false;
+    try {
+      const ctrl = new AbortController();
+      const t = globalThis.setTimeout(() => ctrl.abort(), timeoutMs);
+      try {
+        const res = await fetcher(base2 + "/api/casemix/pre-op/list?ids=", {
+          cache: "no-store",
+          credentials: "omit",
+          headers: { Accept: "application/json" },
+          signal: ctrl.signal
+        });
+        if (!res.ok) return false;
+        const j = await res.json();
+        return j?.ok === true;
+      } finally {
+        globalThis.clearTimeout(t);
+      }
+    } catch {
+      return false;
+    }
+  }
+  async function requestCentral(path, init, fetcher = fetch) {
+    const first = effectiveCasemixBase();
+    const locked = casemixTransportBlockReason(first);
+    if (locked) {
+      console.warn("[casemixApi]", locked, "\u2014 request dilewati:", path);
+      return null;
+    }
+    let res;
+    try {
+      res = await fetchTimeout(first + path, init, fetcher);
+    } catch {
+      res = null;
+    }
+    if (res && res.ok) return res;
+    const looksBroken = !res || res.status === 404;
+    if (!looksBroken) return res;
+    const ov = readOverrideBase();
+    if (!ov || pinnedFallbackBase) return res ?? null;
+    if (casemixTransportBlockReason(CASEMIX_BASE_FALLBACK)) return res ?? null;
+    if (!await isCasemixBaseAlive(CASEMIX_BASE_FALLBACK, fetcher)) return res ?? null;
+    pinnedFallbackBase = true;
+    console.warn("[casemixApi] base override tak terjangkau, pakai fallback sesi ini:", ov);
+    try {
+      const { signal: _dropped, ...retryInit } = init;
+      void _dropped;
+      return await fetchTimeout(CASEMIX_BASE_FALLBACK + path, retryInit, fetcher);
+    } catch {
+      return null;
+    }
   }
   function buildTtsUrl(text, lang = "id") {
     return resolveCasemixBase() + "/api/tts?text=" + encodeURIComponent(text) + "&lang=" + encodeURIComponent(lang);
@@ -82,6 +185,47 @@ var __morbis_bg = (() => {
     }
     return t.replace(/[,;]?\s*atas\s+nama\s+[^.!?]*[.!?]?\s*/gi, "").replace(/,\s*,/g, ",").replace(/\s{2,}/g, " ").replace(/[,\s]+([.!?])/g, "$1").trim();
   }
+  async function fetchTimeout(url, init, fetcher = fetch) {
+    const ctrl = new AbortController();
+    const t = globalThis.setTimeout(() => ctrl.abort(), CENTRAL_TIMEOUT_MS);
+    try {
+      return await fetcher(url, { ...init, signal: ctrl.signal });
+    } finally {
+      globalThis.clearTimeout(t);
+    }
+  }
+  async function getJson(path, fetcher = fetch) {
+    try {
+      const res = await requestCentral(
+        path,
+        { cache: "no-store", credentials: "omit", headers: { Accept: "application/json" } },
+        fetcher
+      );
+      if (!res || !res.ok) return null;
+      return await res.json();
+    } catch {
+      return null;
+    }
+  }
+  async function postCentralStatus(path, payload, fetcher = fetch) {
+    if (casemixTransportBlockReason()) return null;
+    try {
+      const res = await requestCentral(
+        path,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Accept: "application/json" },
+          body: JSON.stringify(payload),
+          keepalive: true,
+          credentials: "omit"
+        },
+        fetcher
+      );
+      return res ? res.status : null;
+    } catch {
+      return null;
+    }
+  }
 
   // src/features/shared/printDossier.ts
   var PREFIX = "extDossier:";
@@ -93,6 +237,364 @@ var __morbis_bg = (() => {
       await chrome.storage.local.set({ [key]: html });
     }
     return key;
+  }
+
+  // src/features/shared/markOutbox.ts
+  var OUTBOX_PREFIX = "morbis_outbox_";
+  var MAX_BACKOFF_MS = 2 * 60 * 60 * 1e3;
+  var OUTBOX_BACKOFF_MS = [
+    5e3,
+    15e3,
+    6e4,
+    3e5,
+    9e5,
+    18e5,
+    36e5,
+    MAX_BACKOFF_MS
+  ];
+  function outboxKey(mark, idVisit) {
+    return OUTBOX_PREFIX + mark + "_" + idVisit;
+  }
+  function backoffMs(tries) {
+    const i = Math.max(0, Math.min(Math.trunc(tries) - 1, OUTBOX_BACKOFF_MS.length - 1));
+    return OUTBOX_BACKOFF_MS[i] ?? MAX_BACKOFF_MS;
+  }
+  function isPermanentStatus(status) {
+    return status === 400 || status === 422;
+  }
+  function parseOutboxEntry(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    const o = raw;
+    if (typeof o.mark !== "string" || typeof o.idVisit !== "string" || !o.mark || !o.idVisit) {
+      return null;
+    }
+    if (typeof o.marked !== "boolean") return null;
+    return {
+      mark: o.mark,
+      idVisit: o.idVisit,
+      marked: o.marked,
+      info: o.info && typeof o.info === "object" ? o.info : {},
+      at: typeof o.at === "number" ? o.at : 0,
+      tries: typeof o.tries === "number" ? o.tries : 0,
+      nextAt: typeof o.nextAt === "number" ? o.nextAt : 0,
+      lastStatus: typeof o.lastStatus === "number" ? o.lastStatus : null,
+      lastError: typeof o.lastError === "string" ? o.lastError : void 0,
+      failed: o.failed === true
+    };
+  }
+  var memoryStore = null;
+  function memoryOutboxArea() {
+    if (!memoryStore) memoryStore = /* @__PURE__ */ new Map();
+    const store = memoryStore;
+    return {
+      async get(keys) {
+        const out = {};
+        if (keys === null) {
+          for (const [k, v] of store) out[k] = v;
+          return out;
+        }
+        for (const k of Array.isArray(keys) ? keys : [keys]) {
+          if (store.has(k)) out[k] = store.get(k);
+        }
+        return out;
+      },
+      async set(items) {
+        for (const [k, v] of Object.entries(items)) store.set(k, v);
+      },
+      async remove(keys) {
+        for (const k of Array.isArray(keys) ? keys : [keys]) store.delete(k);
+      }
+    };
+  }
+  function chromeArea() {
+    try {
+      const local = globalThis.chrome?.storage?.local;
+      if (!local) return null;
+      return {
+        get: (keys) => local.get(keys),
+        set: (items) => local.set(items),
+        remove: (keys) => local.remove(keys)
+      };
+    } catch {
+      return null;
+    }
+  }
+  function defaultOutboxArea() {
+    return chromeArea() ?? memoryOutboxArea();
+  }
+  var opChain = Promise.resolve();
+  function serialized(fn) {
+    const next = opChain.then(fn, fn);
+    opChain = next.catch(() => void 0);
+    return next;
+  }
+  async function listAll(area = defaultOutboxArea()) {
+    const all = await area.get(null);
+    const out = [];
+    for (const [k, v] of Object.entries(all)) {
+      if (!k.startsWith(OUTBOX_PREFIX)) continue;
+      const e = parseOutboxEntry(v);
+      if (e) out.push(e);
+    }
+    return out.sort((a, b) => a.at - b.at);
+  }
+  function isDue(entry, now = Date.now()) {
+    return !entry.failed && entry.nextAt <= now;
+  }
+  async function listDue(now = Date.now(), area = defaultOutboxArea()) {
+    return (await listAll(area)).filter((e) => isDue(e, now));
+  }
+  function ackIfUnchanged(sent, area = defaultOutboxArea()) {
+    return serialized(async () => {
+      const key = outboxKey(sent.mark, sent.idVisit);
+      const raw = await area.get(key);
+      const current = parseOutboxEntry(raw[key]);
+      if (!current) return false;
+      if (current.at !== sent.at || current.marked !== sent.marked) return false;
+      await area.remove(key);
+      return true;
+    });
+  }
+  function fail(mark, idVisit, status, error, area = defaultOutboxArea(), now = Date.now()) {
+    return serialized(async () => {
+      const key = outboxKey(mark, idVisit);
+      const raw = await area.get(key);
+      const e = parseOutboxEntry(raw[key]);
+      if (!e) return null;
+      const tries = e.tries + 1;
+      const permanent = status !== null && isPermanentStatus(status);
+      const next = {
+        ...e,
+        tries,
+        lastStatus: status,
+        lastError: error,
+        failed: permanent,
+        nextAt: permanent ? Number.MAX_SAFE_INTEGER : now + backoffMs(tries)
+      };
+      await area.set({ [key]: next });
+      return next;
+    });
+  }
+  async function countPending(area = defaultOutboxArea()) {
+    return (await listAll(area)).filter((e) => !e.failed).length;
+  }
+
+  // src/features/shared/markApi.ts
+  var base = (mark) => "/api/casemix/mark/" + encodeURIComponent(mark);
+  function markToggleRequest(mark, idVisit, marked, info = {}) {
+    return {
+      path: base(mark) + "/toggle",
+      body: {
+        id_visit: idVisit,
+        marked,
+        norm: info.norm ?? null,
+        nama: info.nama ?? null,
+        no_reg: info.noReg ?? null,
+        user: info.user ?? null,
+        visit_datetime: info.visitDatetime ?? null,
+        poli: info.poli ?? null
+      }
+    };
+  }
+  function markRecentPath(mark, daysBack = 30, now = /* @__PURE__ */ new Date()) {
+    const start = new Date(now.getTime() - Math.max(1, daysBack) * 864e5);
+    const fmt = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    return base(mark) + "/export?tanggalAwal=" + encodeURIComponent(fmt(start)) + "&tanggalAkhir=" + encodeURIComponent(fmt(now));
+  }
+  async function fetchMarkRecent(mark, daysBack = 30) {
+    const res = await getJson(markRecentPath(mark, daysBack));
+    if (res === null) return null;
+    if (res.ok === false || !Array.isArray(res.data)) return {};
+    const out = {};
+    for (const row of res.data) {
+      const id = String(row?.id_visit ?? "").trim();
+      if (id) out[id] = row;
+    }
+    return out;
+  }
+  async function fetchMarkRecentIds(mark, daysBack = 30) {
+    const marks = await fetchMarkRecent(mark, daysBack);
+    return marks === null ? null : Object.keys(marks);
+  }
+
+  // src/features/shared/markOutboxFlush.ts
+  var flushing = false;
+  async function flushMarkOutbox(now = Date.now(), deps = {}) {
+    const area = deps.area ?? defaultOutboxArea();
+    const post = deps.post ?? postCentralStatus;
+    const out = { sent: 0, failed: 0, pending: 0 };
+    if (flushing) {
+      out.pending = await countPending(area).catch(() => 0);
+      return out;
+    }
+    flushing = true;
+    try {
+      const due = await listDue(now, area);
+      for (const entry of due) {
+        const { path, body } = markToggleRequest(entry.mark, entry.idVisit, entry.marked, {
+          norm: entry.info.norm ?? void 0,
+          nama: entry.info.nama ?? void 0,
+          noReg: entry.info.noReg ?? void 0,
+          user: entry.info.user ?? void 0,
+          visitDatetime: entry.info.visitDatetime ?? void 0,
+          poli: entry.info.poli ?? void 0
+        });
+        const status = await post(path, body);
+        if (status !== null && status >= 200 && status < 300) {
+          await ackIfUnchanged(entry, area);
+          out.sent++;
+        } else {
+          await fail(entry.mark, entry.idVisit, status, void 0, area);
+          out.failed++;
+        }
+      }
+      out.pending = await countPending(area);
+    } catch {
+    } finally {
+      flushing = false;
+    }
+    return out;
+  }
+
+  // src/features/shared/updateCheck.ts
+  var UPDATE_URL_PRODUCTION = "https://adptra01.github.io/Ext-Morbis-Manap/update.xml";
+  var UPDATE_URL_STAGING = "https://adptra01.github.io/Ext-Morbis-Manap/channels/staging/update.xml";
+  var UPDATE_INFO_KEY = "morbis_update_info";
+  function currentVersion() {
+    try {
+      return globalThis.chrome?.runtime?.getManifest?.().version ?? "0.0.0";
+    } catch {
+      return "0.0.0";
+    }
+  }
+  function parseUpdateXml(xml) {
+    if (typeof xml !== "string" || !xml) return null;
+    const m = xml.match(/<updatecheck\b[^>]*\bversion\s*=\s*['"]([^'"]+)['"][^>]*>/i) ?? xml.match(/<updatecheck\b[^>]*>/i);
+    if (!m) return null;
+    const version = (m[1] ?? "").trim();
+    if (!/^\d+(\.\d+){0,3}$/.test(version)) return null;
+    const codebaseMatch = xml.match(/\bcodebase\s*=\s*['"]([^'"]+)['"]/i);
+    return { version, codebase: codebaseMatch?.[1] ?? "" };
+  }
+  function compareVersions(a, b) {
+    const pa = a.split(".").map((x) => parseInt(x, 10) || 0);
+    const pb = b.split(".").map((x) => parseInt(x, 10) || 0);
+    const len = Math.max(pa.length, pb.length);
+    for (let i = 0; i < len; i++) {
+      const x = pa[i] ?? 0;
+      const y = pb[i] ?? 0;
+      if (x > y) return 1;
+      if (x < y) return -1;
+    }
+    return 0;
+  }
+  function isNewerVersion(latest, current) {
+    return compareVersions(latest, current) > 0;
+  }
+  function nextNineAm(now = Date.now()) {
+    const d = new Date(now);
+    const target = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 9, 0, 0, 0);
+    if (target.getTime() <= now) target.setDate(target.getDate() + 1);
+    return target.getTime();
+  }
+  function nineAmOfDay(now = Date.now()) {
+    const d = new Date(now);
+    return new Date(d.getFullYear(), d.getMonth(), d.getDate(), 9, 0, 0, 0).getTime();
+  }
+  function isDailyRunDue(lastRunAt, now = Date.now()) {
+    const cutoff = nineAmOfDay(now);
+    if (now < cutoff) return false;
+    return !lastRunAt || lastRunAt < cutoff;
+  }
+  function updateChannelUrl(channel) {
+    return channel === "staging" ? UPDATE_URL_STAGING : UPDATE_URL_PRODUCTION;
+  }
+  async function fetchLatestVersion(channel = "production", fetcher = fetch, timeoutMs = 1e4) {
+    let ctrl = null;
+    let timer = null;
+    try {
+      ctrl = new AbortController();
+      timer = globalThis.setTimeout(() => ctrl?.abort(), timeoutMs);
+      const res = await fetcher(updateChannelUrl(channel), {
+        cache: "no-store",
+        credentials: "omit",
+        headers: { Accept: "application/xml,text/xml,*/*" },
+        signal: ctrl.signal
+      });
+      if (!res?.ok) return null;
+      return parseUpdateXml(await res.text());
+    } catch {
+      return null;
+    } finally {
+      if (timer !== null) globalThis.clearTimeout(timer);
+    }
+  }
+
+  // src/features/shared/dailyJob.ts
+  var MARK_SLUGS = [
+    "labor",
+    "radiologi",
+    "batal-berobat",
+    "readmisi",
+    "pulang-sendiri"
+  ];
+  var DAILY_LAST_KEY = "morbis_daily_last";
+  var MARK_CACHE_PREFIX = "morbis_mark_cache_";
+  function storageLocal() {
+    try {
+      return globalThis.chrome?.storage?.local ?? null;
+    } catch {
+      return null;
+    }
+  }
+  async function prefetchMarks(now) {
+    const local = storageLocal();
+    if (!local) return 0;
+    let saved = 0;
+    for (const slug of MARK_SLUGS) {
+      const ids = await fetchMarkRecentIds(slug, 30).catch(() => null);
+      if (!ids) continue;
+      try {
+        await local.set({ [MARK_CACHE_PREFIX + slug]: { at: now, ids } });
+        saved++;
+      } catch {
+      }
+    }
+    return saved;
+  }
+  async function checkVersion(now = Date.now()) {
+    const current = currentVersion();
+    const info = await fetchLatestVersion("production");
+    const state = {
+      at: now,
+      current,
+      latest: info?.version ?? null,
+      newer: info ? isNewerVersion(info.version, current) : false,
+      codebase: info?.codebase
+    };
+    try {
+      await storageLocal()?.set({ [UPDATE_INFO_KEY]: state });
+    } catch {
+    }
+    try {
+      const action = globalThis.chrome?.action;
+      if (action?.setBadgeText) {
+        await action.setBadgeText({ text: state.newer ? "\u2B06" : "" });
+        if (state.newer) await action.setBadgeBackgroundColor?.({ color: "#dc2626" });
+      }
+    } catch {
+    }
+    return state;
+  }
+  async function runDailyJob(now = Date.now()) {
+    const flushed = await flushMarkOutbox(now);
+    const prefetched = await prefetchMarks(now);
+    const update = await checkVersion(now);
+    try {
+      await storageLocal()?.set({ [DAILY_LAST_KEY]: now });
+    } catch {
+    }
+    return { flushed, prefetched, update };
   }
 
   // src/background.ts
@@ -464,11 +966,11 @@ var __morbis_bg = (() => {
       (f) => !!f
     );
     if (legacyMarks.length > 0) {
-      const base = newFeatures["mKlaimMarks"];
-      if (base) {
-        if (legacyMarks.some((f) => f.enabled === false)) base.enabled = false;
+      const base2 = newFeatures["mKlaimMarks"];
+      if (base2) {
+        if (legacyMarks.some((f) => f.enabled === false)) base2.enabled = false;
         const roles = Array.from(new Set(legacyMarks.flatMap((f) => f.allowedRoles ?? [])));
-        if (roles.length > 0) base.allowedRoles = roles;
+        if (roles.length > 0) base2.allowedRoles = roles;
       }
     }
     const ALL_KNOWN_ROLES = Object.values(ROLES);
@@ -569,7 +1071,7 @@ var __morbis_bg = (() => {
     const enabledBases = urls.filter((u) => u.enabled).map((u) => u.url);
     if (enabledBases.length === 0) return;
     for (const tab of tabs) {
-      if (tab.id && tab.url && enabledBases.some((base) => tab.url.startsWith(base))) {
+      if (tab.id && tab.url && enabledBases.some((base2) => tab.url.startsWith(base2))) {
         chrome.tabs.sendMessage(tab.id, { type: "CONFIG_CHANGED" }).catch(() => {
         });
       }
@@ -932,20 +1434,88 @@ var __morbis_bg = (() => {
           })();
           return true;
         }
+        case "MARKS_FLUSH": {
+          (async () => {
+            try {
+              const result = await flushMarkOutbox();
+              sendResponse({ ok: true, ...result });
+            } catch (e) {
+              sendResponse({ ok: false, error: e instanceof Error ? e.message : String(e) });
+            }
+          })();
+          return true;
+        }
         default:
           return false;
       }
     }
   );
   var HEARTBEAT_INTERVAL = 1;
-  chrome.runtime.onInstalled.addListener(function() {
+  var DAILY_ALARM = "morbis-daily";
+  var DAILY_HOUR = 9;
+  function scheduleDailyAlarm() {
+    try {
+      chrome.alarms.create(DAILY_ALARM, { when: nextNineAm() });
+      log.log("Daily alarm scheduled at", DAILY_HOUR + ":00");
+    } catch (e) {
+      log.error("scheduleDailyAlarm failed:", e);
+    }
+  }
+  function createBaseAlarms() {
     chrome.alarms.create("morbis-heartbeat", { periodInMinutes: HEARTBEAT_INTERVAL });
     chrome.alarms.create("morbis-state-sync", { periodInMinutes: 5 });
-    log.log("Heartbeat and state-sync alarms registered");
+  }
+  async function lastDailyRun() {
+    try {
+      const raw = await chrome.storage.local.get(DAILY_LAST_KEY);
+      const v = raw?.[DAILY_LAST_KEY];
+      return typeof v === "number" ? v : null;
+    } catch {
+      return null;
+    }
+  }
+  async function maybeRunDailyCatchUp() {
+    try {
+      if (!isDailyRunDue(await lastDailyRun())) return;
+      log.log("Daily catch-up: job 09:00 terlewat, menjalankan sekarang");
+      const r = await runDailyJob();
+      log.log("Daily catch-up selesai:", JSON.stringify(r.flushed), "prefetch:", r.prefetched);
+    } catch (e) {
+      log.error("Daily catch-up gagal:", e);
+    }
+  }
+  async function ensureAlarms() {
+    try {
+      const [heartbeat, daily] = await Promise.all([
+        chrome.alarms.get("morbis-heartbeat"),
+        chrome.alarms.get(DAILY_ALARM)
+      ]);
+      if (!heartbeat) createBaseAlarms();
+      if (!daily) scheduleDailyAlarm();
+    } catch (e) {
+      log.error("ensureAlarms failed:", e);
+    }
+  }
+  chrome.runtime.onInstalled.addListener(function() {
+    createBaseAlarms();
+    scheduleDailyAlarm();
+    void flushMarkOutbox().catch(() => {
+    });
+    void maybeRunDailyCatchUp();
+    log.log("Alarms registered (heartbeat, state-sync, daily 09:00)");
+  });
+  chrome.runtime.onStartup.addListener(function() {
+    createBaseAlarms();
+    scheduleDailyAlarm();
+    void flushMarkOutbox().catch(() => {
+    });
+    void maybeRunDailyCatchUp();
   });
   chrome.alarms.onAlarm.addListener(function(alarm) {
     if (alarm.name === "morbis-heartbeat") {
       log.log("Heartbeat: SW alive");
+      void flushMarkOutbox().catch(() => {
+      });
     }
     if (alarm.name === "morbis-state-sync") {
       syncStateToSession().catch(function() {
@@ -953,7 +1523,11 @@ var __morbis_bg = (() => {
       ttsCacheSweep().catch(function() {
       });
     }
+    if (alarm.name === DAILY_ALARM) {
+      void runDailyJob().catch((e) => log.error("Daily job gagal:", e)).finally(() => scheduleDailyAlarm());
+    }
   });
+  void ensureAlarms();
   async function syncStateToSession() {
     try {
       const config = await loadConfig();

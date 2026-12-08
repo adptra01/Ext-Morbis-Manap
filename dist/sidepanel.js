@@ -1,4 +1,4 @@
-import { C as __toESM, S as require_react, _ as RotateCcw, a as SelectTrigger, b as createLucideIcon, c as Switch, d as ErrorBoundary, f as require_jsx_runtime, g as Search, h as X, i as SelectItem, l as Button, m as sendMessage, n as Select, o as SelectValue, p as MessageTypes, r as SelectContent, s as Input, t as getVersionBadge, u as cn, v as RefreshCw, x as require_client, y as Plus } from "./chunks/version-a-YZ5nVm.js";
+import { C as __toESM, S as require_react, _ as RotateCcw, a as SelectTrigger, b as createLucideIcon, c as Switch, d as ErrorBoundary, f as require_jsx_runtime, g as Search, h as X, i as SelectItem, l as Button, m as sendMessage, n as Select, o as SelectValue, p as MessageTypes, r as SelectContent, s as Input, t as getVersionBadge, u as cn, v as RefreshCw, x as require_client, y as Plus } from "./chunks/version-Bt8xD-sl.js";
 //#region node_modules/lucide-react/dist/esm/icons/check.mjs
 /**
 * @license lucide-react v1.49.0 - ISC
@@ -6,7 +6,7 @@ import { C as __toESM, S as require_react, _ as RotateCcw, a as SelectTrigger, b
 * This source code is licensed under the ISC license.
 * See the LICENSE file in the root directory of this source tree.
 */
-var __iconData$6 = {
+var __iconData$7 = {
 	name: "check",
 	size: 24,
 	node: [["path", {
@@ -14,8 +14,8 @@ var __iconData$6 = {
 		key: "1gmf2c"
 	}]]
 };
-__iconData$6.node;
-var Check = createLucideIcon(__iconData$6);
+__iconData$7.node;
+var Check = createLucideIcon(__iconData$7);
 //#endregion
 //#region node_modules/lucide-react/dist/esm/icons/circle-alert.mjs
 /**
@@ -24,7 +24,7 @@ var Check = createLucideIcon(__iconData$6);
 * This source code is licensed under the ISC license.
 * See the LICENSE file in the root directory of this source tree.
 */
-var __iconData$5 = {
+var __iconData$6 = {
 	name: "circle-alert",
 	size: 24,
 	node: [
@@ -51,8 +51,36 @@ var __iconData$5 = {
 	],
 	aliases: ["alert-circle"]
 };
+__iconData$6.node;
+var CircleAlert = createLucideIcon(__iconData$6);
+//#endregion
+//#region node_modules/lucide-react/dist/esm/icons/download.mjs
+/**
+* @license lucide-react v1.49.0 - ISC
+*
+* This source code is licensed under the ISC license.
+* See the LICENSE file in the root directory of this source tree.
+*/
+var __iconData$5 = {
+	name: "download",
+	size: 24,
+	node: [
+		["path", {
+			d: "M12 15V3",
+			key: "m9g1x1"
+		}],
+		["path", {
+			d: "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4",
+			key: "ih7n3h"
+		}],
+		["path", {
+			d: "m7 10 5 5 5-5",
+			key: "brsn70"
+		}]
+	]
+};
 __iconData$5.node;
-var CircleAlert = createLucideIcon(__iconData$5);
+var Download = createLucideIcon(__iconData$5);
 //#endregion
 //#region node_modules/lucide-react/dist/esm/icons/eye.mjs
 /**
@@ -1627,20 +1655,202 @@ function ConsultationInfoPanel({ data }) {
 	});
 }
 //#endregion
+//#region src/features/shared/updateCheck.ts
+/**
+* updateCheck — util murni untuk cek versi ekstensi dari update.xml CI
+* (GitHub Pages) + penjadwalan job harian 09:00.
+*
+* Ekstensi TIDAK bisa memasang dirinya sendiri: Chrome/Edge yang menarik
+* CRX dari update_url. Modul ini hanya memberi tahu "ada versi lebih baru"
+* (badge/banner) dan menyediakan jadwal harian untuk memeriksanya.
+*/
+var UPDATE_URL_PRODUCTION = "https://adptra01.github.io/Ext-Morbis-Manap/update.xml";
+var UPDATE_URL_STAGING = "https://adptra01.github.io/Ext-Morbis-Manap/channels/staging/update.xml";
+var UPDATE_INFO_KEY = "morbis_update_info";
+/** Versi ekstensi yang sedang terpasang. */
+function currentVersion() {
+	try {
+		return globalThis.chrome?.runtime?.getManifest?.().version ?? "0.0.0";
+	} catch {
+		return "0.0.0";
+	}
+}
+function parseUpdateXml(xml) {
+	if (typeof xml !== "string" || !xml) return null;
+	const m = xml.match(/<updatecheck\b[^>]*\bversion\s*=\s*['"]([^'"]+)['"][^>]*>/i) ?? xml.match(/<updatecheck\b[^>]*>/i);
+	if (!m) return null;
+	const version = (m[1] ?? "").trim();
+	if (!/^\d+(\.\d+){0,3}$/.test(version)) return null;
+	return {
+		version,
+		codebase: xml.match(/\bcodebase\s*=\s*['"]([^'"]+)['"]/i)?.[1] ?? ""
+	};
+}
+/** -1 / 0 / 1, angka per segmen; segmen hilang dianggap 0. */
+function compareVersions(a, b) {
+	const pa = a.split(".").map((x) => parseInt(x, 10) || 0);
+	const pb = b.split(".").map((x) => parseInt(x, 10) || 0);
+	const len = Math.max(pa.length, pb.length);
+	for (let i = 0; i < len; i++) {
+		const x = pa[i] ?? 0;
+		const y = pb[i] ?? 0;
+		if (x > y) return 1;
+		if (x < y) return -1;
+	}
+	return 0;
+}
+function isNewerVersion(latest, current) {
+	return compareVersions(latest, current) > 0;
+}
+function updateChannelUrl(channel) {
+	return channel === "staging" ? UPDATE_URL_STAGING : UPDATE_URL_PRODUCTION;
+}
+/** Baca update.xml kanal tertentu. null = jaringan gagal / XML tak valid. */
+async function fetchLatestVersion(channel = "production", fetcher = fetch, timeoutMs = 1e4) {
+	let ctrl = null;
+	let timer = null;
+	try {
+		ctrl = new AbortController();
+		timer = globalThis.setTimeout(() => ctrl?.abort(), timeoutMs);
+		const res = await fetcher(updateChannelUrl(channel), {
+			cache: "no-store",
+			credentials: "omit",
+			headers: { Accept: "application/xml,text/xml,*/*" },
+			signal: ctrl.signal
+		});
+		if (!res?.ok) return null;
+		return parseUpdateXml(await res.text());
+	} catch {
+		return null;
+	} finally {
+		if (timer !== null) globalThis.clearTimeout(timer);
+	}
+}
+//#endregion
+//#region src/ui/components/UpdateRow.tsx
+/**
+* Baris update versi ekstensi.
+*
+* Ekstensi tidak bisa memasang dirinya sendiri: tombol Update memanggil
+* protokol `morbisext://update` yang didaftarkan installer di PC ini
+* (menjalankan `morbis-utilitas.bat pull`). Setelah pull selesai, klik
+* "Muat ulang" agar Chrome membaca file baru.
+*/
+function UpdateRow({ compact = false }) {
+	const current = currentVersion();
+	const [state, setState] = (0, import_react.useState)(null);
+	const [busy, setBusy] = (0, import_react.useState)(false);
+	const [note, setNote] = (0, import_react.useState)("");
+	(0, import_react.useEffect)(() => {
+		let alive = true;
+		chrome.storage.local.get(UPDATE_INFO_KEY).then((raw) => {
+			if (!alive) return;
+			const v = raw?.[UPDATE_INFO_KEY];
+			if (v && typeof v.at === "number") setState(v);
+		}).catch(() => {});
+		return () => {
+			alive = false;
+		};
+	}, []);
+	const check = (0, import_react.useCallback)(async () => {
+		setBusy(true);
+		setNote("");
+		try {
+			const info = await fetchLatestVersion("production");
+			const next = {
+				at: Date.now(),
+				current,
+				latest: info?.version ?? null,
+				newer: info ? isNewerVersion(info.version, current) : false,
+				codebase: info?.codebase
+			};
+			setState(next);
+			await chrome.storage.local.set({ [UPDATE_INFO_KEY]: next });
+			if (!info) setNote("Gagal cek versi — server update tidak terjangkau.");
+		} catch {
+			setNote("Gagal cek versi.");
+		} finally {
+			setBusy(false);
+		}
+	}, [current]);
+	const launchUpdater = () => {
+		try {
+			const a = document.createElement("a");
+			a.href = "morbisext://update";
+			a.style.display = "none";
+			document.body.appendChild(a);
+			a.click();
+			a.remove();
+			setNote("Updater dijalankan. Setelah selesai, klik \"Muat ulang\".");
+		} catch {
+			setNote("Protokol morbisext belum terdaftar — jalankan Install_Morbis_Ext.bat.");
+		}
+	};
+	const reload = () => {
+		try {
+			chrome.runtime.reload();
+		} catch {
+			setNote("Muat ulang gagal — buka chrome://extensions dan klik REFRESH.");
+		}
+	};
+	const status = state ? state.newer ? `Versi baru ${state.latest} tersedia (terpasang ${current}).` : state.latest ? `Versi terpasang ${current} — sudah terbaru.` : `Versi terpasang ${current}.` : `Versi terpasang ${current}.`;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: compact ? "px-3 py-2 space-y-1.5" : "px-4 py-2.5 space-y-1.5",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "flex items-center justify-between gap-2",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: `text-[11px] leading-tight ${state?.newer ? "font-semibold text-destructive" : "text-muted-foreground"}`,
+					children: status
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Button, {
+					variant: "ghost",
+					size: "xs",
+					onClick: () => void check(),
+					disabled: busy,
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(RefreshCw, { className: "size-3.5" }), "Cek"]
+				})]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "flex items-center gap-2",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Button, {
+					variant: state?.newer ? "default" : "secondary",
+					size: "xs",
+					className: "flex-1",
+					onClick: launchUpdater,
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Download, { className: "size-3.5" }), "Update"]
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Button, {
+					variant: "secondary",
+					size: "xs",
+					className: "flex-1",
+					onClick: reload,
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(RefreshCw, { className: "size-3.5" }), "Muat ulang"]
+				})]
+			}),
+			note ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "text-[10px] text-muted-foreground leading-tight",
+				children: note
+			}) : null
+		]
+	});
+}
+//#endregion
 //#region src/features/sidepanel/Footer.tsx
 function Footer({ onReload, onReset }) {
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		className: "flex items-center justify-between px-4 py-3 border-t border-border",
-		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Button, {
-			variant: "ghost",
-			size: "sm",
-			onClick: onReload,
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(RefreshCw, { className: "size-3.5" }), "Reload Halaman"]
-		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Button, {
-			variant: "ghost",
-			size: "sm",
-			onClick: onReset,
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(RotateCcw, { className: "size-3.5" }), "Reset Default"]
+		className: "border-t border-border",
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(UpdateRow, { compact: true }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "flex items-center justify-between px-4 py-3 border-t border-border",
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Button, {
+				variant: "ghost",
+				size: "sm",
+				onClick: onReload,
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(RefreshCw, { className: "size-3.5" }), "Reload Halaman"]
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Button, {
+				variant: "ghost",
+				size: "sm",
+				onClick: onReset,
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(RotateCcw, { className: "size-3.5" }), "Reset Default"]
+			})]
 		})]
 	});
 }

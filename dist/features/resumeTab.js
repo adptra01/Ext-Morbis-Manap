@@ -24329,10 +24329,21 @@ var __morbis_feature = (() => {
   function resolveCasemixBase() {
     try {
       const ov = localStorage.getItem(BASE_OVERRIDE_KEY);
-      if (ov && isAllowedCasemixBase(ov)) return ov.replace(/\/+$/, "");
+      if (ov && isAllowedCasemixBase(ov)) {
+        const clean = ov.replace(/\/+$/, "");
+        mirrorBaseOverride(clean);
+        return clean;
+      }
     } catch {
     }
     return CASEMIX_BASE_FALLBACK;
+  }
+  function mirrorBaseOverride(value) {
+    try {
+      const local = globalThis.chrome?.storage?.local;
+      if (local) void local.set({ [BASE_OVERRIDE_KEY]: value });
+    } catch {
+    }
   }
   function readOverrideBase() {
     try {

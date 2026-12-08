@@ -33,7 +33,10 @@ var __morbis_feature = (() => {
     // TTS: content script → background service worker → local TTS service.
     // SW fetch bebas PNA/CORS halaman (host_permissions http://*/*) sehingga
     // halaman HTTP publik MORBIS bisa ambil MP3 dari 127.0.0.1:8765.
-    TTS_LOCAL: "TTS_LOCAL"
+    TTS_LOCAL: "TTS_LOCAL",
+    // Antrean mark durable: konten meminta SW mengirim sekarang (bukan
+    // menunggu alarm). SW menjawab {sent, failed, pending}.
+    MARKS_FLUSH: "MARKS_FLUSH"
   };
   function sendMessage(message) {
     return new Promise((resolve, reject) => {

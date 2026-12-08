@@ -53,10 +53,21 @@ var __morbis_feature = (() => {
   function resolveCasemixBase() {
     try {
       const ov = localStorage.getItem(BASE_OVERRIDE_KEY);
-      if (ov && isAllowedCasemixBase(ov)) return ov.replace(/\/+$/, "");
+      if (ov && isAllowedCasemixBase(ov)) {
+        const clean = ov.replace(/\/+$/, "");
+        mirrorBaseOverride(clean);
+        return clean;
+      }
     } catch {
     }
     return CASEMIX_BASE_FALLBACK;
+  }
+  function mirrorBaseOverride(value) {
+    try {
+      const local = globalThis.chrome?.storage?.local;
+      if (local) void local.set({ [BASE_OVERRIDE_KEY]: value });
+    } catch {
+    }
   }
   function readOverrideBase() {
     try {
@@ -1887,8 +1898,12 @@ var __morbis_feature = (() => {
       actionCell = row.cells[row.cells.length - 1];
     }
     if (!actionCell) return null;
-    let btn = row.querySelector(`button[data-ext-preop-btn="${idVisit}"]`);
-    if (btn) return btn;
+    let btn = row.querySelector("button.ext-preop-btn");
+    if (btn) {
+      if (btn.getAttribute("data-ext-preop-btn") !== idVisit)
+        btn.setAttribute("data-ext-preop-btn", idVisit);
+      return btn;
+    }
     btn = document.createElement("button");
     btn.type = "button";
     btn.className = "ext-preop-btn";
@@ -1896,26 +1911,34 @@ var __morbis_feature = (() => {
     btn.addEventListener("click", (e) => {
       e.preventDefault();
       e.stopPropagation();
-      if (_pendingToggle.has(idVisit) || btn.disabled) return;
-      const info = extractPatientInfo(row);
-      const nextState = !effectiveMarked(idVisit, loadPreOpMap());
-      if (nextState) setPreOp(idVisit, info);
-      else removePreOp(idVisit);
-      if (nextState) delete _localUnmarkAt[idVisit];
-      else _localUnmarkAt[idVisit] = Date.now();
-      updateRowVisual(row, idVisit, nextState, badgeCellFor(row));
-      _pendingToggle.add(idVisit);
+      const liveId = btn.getAttribute("data-ext-preop-btn") || "";
+      if (!liveId) return;
+      if (_pendingToggle.has(liveId) || btn.disabled) return;
+      const liveRow = btn.closest("tr") ?? row;
+      const info = extractPatientInfo(liveRow);
+      const nextState = !effectiveMarked(liveId, loadPreOpMap());
+      if (nextState) setPreOp(liveId, info);
+      else removePreOp(liveId);
+      if (nextState) delete _localUnmarkAt[liveId];
+      else _localUnmarkAt[liveId] = Date.now();
+      updateRowVisual(liveRow, liveId, nextState, badgeCellFor(liveRow));
+      _pendingToggle.add(liveId);
       paintPending(btn);
       const settle = () => {
-        _pendingToggle.delete(idVisit);
+        _pendingToggle.delete(liveId);
         try {
-          updateRowVisual(row, idVisit, effectiveMarked(idVisit, loadPreOpMap()), badgeCellFor(row));
+          updateRowVisual(
+            liveRow,
+            liveId,
+            effectiveMarked(liveId, loadPreOpMap()),
+            badgeCellFor(liveRow)
+          );
         } catch {
         }
       };
       try {
         void Promise.resolve(
-          togglePreOpCentral(idVisit, nextState, {
+          togglePreOpCentral(liveId, nextState, {
             norm: info.norm,
             nama: info.nama,
             noReg: info.noReg,
@@ -1928,10 +1951,10 @@ var __morbis_feature = (() => {
         settle();
       }
       window.setTimeout(() => {
-        if (_pendingToggle.has(idVisit)) settle();
+        if (_pendingToggle.has(liveId)) settle();
       }, PENDING_FALLBACK_MS);
       void logUsage("mKlaimPreOp", nextState ? "mark_preop" : "unmark_preop", true, {
-        idVisit,
+        idVisit: liveId,
         norm: info.norm,
         nama: info.nama
       });
@@ -2599,10 +2622,13 @@ var __morbis_feature = (() => {
           b.addEventListener("click", (e) => {
             e.preventDefault();
             e.stopPropagation();
+            const liveId = b.getAttribute("data-ext-telaah-btn") || "";
+            if (!liveId) return;
+            const liveRow = b.closest("tr") ?? row;
             try {
-              void toggleTelaah(id, b, extractPatientInfo(row));
+              void toggleTelaah(liveId, b, extractPatientInfo(liveRow));
             } catch {
-              void toggleTelaah(id, b);
+              void toggleTelaah(liveId, b);
             }
           });
         }
