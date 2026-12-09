@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   isPulangSendiriSnap,
+  isRawatInapJenis,
   latestResumeAfter,
   readmisiHintIds,
   type VisitHintInput,
@@ -299,5 +300,98 @@ describe('readmisiHintIds', () => {
     expect(out).toContain('c');
     expect(out).not.toContain('a');
     expect(out).not.toContain('x');
+  });
+});
+
+/* ── readmisiHintIds: syarat ketat server (jenis + masuk-setelah-pulang) ──
+ * Regresi laporan user: chip READMISI? muncul padahal user hanya menandai
+ * TELAAH. Penyebab: hint lama masuk-ke-masuk untuk SEMUA jenis kunjungan,
+ * sehingga kontrol rawat jalan berulang pun terdeteksi readmisi. */
+
+const ri = (idVisit: string, masukDay: number, keluarDay: number | null): VisitHintInput => ({
+  idVisit,
+  norm: '12345',
+  visitDatetime: isoDays(masukDay),
+  jenisKunjungan: 'Rawat Inap',
+  dischargeDatetime: keluarDay === null ? null : isoDays(keluarDay),
+});
+
+describe('readmisiHintIds — definisi ketat (rawat inap, masuk setelah pulang)', () => {
+  it('isRawatInapJenis hanya menerima teks inap', () => {
+    expect(isRawatInapJenis('Rawat Inap')).toBe(true);
+    expect(isRawatInapJenis('RAWAT INAP')).toBe(true);
+    expect(isRawatInapJenis('Rawat Jalan')).toBe(false);
+    expect(isRawatInapJenis('IGD')).toBe(false);
+    expect(isRawatInapJenis('')).toBe(false);
+    expect(isRawatInapJenis(null)).toBe(false);
+    expect(isRawatInapJenis(undefined)).toBe(false);
+  });
+
+  it('kontrol rawat jalan berulang <=30 hari TIDAK jadi hint (kasus screenshot)', () => {
+    const rj = (idVisit: string, masukDay: number): VisitHintInput => ({
+      idVisit,
+      norm: '12345',
+      visitDatetime: isoDays(masukDay),
+      jenisKunjungan: 'Rawat Jalan',
+      dischargeDatetime: isoDays(masukDay),
+    });
+    expect(readmisiHintIds([rj('v1', 0), rj('v2', 7), rj('v3', 14)])).toEqual([]);
+  });
+
+  it('rawat inap masuk setelah pulang <=30 hari → hint pada kunjungan berikutnya', () => {
+    // prev masuk h0 pulang h5; cur masuk h10 (5 hari setelah pulang).
+    expect(readmisiHintIds([ri('v1', 0, 5), ri('v2', 10, 15)])).toEqual(['v2']);
+    // Tepat 30 hari setelah pulang termasuk; 31 hari tidak (definisi server).
+    expect(readmisiHintIds([ri('v1', 0, 0), ri('v2', 30, 32)])).toEqual(['v2']);
+    expect(readmisiHintIds([ri('v1', 0, 0), ri('v2', 31, 33)])).toEqual([]);
+  });
+
+  it('masuk sebelum/saat pulang TIDAK jadi hint, walau masuk-ke-masuk <=30 hari', () => {
+    // prev masuk h0 pulang h20; cur masuk h10 → tumpang tindih, bukan readmisi.
+    expect(readmisiHintIds([ri('v1', 0, 20), ri('v2', 10, 25)])).toEqual([]);
+    // Masuk tepat di waktu pulang bukan "setelah pulang".
+    expect(readmisiHintIds([ri('v1', 0, 10), ri('v2', 10, 12)])).toEqual([]);
+  });
+
+  it('kunjungan pertama rawat jalan tidak bisa jadi pembanding readmisi rawat inap', () => {
+    const prevRj: VisitHintInput = {
+      idVisit: 'v1',
+      norm: '12345',
+      visitDatetime: isoDays(0),
+      jenisKunjungan: 'Rawat Jalan',
+      dischargeDatetime: isoDays(0),
+    };
+    expect(readmisiHintIds([prevRj, ri('v2', 5, 9)])).toEqual([]);
+  });
+
+  it('tanggal keluar diketahui kosong (null) → tidak ada hint dari pasangan itu', () => {
+    // Kolom Tanggal Keluar ada tetapi kosong: tidak bisa dibuktikan
+    // masuk-setelah-pulang, jadi jangan menebak dengan aturan lama.
+    const prev: VisitHintInput = { ...ri('v1', 0, 3), dischargeDatetime: null };
+    expect(readmisiHintIds([prev, ri('v2', 10, 12)])).toEqual([]);
+  });
+
+  it('format kolom M-KLAIM mentah DD-MM-YYYY ikut dievaluasi ketat', () => {
+    const prev: VisitHintInput = {
+      idVisit: 'v1',
+      norm: '12345',
+      visitDatetime: '01-01-2026 08:00',
+      jenisKunjungan: 'Rawat Inap',
+      dischargeDatetime: '10-01-2026 08:00',
+    };
+    const curBaru: VisitHintInput = {
+      idVisit: 'v2',
+      norm: '12345',
+      visitDatetime: '15-01-2026 08:00',
+      jenisKunjungan: 'Rawat Inap',
+      dischargeDatetime: null,
+    };
+    const curOverlap: VisitHintInput = {
+      ...curBaru,
+      idVisit: 'v3',
+      visitDatetime: '09-01-2026 08:00',
+    };
+    expect(readmisiHintIds([prev, curBaru])).toEqual(['v2']);
+    expect(readmisiHintIds([prev, curOverlap])).toEqual([]);
   });
 });

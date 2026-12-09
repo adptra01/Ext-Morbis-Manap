@@ -186,7 +186,17 @@ export function parseKlaimRows(
       const raw = r.map((c) => String(c ?? ''));
       const id = extractIdVisitFromCells(raw);
       if (!id) continue;
-      const info = pick(headers, raw.map(stripHtml));
+      const picked = pick(headers, raw.map(stripHtml));
+      // Strip field khusus-list (mis. jenisKunjungan/tanggalKeluar untuk hint
+      // readmisi): SyncRowInfo hanya membawa identitas yang dikirim ke server.
+      const info: SyncRowInfo = {
+        norm: picked.norm,
+        nama: picked.nama,
+        noReg: picked.noReg,
+        user: picked.user,
+        visitDatetime: picked.visitDatetime,
+        poli: picked.poli,
+      };
       if (infoPresent(info)) out.push({ idVisit: id, info });
     } else if (r && typeof r === 'object') {
       const { id, info } = pickFromObject(r as Record<string, unknown>);

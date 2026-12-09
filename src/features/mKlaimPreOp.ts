@@ -259,6 +259,12 @@ export interface PatientInfo {
   visitDatetime?: string;
   /** Unit/poli dari kolom "Unit" (mis. KLINIK MATA) — dikirim ke server apa adanya. */
   poli?: string;
+  /** Kolom "Jenis Kunjungan" (mis. "Rawat Inap"/"Rawat Jalan") — hanya untuk
+   *  hint readmisi di list; tidak dikirim ke server sebagai bagian mark. */
+  jenisKunjungan?: string;
+  /** Waktu keluar dari kolom "Tanggal Keluar", dinormalisasi seperti
+   *  visitDatetime — pasangan pulang untuk hint readmisi (masuk-setelah-pulang). */
+  tanggalKeluar?: string;
 }
 
 /**
@@ -275,6 +281,8 @@ const HEADER_FIELD_PATTERNS: Array<{ field: keyof PatientInfo | 'idVisit'; re: R
   { field: 'norm', re: /no\.?\s*rm\b|\bnorm\b|no\.?\s*rekam\s*medis|\bmedrec\b|\bmr\b/i },
   { field: 'nama', re: /nama(\s*pasien)?/i },
   { field: 'visitDatetime', re: /tanggal\s*kunjungan|waktu\s*kunjungan/i },
+  { field: 'tanggalKeluar', re: /tanggal\s*keluar|waktu\s*keluar/i },
+  { field: 'jenisKunjungan', re: /jenis\s*kunjungan/i },
   { field: 'poli', re: /\bunit\b|\bpoli\b/i },
 ];
 
@@ -325,12 +333,15 @@ export function pickPatientInfo(headers: string[], cells: string[]): PatientInfo
     return cellTextEmpty(t) ? undefined : t;
   };
   const rawVisit = pick(idx.visitDatetime);
+  const rawKeluar = pick(idx.tanggalKeluar);
   return {
     norm: pick(idx.norm),
     nama: pick(idx.nama),
     noReg: pick(idx.noReg),
     visitDatetime: rawVisit ? normalizeVisitDatetime(rawVisit) : undefined,
     poli: pick(idx.poli),
+    jenisKunjungan: pick(idx.jenisKunjungan),
+    tanggalKeluar: rawKeluar ? normalizeVisitDatetime(rawKeluar) : undefined,
   };
 }
 
@@ -379,7 +390,9 @@ export function extractPatientInfo(row: HTMLTableRowElement): PatientInfo {
     byHeader.nama !== undefined ||
     byHeader.noReg !== undefined ||
     byHeader.visitDatetime !== undefined ||
-    byHeader.poli !== undefined
+    byHeader.poli !== undefined ||
+    byHeader.jenisKunjungan !== undefined ||
+    byHeader.tanggalKeluar !== undefined
   ) {
     return byHeader;
   }

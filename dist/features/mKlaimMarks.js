@@ -1329,7 +1329,15 @@ var __morbis_feature = (() => {
         const raw = r.map((c) => String(c ?? ""));
         const id = extractIdVisitFromCells(raw);
         if (!id) continue;
-        const info = pick(headers, raw.map(stripHtml));
+        const picked = pick(headers, raw.map(stripHtml));
+        const info = {
+          norm: picked.norm,
+          nama: picked.nama,
+          noReg: picked.noReg,
+          user: picked.user,
+          visitDatetime: picked.visitDatetime,
+          poli: picked.poli
+        };
         if (infoPresent2(info)) out.push({ idVisit: id, info });
       } else if (r && typeof r === "object") {
         const { id, info } = pickFromObject(r);
@@ -1596,6 +1604,8 @@ var __morbis_feature = (() => {
     { field: "norm", re: /no\.?\s*rm\b|\bnorm\b|no\.?\s*rekam\s*medis|\bmedrec\b|\bmr\b/i },
     { field: "nama", re: /nama(\s*pasien)?/i },
     { field: "visitDatetime", re: /tanggal\s*kunjungan|waktu\s*kunjungan/i },
+    { field: "tanggalKeluar", re: /tanggal\s*keluar|waktu\s*keluar/i },
+    { field: "jenisKunjungan", re: /jenis\s*kunjungan/i },
     { field: "poli", re: /\bunit\b|\bpoli\b/i }
   ];
   function patientFieldIndexFromHeaders(headers) {
@@ -1630,12 +1640,15 @@ var __morbis_feature = (() => {
       return cellTextEmpty(t) ? void 0 : t;
     };
     const rawVisit = pick(idx.visitDatetime);
+    const rawKeluar = pick(idx.tanggalKeluar);
     return {
       norm: pick(idx.norm),
       nama: pick(idx.nama),
       noReg: pick(idx.noReg),
       visitDatetime: rawVisit ? normalizeVisitDatetime(rawVisit) : void 0,
-      poli: pick(idx.poli)
+      poli: pick(idx.poli),
+      jenisKunjungan: pick(idx.jenisKunjungan),
+      tanggalKeluar: rawKeluar ? normalizeVisitDatetime(rawKeluar) : void 0
     };
   }
   function guessPatientInfo(cells) {
@@ -1659,7 +1672,7 @@ var __morbis_feature = (() => {
   function extractPatientInfo(row) {
     const cells = Array.from(row.querySelectorAll("td")).map((td) => td.textContent?.trim() ?? "");
     const byHeader = pickPatientInfo(headersOfRow(row), cells);
-    if (byHeader.norm !== void 0 || byHeader.nama !== void 0 || byHeader.noReg !== void 0 || byHeader.visitDatetime !== void 0 || byHeader.poli !== void 0) {
+    if (byHeader.norm !== void 0 || byHeader.nama !== void 0 || byHeader.noReg !== void 0 || byHeader.visitDatetime !== void 0 || byHeader.poli !== void 0 || byHeader.jenisKunjungan !== void 0 || byHeader.tanggalKeluar !== void 0) {
       return byHeader;
     }
     return guessPatientInfo(cells);
@@ -3034,6 +3047,10 @@ body.ext-detail-marks button.ext-preop-btn.ext-preop-large { display:none !impor
     }
     return bestAfter;
   }
+  function isRawatInapJenis(jenis) {
+    if (typeof jenis !== "string" || !jenis.trim()) return false;
+    return /inap/i.test(jenis) && !/jalan/i.test(jenis);
+  }
   var MS_PER_DAY = 24 * 60 * 60 * 1e3;
   function readmisiHintIds(visits, windowDays = 30) {
     if (!Array.isArray(visits)) return [];
@@ -3047,11 +3064,21 @@ body.ext-detail-marks button.ext-preop-btn.ext-preop-large { display:none !impor
       if (!norm) continue;
       const time = parseVisitDatetime(visit.visitDatetime);
       if (time === null) continue;
+      const jenis = typeof visit.jenisKunjungan === "string" ? visit.jenisKunjungan.trim() : "";
+      if (jenis && !isRawatInapJenis(jenis)) continue;
       const idVisit = typeof visit.idVisit === "string" ? visit.idVisit : "";
       if (!idVisit) continue;
       if (seenIds.has(idVisit)) continue;
       seenIds.add(idVisit);
-      staged.push({ idVisit, norm, time, order });
+      const keluarKnown = visit.dischargeDatetime !== void 0;
+      staged.push({
+        idVisit,
+        norm,
+        time,
+        order,
+        keluar: keluarKnown ? parseVisitDatetime(visit.dischargeDatetime ?? null) : null,
+        keluarKnown
+      });
     }
     const windowMs = windowDays * MS_PER_DAY;
     const byNorm = /* @__PURE__ */ new Map();
@@ -3070,7 +3097,12 @@ body.ext-detail-marks button.ext-preop-btn.ext-preop-large { display:none !impor
           const prev = list[k];
           if (!prev) continue;
           if (prev.idVisit === cur.idVisit) continue;
-          if (cur.time - prev.time <= windowMs) {
+          if (prev.keluarKnown) {
+            if (prev.keluar !== null && cur.time > prev.keluar && cur.time - prev.keluar <= windowMs) {
+              included.add(cur.idVisit);
+              break;
+            }
+          } else if (cur.time - prev.time <= windowMs) {
             included.add(cur.idVisit);
             break;
           }
@@ -3092,14 +3124,24 @@ body.ext-detail-marks button.ext-preop-btn.ext-preop-large { display:none !impor
       const minute = Number(match[5]);
       return buildLocalTimestamp(year, month, day, hour, minute, 0);
     }
-    match = /^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2}):(\d{2})$/.exec(s);
+    match = /^(\d{2})-(\d{2})-(\d{4})(?: (\d{2}):(\d{2})(?::(\d{2}))?)?$/.exec(s);
+    if (match) {
+      const day = Number(match[1]);
+      const month = Number(match[2]);
+      const year = Number(match[3]);
+      const hour = match[4] !== void 0 ? Number(match[4]) : 0;
+      const minute = match[5] !== void 0 ? Number(match[5]) : 0;
+      const second = match[6] !== void 0 ? Number(match[6]) : 0;
+      return buildLocalTimestamp(year, month, day, hour, minute, second);
+    }
+    match = /^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2})(?::(\d{2}))?$/.exec(s);
     if (match) {
       const year = Number(match[1]);
       const month = Number(match[2]);
       const day = Number(match[3]);
       const hour = Number(match[4]);
       const minute = Number(match[5]);
-      const second = Number(match[6]);
+      const second = match[6] !== void 0 ? Number(match[6]) : 0;
       return buildLocalTimestamp(year, month, day, hour, minute, second);
     }
     const isoDate = /^(\d{4})-(\d{2})-(\d{2})T/.exec(s);
@@ -4140,7 +4182,11 @@ body.ext-detail-marks button.ext-preop-btn.ext-preop-large { display:none !impor
               visits.push({
                 idVisit: id,
                 norm: info?.norm ?? null,
-                visitDatetime: info?.visitDatetime ?? null
+                visitDatetime: info?.visitDatetime ?? null,
+                // Syarat ketat server: hanya rawat inap, masuk setelah pulang.
+                // Tanpa dua field ini hint lama memicu READMISI? pada kontrol RJ.
+                jenisKunjungan: info?.jenisKunjungan ?? null,
+                dischargeDatetime: info?.tanggalKeluar ?? null
               });
             } catch {
               visits.push({ idVisit: id });

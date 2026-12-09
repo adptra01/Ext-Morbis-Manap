@@ -818,7 +818,15 @@ var __morbis_feature = (() => {
         const raw = r.map((c) => String(c ?? ""));
         const id = extractIdVisitFromCells(raw);
         if (!id) continue;
-        const info = pick(headers, raw.map(stripHtml));
+        const picked = pick(headers, raw.map(stripHtml));
+        const info = {
+          norm: picked.norm,
+          nama: picked.nama,
+          noReg: picked.noReg,
+          user: picked.user,
+          visitDatetime: picked.visitDatetime,
+          poli: picked.poli
+        };
         if (infoPresent(info)) out.push({ idVisit: id, info });
       } else if (r && typeof r === "object") {
         const { id, info } = pickFromObject(r);
@@ -1733,6 +1741,8 @@ var __morbis_feature = (() => {
     { field: "norm", re: /no\.?\s*rm\b|\bnorm\b|no\.?\s*rekam\s*medis|\bmedrec\b|\bmr\b/i },
     { field: "nama", re: /nama(\s*pasien)?/i },
     { field: "visitDatetime", re: /tanggal\s*kunjungan|waktu\s*kunjungan/i },
+    { field: "tanggalKeluar", re: /tanggal\s*keluar|waktu\s*keluar/i },
+    { field: "jenisKunjungan", re: /jenis\s*kunjungan/i },
     { field: "poli", re: /\bunit\b|\bpoli\b/i }
   ];
   function patientFieldIndexFromHeaders(headers) {
@@ -1767,12 +1777,15 @@ var __morbis_feature = (() => {
       return cellTextEmpty(t) ? void 0 : t;
     };
     const rawVisit = pick(idx.visitDatetime);
+    const rawKeluar = pick(idx.tanggalKeluar);
     return {
       norm: pick(idx.norm),
       nama: pick(idx.nama),
       noReg: pick(idx.noReg),
       visitDatetime: rawVisit ? normalizeVisitDatetime(rawVisit) : void 0,
-      poli: pick(idx.poli)
+      poli: pick(idx.poli),
+      jenisKunjungan: pick(idx.jenisKunjungan),
+      tanggalKeluar: rawKeluar ? normalizeVisitDatetime(rawKeluar) : void 0
     };
   }
   function guessPatientInfo(cells) {
@@ -1796,7 +1809,7 @@ var __morbis_feature = (() => {
   function extractPatientInfo(row) {
     const cells = Array.from(row.querySelectorAll("td")).map((td) => td.textContent?.trim() ?? "");
     const byHeader = pickPatientInfo(headersOfRow(row), cells);
-    if (byHeader.norm !== void 0 || byHeader.nama !== void 0 || byHeader.noReg !== void 0 || byHeader.visitDatetime !== void 0 || byHeader.poli !== void 0) {
+    if (byHeader.norm !== void 0 || byHeader.nama !== void 0 || byHeader.noReg !== void 0 || byHeader.visitDatetime !== void 0 || byHeader.poli !== void 0 || byHeader.jenisKunjungan !== void 0 || byHeader.tanggalKeluar !== void 0) {
       return byHeader;
     }
     return guessPatientInfo(cells);

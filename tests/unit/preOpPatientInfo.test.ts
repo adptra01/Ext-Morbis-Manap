@@ -89,6 +89,39 @@ describe('pickPatientInfo (jalur header)', () => {
       poli: 'KLINIK MATA',
     });
   });
+
+  it('membaca Jenis Kunjungan + Tanggal Keluar untuk hint readmisi yang ketat', () => {
+    const h = [
+      'No',
+      'No Registrasi',
+      'No RM',
+      'Nama Pasien',
+      'Penjamin',
+      'Jenis Kunjungan',
+      'Unit',
+      'Tanggal Kunjungan',
+      'Tanggal Keluar',
+      'Status Revisi',
+    ];
+    const cells = [
+      '1',
+      'RI-2609-001',
+      '00052667',
+      'BUDI SANTOSO',
+      'BPJS',
+      'Rawat Inap',
+      'RUANG MELATI',
+      '26-09-2026',
+      '30-09-2026 08:00:00',
+      'Belum Revisi',
+    ];
+    const info = pickPatientInfo(h, cells);
+    expect(info.jenisKunjungan).toBe('Rawat Inap');
+    expect(info.visitDatetime).toBe('2026-09-26 00:00:00');
+    expect(info.tanggalKeluar).toBe('2026-09-30 08:00:00');
+    // "Jenis Kunjungan" TIDAK boleh menelan kolom idVisit (pola No. Kunjungan).
+    expect(patientFieldIndexFromHeaders(h).idVisit).toBeUndefined();
+  });
 });
 
 describe('guessPatientInfo (fallback tanpa header)', () => {

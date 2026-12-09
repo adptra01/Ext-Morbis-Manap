@@ -454,6 +454,10 @@ function scanList(rt: Runtime): void {
               idVisit: id,
               norm: info?.norm ?? null,
               visitDatetime: info?.visitDatetime ?? null,
+              // Syarat ketat server: hanya rawat inap, masuk setelah pulang.
+              // Tanpa dua field ini hint lama memicu READMISI? pada kontrol RJ.
+              jenisKunjungan: info?.jenisKunjungan ?? null,
+              dischargeDatetime: info?.tanggalKeluar ?? null,
             });
           } catch {
             visits.push({ idVisit: id });

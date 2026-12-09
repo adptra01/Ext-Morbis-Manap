@@ -94,6 +94,26 @@ export interface VisitHintInput {
   idVisit: string;
   norm?: string | null;
   visitDatetime?: string | null;
+  /**
+   * Kolom "Jenis Kunjungan" baris ("Rawat Inap" / "Rawat Jalan"). Bila terisi,
+   * hanya rawat inap yang dihitung — sama dengan definisi server (kunjungan
+   * ber-RESUME_INAP). null/undefined = jenis tak diketahui → perilaku lama.
+   */
+  jenisKunjungan?: string | null;
+  /**
+   * Waktu PULANG kunjungan ini (kolom "Tanggal Keluar"). Bila field ini ada
+   * (termasuk null = diketahui kosong), syarat KETAT berlaku untuk kunjungan
+   * berikutnya: masuk SETELAH pulang ini dan jeda <= windowDays — persis
+   * definisi server. Bila undefined (tak diketahui), fallback lama
+   * masuk-ke-masuk dipakai agar pemanggil lama tidak berubah perilaku.
+   */
+  dischargeDatetime?: string | null;
+}
+
+/** True bila teks jenis kunjungan menunjukkan rawat inap ("Rawat Inap", "INAP"). */
+export function isRawatInapJenis(jenis: string | null | undefined): boolean {
+  if (typeof jenis !== 'string' || !jenis.trim()) return false;
+  return /inap/i.test(jenis) && !/jalan/i.test(jenis);
 }
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
@@ -103,19 +123,34 @@ interface StagedVisit {
   norm: string;
   time: number;
   order: number;
+  /** Waktu pulang ter-parse; null bila kosong/tidak ter-parse/tidak diketahui. */
+  keluar: number | null;
+  /** true bila pemanggil memberi dischargeDatetime (null sekalipun = diketahui
+   *  kosong) → syarat ketat masuk-setelah-pulang wajib, fallback lama mati. */
+  keluarKnown: boolean;
 }
 
 /**
- * Kembalikan idVisit unik untuk kunjungan yang punya kunjungan BERBEDA
- * (idVisit lain) pada norm yang sama dengan selisih <= windowDays hari
- * SEBELUMNYA. Kunjungan pertama per norm tidak pernah masuk hasil.
+ * Kembalikan idVisit unik untuk kunjungan yang merupakan READMISI dari
+ * kunjungan BERBEDA (idVisit lain) pada norm yang sama:
  *
+ * - Bila data baris lengkap (jenis + tanggal keluar diketahui — jalur list
+ *   M-KLAIM): HANYA rawat inap yang dihitung, dan syaratnya persis server —
+ *   masuk SETELAH pulang kunjungan sebelumnya, jeda <= windowDays. Kunjungan
+ *   rawat jalan (kontrol berulang) dan kunjungan yang masuk sebelum/saat
+ *   kunjungan sebelumnya pulang TIDAK pernah jadi hint. Inilah perbaikan bug
+ *   "READMISI? muncul padahal user hanya menandai TELAAH": dulu hint
+ *   masuk-ke-masuk untuk semua jenis sehingga kontrol RJ seminggu sekali pun
+ *   terdeteksi readmisi.
+ * - Bila jenis/waktu pulang tidak diketahui (pemanggil lama): fallback
+ *   masuk-ke-masuk <= windowDays seperti sebelumnya.
+ *
+ * Kunjungan pertama per norm tidak pernah masuk hasil.
  * - Grup per norm (trim; lewati yang kosong).
  * - Dedupe per idVisit, pertahankan kemunculan valid pertama.
  * - Tanggal: ISO ('2026-01-05T...'), 'YYYY-MM-DD HH:mm:ss', 'DD/MM/YYYY HH:mm';
  *   bila tidak ter-parse, kunjungan dilewati.
- * - Urutkan per norm menaik berdasarkan waktu. Selisih tepat windowDays
- *   hari termasuk; windowDays + 1 tidak.
+ * - Urutkan per norm menaik berdasarkan waktu masuk.
  */
 export function readmisiHintIds(visits: VisitHintInput[], windowDays = 30): string[] {
   if (!Array.isArray(visits)) return [];
@@ -134,12 +169,25 @@ export function readmisiHintIds(visits: VisitHintInput[], windowDays = 30): stri
     const time = parseVisitDatetime(visit.visitDatetime);
     if (time === null) continue;
 
+    // Jenis diketahui & bukan rawat inap → kunjungan ini tidak bisa jadi
+    // readmisi maupun pembandingnya (RJ kontrol berulang bukan readmisi).
+    const jenis = typeof visit.jenisKunjungan === 'string' ? visit.jenisKunjungan.trim() : '';
+    if (jenis && !isRawatInapJenis(jenis)) continue;
+
     const idVisit = typeof visit.idVisit === 'string' ? visit.idVisit : '';
     if (!idVisit) continue;
     if (seenIds.has(idVisit)) continue;
     seenIds.add(idVisit);
 
-    staged.push({ idVisit, norm, time, order });
+    const keluarKnown = visit.dischargeDatetime !== undefined;
+    staged.push({
+      idVisit,
+      norm,
+      time,
+      order,
+      keluar: keluarKnown ? parseVisitDatetime(visit.dischargeDatetime ?? null) : null,
+      keluarKnown,
+    });
   }
 
   const windowMs = windowDays * MS_PER_DAY;
@@ -161,7 +209,19 @@ export function readmisiHintIds(visits: VisitHintInput[], windowDays = 30): stri
         const prev = list[k];
         if (!prev) continue;
         if (prev.idVisit === cur.idVisit) continue; // kunjungan BERBEDA
-        if (cur.time - prev.time <= windowMs) {
+        if (prev.keluarKnown) {
+          // Syarat ketat (server): masuk SETELAH pulang sebelumnya, jeda
+          // <= windowDays. Keluar diketahui kosong → pasangan ini tidak valid.
+          if (
+            prev.keluar !== null &&
+            cur.time > prev.keluar &&
+            cur.time - prev.keluar <= windowMs
+          ) {
+            included.add(cur.idVisit);
+            break;
+          }
+        } else if (cur.time - prev.time <= windowMs) {
+          // Fallback lama (waktu pulang tak diketahui): masuk-ke-masuk.
           included.add(cur.idVisit);
           break;
         }
@@ -177,8 +237,9 @@ export function readmisiHintIds(visits: VisitHintInput[], windowDays = 30): stri
 /**
  * Parse visitDatetime:
  * - ISO ('2026-01-05T...'), termasuk suffix zona waktu / ms
- * - 'YYYY-MM-DD HH:mm:ss'
+ * - 'YYYY-MM-DD HH:mm[:ss]'
  * - 'DD/MM/YYYY HH:mm'
+ * - 'DD-MM-YYYY [HH:mm[:ss]]' (kolom tanggal M-KLAIM mentah)
  * Kembalikan epoch ms atau null bila tidak ter-parse / tanggal invalid.
  */
 function parseVisitDatetime(value: string | null | undefined): number | null {
@@ -197,15 +258,29 @@ function parseVisitDatetime(value: string | null | undefined): number | null {
     return buildLocalTimestamp(year, month, day, hour, minute, 0);
   }
 
-  /* YYYY-MM-DD HH:mm:ss */
-  match = /^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2}):(\d{2})$/.exec(s);
+  /* DD-MM-YYYY [HH:mm[:ss]] — format kolom Tanggal Kunjungan/Keluar M-KLAIM
+   * mentah (sebelum normalizeVisitDatetime bila pemanggil memberi nilai kolom
+   * apa adanya). */
+  match = /^(\d{2})-(\d{2})-(\d{4})(?: (\d{2}):(\d{2})(?::(\d{2}))?)?$/.exec(s);
+  if (match) {
+    const day = Number(match[1]);
+    const month = Number(match[2]);
+    const year = Number(match[3]);
+    const hour = match[4] !== undefined ? Number(match[4]) : 0;
+    const minute = match[5] !== undefined ? Number(match[5]) : 0;
+    const second = match[6] !== undefined ? Number(match[6]) : 0;
+    return buildLocalTimestamp(year, month, day, hour, minute, second);
+  }
+
+  /* YYYY-MM-DD HH:mm[:ss] */
+  match = /^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2})(?::(\d{2}))?$/.exec(s);
   if (match) {
     const year = Number(match[1]);
     const month = Number(match[2]);
     const day = Number(match[3]);
     const hour = Number(match[4]);
     const minute = Number(match[5]);
-    const second = Number(match[6]);
+    const second = match[6] !== undefined ? Number(match[6]) : 0;
     return buildLocalTimestamp(year, month, day, hour, minute, second);
   }
 
