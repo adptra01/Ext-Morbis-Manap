@@ -7,6 +7,12 @@
 
 ---
 
+## 2026-12-09
+
+### 🐛 fix
+
+- **mark** — hint READMISI hanya rawat inap masuk-setelah-pulang (`8361837`)
+
 ## 2026-12-08
 
 ### ✨ feat
@@ -15,6 +21,7 @@
 
 ### 🧹 chore
 
+- rebuild dist untuk versi 1.5.358 (`f8db84d`)
 - rebuild dist (mark outbox + job harian 09:00) (`a38730c`)
 
 ## 2026-12-07
@@ -2491,4 +2498,4 @@
 
 - first commit (`a943d05`)
 
-<!-- changelog-upto: dca7240b104811b118909a9bfcdd11cc82612318 -->
+<!-- changelog-upto: 8361837cb4d121e96f43abe0a12bb466922fa117 -->
