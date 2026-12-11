@@ -27,10 +27,12 @@ var __morbis_feature = (() => {
     computePopoverPosition: () => computePopoverPosition,
     decideCentralAction: () => decideCentralAction,
     farmasiTriggerLabel: () => farmasiTriggerLabel,
+    isCopyResepPrintPage: () => isCopyResepPrintPage,
     isFarmasiSlug: () => isFarmasiSlug,
     labelForSlug: () => labelForSlug,
     nextActiveSlug: () => nextActiveSlug,
     outboxStatusTitle: () => outboxStatusTitle,
+    parseCopyResepId: () => parseCopyResepId,
     pickResepId: () => pickResepId,
     resolveDropdownDirection: () => resolveDropdownDirection,
     settledOutboxStatus: () => settledOutboxStatus,
@@ -573,6 +575,61 @@ var __morbis_feature = (() => {
     return out;
   }
 
+  // src/features/shared/farmasiPrintMark.ts
+  var FARMASI_MARK_SLUGS2 = ["farmasi-prb", "farmasi-iter1", "farmasi-iter2"];
+  var FARMASI_MARK_LABELS = {
+    "farmasi-prb": "PRB",
+    "farmasi-iter1": "ITER 1X",
+    "farmasi-iter2": "ITER 2X"
+  };
+  var hitTime = (h) => typeof h.markedAt === "number" && Number.isFinite(h.markedAt) ? h.markedAt : -Infinity;
+  function pickFarmasiMarkLabel(hits) {
+    let best = null;
+    for (const hit of hits) {
+      if (!FARMASI_MARK_SLUGS2.includes(hit.slug)) continue;
+      if (!best) {
+        best = hit;
+        continue;
+      }
+      const t = hitTime(hit);
+      const bt = hitTime(best);
+      if (t > bt) {
+        best = hit;
+      } else if (t === bt && FARMASI_MARK_SLUGS2.indexOf(hit.slug) < FARMASI_MARK_SLUGS2.indexOf(best.slug)) {
+        best = hit;
+      }
+    }
+    return best ? FARMASI_MARK_LABELS[best.slug] : "";
+  }
+  function resolveFarmasiMarkLabelFromMaps(resepId, maps) {
+    const id = resepId.trim();
+    if (!id) return "";
+    const hits = [];
+    for (const slug of FARMASI_MARK_SLUGS2) {
+      const item = maps[slug]?.[id];
+      if (item) hits.push({ slug, markedAt: item.markedAt });
+    }
+    return pickFarmasiMarkLabel(hits);
+  }
+  function resolveFarmasiMarkLabel(resepId, s) {
+    const id = resepId.trim();
+    if (!id) return "";
+    const maps = {};
+    for (const slug of FARMASI_MARK_SLUGS2) {
+      maps[slug] = loadMarkMap(slug, s);
+    }
+    return resolveFarmasiMarkLabelFromMaps(id, maps);
+  }
+  function farmasiMarkPrintHtml(label) {
+    const text = label.trim();
+    if (!text) return "";
+    const safe = text.replace(
+      /[&<>"']/g,
+      (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]
+    );
+    return '<div class="ext-farmasi-mark" style="font-weight:800;color:#b91c1c;border:1.5px solid #b91c1c;background:#fff;text-align:center;font-size:15px!important;line-height:1.3;letter-spacing:.08em;padding:3px 8px;margin:0 0 6px;-webkit-print-color-adjust:exact;print-color-adjust:exact">' + safe + "</div>";
+  }
+
   // src/features/farmasiMarks.ts
   var FARMASI_SLUGS = [
     "farmasi-prb",
@@ -643,6 +700,16 @@ var __morbis_feature = (() => {
     if (status === "failed")
       return "Gagal menyimpan ke antrean kirim \u2014 klik pilihan lagi untuk coba ulang";
     return "";
+  }
+  function isCopyResepPrintPage(pathname) {
+    return pathname.includes("/all-cetak/resep/cetak-copy-resep");
+  }
+  function parseCopyResepId(search) {
+    try {
+      return (new URLSearchParams(search).get("id") ?? "").trim();
+    } catch {
+      return "";
+    }
   }
   var ROW_ID = "ext-farmasi-mark-row";
   var BTN_ID = "ext-farmasi-mark-btn";
@@ -1156,10 +1223,42 @@ var __morbis_feature = (() => {
       paintAll();
     }, 50);
   }
+  function runCopyPrint() {
+    const insert = () => {
+      try {
+        const resepId = parseCopyResepId(typeof location !== "undefined" ? location.search : "");
+        if (!resepId) return;
+        const html = farmasiMarkPrintHtml(resolveFarmasiMarkLabel(resepId));
+        if (!html) return;
+        const host = document.querySelector(".halaman") || document.body;
+        if (!host) return;
+        if (host.querySelector(":scope > .ext-farmasi-mark-wrap")) return;
+        const wrap = document.createElement("div");
+        wrap.className = "ext-farmasi-mark-wrap";
+        wrap.innerHTML = html;
+        host.prepend(wrap);
+      } catch {
+      }
+    };
+    try {
+      if (document.body) insert();
+      else document.addEventListener("DOMContentLoaded", insert, { once: true });
+    } catch {
+      insert();
+    }
+  }
   function start() {
     if (started) return;
     started = true;
     const gen = ++runGen;
+    try {
+      const pathname = typeof location !== "undefined" ? location.pathname : "";
+      if (isCopyResepPrintPage(pathname)) {
+        runCopyPrint();
+        return;
+      }
+    } catch {
+    }
     try {
       ensureCss();
     } catch {
@@ -1232,6 +1331,7 @@ var __morbis_feature = (() => {
     document.getElementById(POP_ID)?.remove();
     document.getElementById(BADGE_ID)?.remove();
     document.getElementById(LOCAL_BADGE_ID)?.remove();
+    document.querySelector(".ext-farmasi-mark-wrap")?.remove();
     paintBodyDataset(null);
   }
   if (typeof g.featureModules !== "undefined") {
@@ -1244,7 +1344,9 @@ var __morbis_feature = (() => {
           { pathname: "/inventory/resep/penerimaan/detail" },
           { prefix: "/inventory/resep/penerimaan/detail" },
           { pathname: "/inventory/penjualan-resep-edit/detail" },
-          { prefix: "/inventory/penjualan-resep-edit/detail" }
+          { prefix: "/inventory/penjualan-resep-edit/detail" },
+          { pathname: "/all-cetak/resep/cetak-copy-resep" },
+          { prefix: "/all-cetak/resep/cetak-copy-resep" }
         ]
       },
       run: () => start()
