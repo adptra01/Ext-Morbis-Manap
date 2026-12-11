@@ -1,7 +1,9 @@
 "use strict";
 var __morbis_feature = (() => {
   var __defProp = Object.defineProperty;
+  var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
   var __getOwnPropNames = Object.getOwnPropertyNames;
+  var __hasOwnProp = Object.prototype.hasOwnProperty;
   var __esm = (fn, res, err) => function __init() {
     if (err) throw err[0];
     try {
@@ -14,6 +16,15 @@ var __morbis_feature = (() => {
     for (var name in all)
       __defProp(target, name, { get: all[name], enumerable: true });
   };
+  var __copyProps = (to, from, except, desc) => {
+    if (from && typeof from === "object" || typeof from === "function") {
+      for (let key2 of __getOwnPropNames(from))
+        if (!__hasOwnProp.call(to, key2) && key2 !== except)
+          __defProp(to, key2, { get: () => from[key2], enumerable: !(desc = __getOwnPropDesc(from, key2)) || desc.enumerable });
+    }
+    return to;
+  };
+  var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
 
   // src/features/shared/casemixApi.ts
   function casemixTransportBlockReason(baseUrl) {
@@ -319,6 +330,13 @@ var __morbis_feature = (() => {
       "use strict";
       init_casemixApi();
     }
+  });
+
+  // src/features/mKlaimMarks.ts
+  var mKlaimMarks_exports = {};
+  __export(mKlaimMarks_exports, {
+    extractId: () => extractId,
+    extractIdFromAttributeValues: () => extractIdFromAttributeValues
   });
 
   // src/features/shared/types.ts
@@ -2448,6 +2466,7 @@ tr.ext-has-marks > td:first-child { box-shadow:inset 3px 0 0 #64748b; }
       return false;
     }
     function scan() {
+      if (document.hidden) return;
       if (frame) return;
       frame = window.requestAnimationFrame(() => {
         frame = 0;
@@ -2521,8 +2540,13 @@ tr.ext-has-marks > td:first-child { box-shadow:inset 3px 0 0 #64748b; }
       if (failedChip) {
         e.preventDefault();
         e.stopPropagation();
-        document.dispatchEvent(new CustomEvent("ext:marks-outbox-retry"));
         const row = failedChip.closest("tr");
+        const def = defs.find((d) => d.key === failedChip.getAttribute("data-type"));
+        const idVisit = row ? rowId(row) : "";
+        const detail = def && def.button.startsWith("button.ext-mk-btn") && idVisit ? { mark: def.key, idVisit } : void 0;
+        document.dispatchEvent(
+          new CustomEvent("ext:marks-outbox-retry", detail ? { detail } : void 0)
+        );
         if (row) {
           cache.delete(row);
           scan();
@@ -2614,6 +2638,7 @@ body.ext-detail-marks button.ext-preop-btn.ext-preop-large { display:none !impor
     };
     mountTrigger();
     function paint() {
+      if (document.hidden) return;
       const marks = readDetailMarks(defs);
       const text = detailTriggerLabel(marks.length);
       if (trigger.textContent !== text) trigger.textContent = text;
@@ -2717,6 +2742,7 @@ body.ext-detail-marks button.ext-preop-btn.ext-preop-large { display:none !impor
     } else {
       obj = memoryUnmarks[mark] ?? {};
     }
+    if (!obj || typeof obj !== "object" || Array.isArray(obj)) obj = {};
     const out = {};
     for (const [id, at] of Object.entries(obj)) {
       if (typeof at === "number" && Date.now() - at < TOMBSTONE_MS) out[id] = at;
@@ -2747,9 +2773,9 @@ body.ext-detail-marks button.ext-preop-btn.ext-preop-large { display:none !impor
   function readUnmarks(mark) {
     return loadUnmarks(mark);
   }
-  function resolveMark(mark, idVisit, localHas, centralHas, now = Date.now()) {
+  function resolveMark(mark, idVisit, localHas, centralHas, now = Date.now(), unmarks) {
     if (localHas) return true;
-    const at = readUnmarks(mark)[idVisit];
+    const at = (unmarks ?? readUnmarks(mark))[idVisit];
     if (at !== void 0 && now - at < TOMBSTONE_MS) return false;
     if (centralHas === null) return false;
     return centralHas;
@@ -2788,6 +2814,23 @@ body.ext-detail-marks button.ext-preop-btn.ext-preop-large { display:none !impor
     map[idVisit] = { idVisit, markedAt: now, fromCentral };
     saveMarkMap(mark, map, s);
   }
+  function setMarks(mark, ids, opts = {}) {
+    const s = opts.store !== void 0 ? opts.store : store();
+    if (!s) return 0;
+    const now = opts.now ?? Date.now();
+    const fromCentral = opts.fromCentral ?? false;
+    const map = loadMarkMap(mark, s, now);
+    let changed = 0;
+    for (const idVisit of ids) {
+      if (typeof idVisit !== "string" || !idVisit) continue;
+      const existing = map[idVisit];
+      if (fromCentral && existing) continue;
+      map[idVisit] = { idVisit, markedAt: now, fromCentral };
+      changed++;
+    }
+    if (changed > 0) saveMarkMap(mark, map, s);
+    return changed;
+  }
   function removeMark(mark, idVisit, s = store()) {
     const map = {};
     try {
@@ -2808,12 +2851,17 @@ body.ext-detail-marks button.ext-preop-btn.ext-preop-large { display:none !impor
     }
     markUnmarked(mark, idVisit);
   }
-  function forgetMark(mark, idVisit, s = store()) {
+  function forgetMarks(mark, ids, s = store()) {
     const map = loadMarkMap(mark, s);
-    if (!(idVisit in map)) return false;
-    delete map[idVisit];
-    saveMarkMap(mark, map, s);
-    return true;
+    let removed = 0;
+    for (const idVisit of ids) {
+      if (typeof idVisit !== "string" || !idVisit) continue;
+      if (!(idVisit in map)) continue;
+      delete map[idVisit];
+      removed++;
+    }
+    if (removed > 0) saveMarkMap(mark, map, s);
+    return removed;
   }
   function collectAbsentMarks(map, centralHas, hasPending, now = Date.now(), graceMs = RECONCILE_GRACE_MS) {
     const out = [];
@@ -2883,7 +2931,8 @@ body.ext-detail-marks button.ext-preop-btn.ext-preop-large { display:none !impor
       nextAt: typeof o.nextAt === "number" ? o.nextAt : 0,
       lastStatus: typeof o.lastStatus === "number" ? o.lastStatus : null,
       lastError: typeof o.lastError === "string" ? o.lastError : void 0,
-      failed: o.failed === true
+      failed: o.failed === true,
+      failedAt: typeof o.failedAt === "number" ? o.failedAt : void 0
     };
   }
   var memoryStore = null;
@@ -2923,8 +2972,32 @@ body.ext-detail-marks button.ext-preop-btn.ext-preop-large { display:none !impor
       return null;
     }
   }
+  var cachedDefaultArea = null;
   function defaultOutboxArea() {
-    return chromeArea() ?? memoryOutboxArea();
+    if (!cachedDefaultArea) cachedDefaultArea = chromeArea() ?? memoryOutboxArea();
+    return cachedDefaultArea;
+  }
+  var LIST_CACHE_TTL_MS = 1e3;
+  var listCache = /* @__PURE__ */ new Map();
+  function invalidateListCache(area) {
+    if (area) listCache.delete(area);
+    else listCache.clear();
+  }
+  var cacheInvalidatorBound = false;
+  function bindCacheInvalidator() {
+    if (cacheInvalidatorBound) return;
+    cacheInvalidatorBound = true;
+    try {
+      const ev = globalThis.chrome?.storage?.onChanged;
+      ev?.addListener((changes, areaName) => {
+        if (areaName !== "local") return;
+        if (Object.keys(changes).some((k) => k.startsWith(OUTBOX_PREFIX))) listCache.clear();
+      });
+    } catch {
+    }
+  }
+  function cloneEntries(entries) {
+    return entries.map((e) => ({ ...e, info: { ...e.info } }));
   }
   var opChain = Promise.resolve();
   function serialized(fn) {
@@ -2953,10 +3026,14 @@ body.ext-detail-marks button.ext-preop-btn.ext-preop-large { display:none !impor
         failed: false
       };
       await area.set({ [key2]: entry });
+      invalidateListCache(area);
       return entry;
     });
   }
   async function listAll(area = defaultOutboxArea()) {
+    const hit = listCache.get(area);
+    if (hit && Date.now() - hit.at < LIST_CACHE_TTL_MS) return cloneEntries(hit.entries);
+    bindCacheInvalidator();
     const all = await area.get(null);
     const out = [];
     for (const [k, v] of Object.entries(all)) {
@@ -2964,7 +3041,32 @@ body.ext-detail-marks button.ext-preop-btn.ext-preop-large { display:none !impor
       const e = parseOutboxEntry(v);
       if (e) out.push(e);
     }
-    return out.sort((a, b) => a.at - b.at);
+    out.sort((a, b) => a.at - b.at);
+    listCache.set(area, { at: Date.now(), entries: out });
+    return cloneEntries(out);
+  }
+  function discardIfFailed(mark, idVisit, area = defaultOutboxArea()) {
+    return serialized(async () => {
+      const key2 = outboxKey(mark, idVisit);
+      const raw = await area.get(key2);
+      const e = parseOutboxEntry(raw[key2]);
+      if (!e?.failed) return false;
+      await area.remove(key2);
+      invalidateListCache(area);
+      return true;
+    });
+  }
+  var FAILED_ENTRY_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1e3;
+  function resetForRetry(e, now) {
+    return {
+      ...e,
+      tries: 0,
+      failed: false,
+      failedAt: void 0,
+      lastStatus: null,
+      lastError: void 0,
+      nextAt: now
+    };
   }
   function retryAll(mark, area = defaultOutboxArea(), now = Date.now()) {
     return serialized(async () => {
@@ -2972,19 +3074,22 @@ body.ext-detail-marks button.ext-preop-btn.ext-preop-large { display:none !impor
       let n = 0;
       for (const e of entries) {
         if (!e.failed && e.nextAt <= now) continue;
-        await area.set({
-          [outboxKey(e.mark, e.idVisit)]: {
-            ...e,
-            tries: 0,
-            failed: false,
-            lastStatus: null,
-            lastError: void 0,
-            nextAt: now
-          }
-        });
+        await area.set({ [outboxKey(e.mark, e.idVisit)]: resetForRetry(e, now) });
         n++;
       }
+      if (n > 0) invalidateListCache(area);
       return n;
+    });
+  }
+  function retryOne(mark, idVisit, area = defaultOutboxArea(), now = Date.now()) {
+    return serialized(async () => {
+      const key2 = outboxKey(mark, idVisit);
+      const raw = await area.get(key2);
+      const e = parseOutboxEntry(raw[key2]);
+      if (!e) return false;
+      await area.set({ [key2]: resetForRetry(e, now) });
+      invalidateListCache(area);
+      return true;
     });
   }
   async function statesByMark(mark, area = defaultOutboxArea()) {
@@ -4023,13 +4128,55 @@ body.ext-detail-marks button.ext-preop-btn.ext-preop-large { display:none !impor
   var runtimes = {};
   var CENTRAL_TTL_MS2 = 15e3;
   var CENTRAL_CACHE_TTL_MS = 48 * 60 * 60 * 1e3;
-  function effective(rt, id, local) {
+  function effective(rt, id, local, unmarks) {
     const centralHas = rt.central ? !!rt.central[id] : null;
-    return resolveMark(rt.cfg.mark, id, id in local, centralHas);
+    return resolveMark(rt.cfg.mark, id, id in local, centralHas, Date.now(), unmarks);
+  }
+  function extractIdFromAttributeValues(values) {
+    const list = [];
+    for (const v of values) {
+      if (typeof v === "string" && v) list.push(v);
+    }
+    for (const v of list) {
+      const m = v.match(/detail[^(]*\(\s*['"]?(\d+)/i);
+      if (m) return m[1];
+    }
+    for (const v of list) {
+      const m = v.match(/id_visit=(\d+)/);
+      if (m) return m[1];
+    }
+    return null;
   }
   function extractId(row) {
-    const m = row.innerHTML.match(/detail[^(]*\(\s*['"]?(\d+)/i) || row.innerHTML.match(/id_visit=(\d+)/) || row.getAttribute("data-id-visit")?.match(/(\d+)/);
-    return m ? m[1] : null;
+    const values = [];
+    try {
+      for (const el of row.querySelectorAll("a[href], [onclick]")) {
+        values.push(el.getAttribute("onclick"), el.getAttribute("href"));
+      }
+    } catch {
+    }
+    const cheap = extractIdFromAttributeValues(values);
+    if (cheap) return cheap;
+    const html = row.innerHTML ?? "";
+    const detailM = html.match(/detail[^(]*\(\s*['"]?(\d+)/i);
+    if (detailM) return detailM[1];
+    const idVisitM = html.match(/id_visit=(\d+)/);
+    if (idVisitM) return idVisitM[1];
+    const dataValues = [];
+    try {
+      for (const el of row.querySelectorAll("[data-id-visit]")) {
+        const d = el.getAttribute("data-id-visit");
+        if (d) dataValues.push(d);
+      }
+    } catch {
+    }
+    const rowData = row.getAttribute?.("data-id-visit");
+    if (rowData) dataValues.push(rowData);
+    for (const d of dataValues) {
+      const m = d?.match(/(\d+)/);
+      if (m) return m[1];
+    }
+    return null;
   }
   function outboxTitle(state) {
     if (state === "pending") return "Menunggu terkirim ke pusat (otomatis, tahan offline)";
@@ -4104,15 +4251,18 @@ body.ext-detail-marks button.ext-preop-btn.ext-preop-large { display:none !impor
   function bindRetryEvent() {
     if (retryBound) return;
     retryBound = true;
-    document.addEventListener("ext:marks-outbox-retry", () => {
-      void retryAll().then(() => requestFlush()).catch(() => {
+    document.addEventListener("ext:marks-outbox-retry", (e) => {
+      const detail = e.detail;
+      const retry = detail && typeof detail.mark === "string" && detail.mark && typeof detail.idVisit === "string" && detail.idVisit ? retryOne(detail.mark, detail.idVisit).then(() => 1) : retryAll();
+      void retry.then(() => requestFlush()).catch(() => {
       });
     });
   }
   function toggle(rt, id, btn, info) {
     if (!id) return;
     const local = loadMarkMap(rt.cfg.mark);
-    const next = !effective(rt, id, local);
+    const unmarks = readUnmarks(rt.cfg.mark);
+    const next = !effective(rt, id, local, unmarks);
     if (next) {
       setMark(rt.cfg.mark, id);
       clearUnmark(rt.cfg.mark, id);
@@ -4145,32 +4295,46 @@ body.ext-detail-marks button.ext-preop-btn.ext-preop-large { display:none !impor
   var pulangHintCache = /* @__PURE__ */ new Map();
   var pulangHintChecked = /* @__PURE__ */ new Set();
   var pulangHintQueue = [];
+  var pulangHintQueued = /* @__PURE__ */ new Set();
+  var pulangHintFailedAt = /* @__PURE__ */ new Map();
+  var PULANG_HINT_RETRY_MS = 6e4;
   var pulangHintActive = 0;
   function pumpPulangHints() {
     while (pulangHintActive < 3 && pulangHintQueue.length) {
       const id = pulangHintQueue.shift();
       if (!id) break;
+      pulangHintQueued.delete(id);
       pulangHintActive++;
       void fetchResumeCentral(id, "ranap").then((entries) => {
         pulangHintCache.set(id, isPulangSendiriSnap(latestResumeAfter(entries)));
-      }).catch(() => {
-        pulangHintCache.set(id, false);
-      }).finally(() => {
+        pulangHintFailedAt.delete(id);
         pulangHintChecked.add(id);
+      }).catch(() => {
+        pulangHintFailedAt.set(id, Date.now());
+      }).finally(() => {
         pulangHintActive--;
+        const hint = pulangHintCache.get(id) === true;
         const detailBtn = document.getElementById("ext-mk-detail-pulang-sendiri");
-        if (detailBtn) syncHintAttr(detailBtn, pulangHintCache.get(id) === true);
-        const rt = runtimes["pulangSendiriMarker"];
-        const path = window.location?.pathname ?? "";
-        if (rt && !rt.scanning && !path.includes("/detail")) scanList(rt);
+        if (detailBtn) syncHintAttr(detailBtn, hint);
+        try {
+          document.querySelectorAll(
+            `button[data-ext-mk-id="${id}"][data-ext-mk="pulang-sendiri"]`
+          ).forEach((b) => syncHintAttr(b, hint));
+        } catch {
+        }
         pumpPulangHints();
       });
     }
   }
   function ensurePulangHints(ids) {
+    const now = Date.now();
     for (const id of ids) {
       if (!id || pulangHintChecked.has(id) || pulangHintCache.has(id)) continue;
-      if (!pulangHintQueue.includes(id)) pulangHintQueue.push(id);
+      if (pulangHintQueued.has(id)) continue;
+      const failedAt = pulangHintFailedAt.get(id);
+      if (failedAt !== void 0 && now - failedAt < PULANG_HINT_RETRY_MS) continue;
+      pulangHintQueued.add(id);
+      pulangHintQueue.push(id);
     }
     pumpPulangHints();
   }
@@ -4187,15 +4351,21 @@ body.ext-detail-marks button.ext-preop-btn.ext-preop-large { display:none !impor
     rt.scanning = true;
     try {
       const local = loadMarkMap(rt.cfg.mark);
+      const unmarks = readUnmarks(rt.cfg.mark);
       const isReadmisi = rt.cfg.mark === "readmisi";
       const isPulang = rt.cfg.mark === "pulang-sendiri";
       const seenBtns = [];
       const visits = [];
+      const scannedIds = [];
       for (const table of document.querySelectorAll("table")) {
+        const hasKeluarColumn = isReadmisi && Array.from(table.querySelectorAll("thead th")).some(
+          (th) => /tanggal\s*keluar|waktu\s*keluar/i.test(th.textContent ?? "")
+        );
         for (const row of table.querySelectorAll("tbody tr")) {
           if (row.classList.contains("dataTables_empty")) continue;
           const id = extractId(row);
           if (!id) continue;
+          scannedIds.push(id);
           const btn = ensureButton(rt, row, id);
           if (!btn) continue;
           if (btn.getAttribute("data-ext-mk-id") !== id) btn.setAttribute("data-ext-mk-id", id);
@@ -4216,10 +4386,12 @@ body.ext-detail-marks button.ext-preop-btn.ext-preop-large { display:none !impor
               toggle(rt, liveId, btn, info);
             });
           }
-          const marked = effective(rt, id, local);
+          const marked = effective(rt, id, local, unmarks);
           const state = rt.outbox[id];
           if (btn.getAttribute("data-ext-mk-marked") !== String(marked) || (btn.getAttribute("data-ext-outbox") ?? void 0) !== state) {
             paintButton(rt, btn, marked, state);
+            paintBadge(rt, row, marked);
+          } else if (marked && !row.querySelector(`.ext-mk-badge[data-ext-mk="${rt.cfg.mark}"]`)) {
             paintBadge(rt, row, marked);
           }
           if (isReadmisi || isPulang) seenBtns.push({ btn, id });
@@ -4233,7 +4405,10 @@ body.ext-detail-marks button.ext-preop-btn.ext-preop-large { display:none !impor
                 // Syarat ketat server: hanya rawat inap, masuk setelah pulang.
                 // Tanpa dua field ini hint lama memicu READMISI? pada kontrol RJ.
                 jenisKunjungan: info?.jenisKunjungan ?? null,
-                dischargeDatetime: info?.tanggalKeluar ?? null
+                // Kolom Tanggal Keluar TIDAK ada di header → undefined
+                // (fallback masuk-ke-masuk di markHints tetap bisa); null
+                // hanya bila kolom ada tetapi selnya kosong.
+                dischargeDatetime: hasKeluarColumn ? info?.tanggalKeluar ?? null : void 0
               });
             } catch {
               visits.push({ idVisit: id });
@@ -4248,6 +4423,8 @@ body.ext-detail-marks button.ext-preop-btn.ext-preop-large { display:none !impor
         ensurePulangHints(seenBtns.map((x) => x.id));
         for (const { btn, id } of seenBtns) syncHintAttr(btn, pulangHintCache.get(id) === true);
       }
+      rt.lastIds = [...new Set(scannedIds)];
+      rt.lastScanAt = Date.now();
     } finally {
       rt.scanning = false;
     }
@@ -4276,22 +4453,26 @@ body.ext-detail-marks button.ext-preop-btn.ext-preop-large { display:none !impor
     if (seq !== rt.centralSeq) return;
     const now = Date.now();
     const unmarks = readUnmarks(slug);
+    const freshIds = [];
     for (const id of Object.keys(marks)) {
       if (id in local) continue;
       if (unmarks[id] !== void 0) continue;
-      setMark(slug, id, void 0, now, true);
+      freshIds.push(id);
     }
+    setMarks(slug, freshIds, { now, fromCentral: true });
     if (complete) {
       const map = loadMarkMap(slug);
       const checked = {};
       for (const id of ids) if (map[id]) checked[id] = map[id];
-      for (const id of collectAbsentMarks(
+      const absentIds = collectAbsentMarks(
         checked,
         (x) => !!marks[x],
         (x) => pending.has(x),
         now
-      )) {
-        forgetMark(slug, id);
+      );
+      forgetMarks(slug, absentIds);
+      for (const id of absentIds) {
+        await discardIfFailed(slug, id).catch(() => false);
       }
       reconcileTombstones(
         slug,
@@ -4307,12 +4488,19 @@ body.ext-detail-marks button.ext-preop-btn.ext-preop-large { display:none !impor
       if (document.hidden) return;
     } catch {
     }
-    const ids = collectListIds();
+    const now = Date.now();
+    let ids;
+    if (!force && now - rt.lastScanAt < 5e3 && rt.lastIds.length) {
+      ids = rt.lastIds;
+    } else {
+      ids = collectListIds();
+      rt.lastIds = ids;
+      rt.lastScanAt = now;
+    }
     if (!ids.length) return;
     const complete = ids.length <= 400;
     const batch = ids.slice(0, 500);
-    const sig = batch.join(",");
-    const now = Date.now();
+    const sig = [...batch].sort().join(",");
     const sigChanged = sig !== rt.centralSig;
     if (!force && !sigChanged && now - rt.centralTriedAt < CENTRAL_TTL_MS2) return;
     rt.centralSig = sig;
@@ -4334,11 +4522,12 @@ body.ext-detail-marks button.ext-preop-btn.ext-preop-large { display:none !impor
   function scanDetail(rt) {
     const id = detailIdVisit(window.location.search);
     if (!id) return;
+    const unmarks = readUnmarks(rt.cfg.mark);
     const domId = "ext-mk-detail-" + rt.cfg.mark;
     let btn = document.getElementById(domId);
     if (btn) {
       if (btn.getAttribute("data-ext-mk-id") !== id) btn.setAttribute("data-ext-mk-id", id);
-      paintButton(rt, btn, effective(rt, id, loadMarkMap(rt.cfg.mark)), rt.outbox[id]);
+      paintButton(rt, btn, effective(rt, id, loadMarkMap(rt.cfg.mark), unmarks), rt.outbox[id]);
       if (rt.cfg.mark === "pulang-sendiri") syncHintAttr(btn, pulangHintCache.get(id) === true);
       return;
     }
@@ -4357,7 +4546,7 @@ body.ext-detail-marks button.ext-preop-btn.ext-preop-large { display:none !impor
     ).pop();
     if (last?.parentNode === footer) footer.insertBefore(btn, last.nextSibling);
     else footer.appendChild(btn);
-    paintButton(rt, btn, effective(rt, id, loadMarkMap(rt.cfg.mark)), rt.outbox[id]);
+    paintButton(rt, btn, effective(rt, id, loadMarkMap(rt.cfg.mark), unmarks), rt.outbox[id]);
     if (rt.cfg.mark === "pulang-sendiri") {
       ensurePulangHints([id]);
       syncHintAttr(btn, pulangHintCache.get(id) === true);
@@ -4394,11 +4583,13 @@ body.ext-detail-marks button.ext-preop-btn.ext-preop-large { display:none !impor
       const local = loadMarkMap(rt.cfg.mark);
       const unmarks = readUnmarks(rt.cfg.mark);
       const now = Date.now();
+      const freshIds = [];
       for (const id of cache.ids) {
         if (typeof id !== "string" || !id) continue;
         if (id in local || unmarks[id] !== void 0) continue;
-        setMark(rt.cfg.mark, id, void 0, now, true);
+        freshIds.push(id);
       }
+      setMarks(rt.cfg.mark, freshIds, { now, fromCentral: true });
     } catch {
     }
   }
@@ -4464,7 +4655,9 @@ body.ext-detail-marks button.ext-preop-btn.ext-preop-large { display:none !impor
       observer: null,
       interval: null,
       booted: false,
-      scanning: false
+      scanning: false,
+      lastIds: [],
+      lastScanAt: 0
     };
     if (typeof g3.featureModules !== "undefined") {
       g3.featureModules[cfg.key] = {
@@ -4498,4 +4691,5 @@ body.ext-detail-marks button.ext-preop-btn.ext-preop-large { display:none !impor
     if (path.includes("/detail")) startDetailMarkBar(keys);
     else startMarkBar(keys);
   }).catch((e) => console.error("[mKlaimMarks] gate gagal:", e));
+  return __toCommonJS(mKlaimMarks_exports);
 })();

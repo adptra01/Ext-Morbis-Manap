@@ -279,7 +279,8 @@ var __morbis_bg = (() => {
       nextAt: typeof o.nextAt === "number" ? o.nextAt : 0,
       lastStatus: typeof o.lastStatus === "number" ? o.lastStatus : null,
       lastError: typeof o.lastError === "string" ? o.lastError : void 0,
-      failed: o.failed === true
+      failed: o.failed === true,
+      failedAt: typeof o.failedAt === "number" ? o.failedAt : void 0
     };
   }
   var memoryStore = null;
@@ -319,8 +320,32 @@ var __morbis_bg = (() => {
       return null;
     }
   }
+  var cachedDefaultArea = null;
   function defaultOutboxArea() {
-    return chromeArea() ?? memoryOutboxArea();
+    if (!cachedDefaultArea) cachedDefaultArea = chromeArea() ?? memoryOutboxArea();
+    return cachedDefaultArea;
+  }
+  var LIST_CACHE_TTL_MS = 1e3;
+  var listCache = /* @__PURE__ */ new Map();
+  function invalidateListCache(area) {
+    if (area) listCache.delete(area);
+    else listCache.clear();
+  }
+  var cacheInvalidatorBound = false;
+  function bindCacheInvalidator() {
+    if (cacheInvalidatorBound) return;
+    cacheInvalidatorBound = true;
+    try {
+      const ev = globalThis.chrome?.storage?.onChanged;
+      ev?.addListener((changes, areaName) => {
+        if (areaName !== "local") return;
+        if (Object.keys(changes).some((k) => k.startsWith(OUTBOX_PREFIX))) listCache.clear();
+      });
+    } catch {
+    }
+  }
+  function cloneEntries(entries) {
+    return entries.map((e) => ({ ...e, info: { ...e.info } }));
   }
   var opChain = Promise.resolve();
   function serialized(fn) {
@@ -329,6 +354,9 @@ var __morbis_bg = (() => {
     return next;
   }
   async function listAll(area = defaultOutboxArea()) {
+    const hit = listCache.get(area);
+    if (hit && Date.now() - hit.at < LIST_CACHE_TTL_MS) return cloneEntries(hit.entries);
+    bindCacheInvalidator();
     const all = await area.get(null);
     const out = [];
     for (const [k, v] of Object.entries(all)) {
@@ -336,7 +364,9 @@ var __morbis_bg = (() => {
       const e = parseOutboxEntry(v);
       if (e) out.push(e);
     }
-    return out.sort((a, b) => a.at - b.at);
+    out.sort((a, b) => a.at - b.at);
+    listCache.set(area, { at: Date.now(), entries: out });
+    return cloneEntries(out);
   }
   function isDue(entry, now = Date.now()) {
     return !entry.failed && entry.nextAt <= now;
@@ -352,27 +382,49 @@ var __morbis_bg = (() => {
       if (!current) return false;
       if (current.at !== sent.at || current.marked !== sent.marked) return false;
       await area.remove(key);
+      invalidateListCache(area);
       return true;
     });
   }
-  function fail(mark, idVisit, status, error, area = defaultOutboxArea(), now = Date.now()) {
+  function applyFail(e, status, error, now) {
+    const tries = e.tries + 1;
+    const permanent = status !== null && isPermanentStatus(status);
+    return {
+      ...e,
+      tries,
+      lastStatus: status,
+      lastError: error,
+      failed: permanent,
+      failedAt: now,
+      nextAt: permanent ? Number.MAX_SAFE_INTEGER : now + backoffMs(tries)
+    };
+  }
+  function failIfUnchanged(sent, status, error, area = defaultOutboxArea(), now = Date.now()) {
     return serialized(async () => {
-      const key = outboxKey(mark, idVisit);
+      const key = outboxKey(sent.mark, sent.idVisit);
       const raw = await area.get(key);
-      const e = parseOutboxEntry(raw[key]);
-      if (!e) return null;
-      const tries = e.tries + 1;
-      const permanent = status !== null && isPermanentStatus(status);
-      const next = {
-        ...e,
-        tries,
-        lastStatus: status,
-        lastError: error,
-        failed: permanent,
-        nextAt: permanent ? Number.MAX_SAFE_INTEGER : now + backoffMs(tries)
-      };
+      const current = parseOutboxEntry(raw[key]);
+      if (!current) return null;
+      if (current.at !== sent.at || current.marked !== sent.marked) return null;
+      const next = applyFail(current, status, error, now);
       await area.set({ [key]: next });
+      invalidateListCache(area);
       return next;
+    });
+  }
+  var FAILED_ENTRY_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1e3;
+  function pruneExpiredFailed(now = Date.now(), area = defaultOutboxArea(), maxAgeMs = FAILED_ENTRY_MAX_AGE_MS) {
+    return serialized(async () => {
+      const entries = await listAll(area);
+      let removed = 0;
+      for (const e of entries) {
+        const ageBase = typeof e.failedAt === "number" ? e.failedAt : e.at;
+        if (!e.failed || now - ageBase <= maxAgeMs) continue;
+        await area.remove(outboxKey(e.mark, e.idVisit));
+        removed++;
+      }
+      if (removed > 0) invalidateListCache(area);
+      return removed;
     });
   }
   async function countPending(area = defaultOutboxArea()) {
@@ -440,6 +492,7 @@ var __morbis_bg = (() => {
 
   // src/features/shared/markOutboxFlush.ts
   var flushing = false;
+  var FLUSH_CONCURRENCY = 3;
   async function flushMarkOutbox(now = Date.now(), deps = {}) {
     const area = deps.area ?? defaultOutboxArea();
     const post = deps.post ?? postCentralStatus;
@@ -450,8 +503,10 @@ var __morbis_bg = (() => {
     }
     flushing = true;
     try {
+      await pruneExpiredFailed(now, area).catch(() => 0);
       const due = await listDue(now, area);
-      for (const entry of due) {
+      let nextIndex = 0;
+      const processOne = async (entry) => {
         const info = {
           norm: entry.info.norm ?? void 0,
           nama: entry.info.nama ?? void 0,
@@ -461,15 +516,30 @@ var __morbis_bg = (() => {
           poli: entry.info.poli ?? void 0
         };
         const { path, body } = isFarmasiMarkSlug(entry.mark) ? farmasiMarkToggleRequest(entry.mark, entry.idVisit, entry.marked, info) : markToggleRequest(entry.mark, entry.idVisit, entry.marked, info);
-        const status = await post(path, body);
-        if (status !== null && status >= 200 && status < 300) {
-          await ackIfUnchanged(entry, area);
-          out.sent++;
-        } else {
-          await fail(entry.mark, entry.idVisit, status, void 0, area);
-          out.failed++;
+        let status;
+        try {
+          status = await post(path, body);
+        } catch {
+          status = null;
         }
-      }
+        if (status !== null && status >= 200 && status < 300) {
+          if (await ackIfUnchanged(entry, area)) out.sent++;
+        } else {
+          const applied = await failIfUnchanged(entry, status, void 0, area);
+          if (applied) out.failed++;
+        }
+      };
+      const workers = Array.from(
+        { length: Math.min(FLUSH_CONCURRENCY, due.length) },
+        async () => {
+          while (true) {
+            const i = nextIndex++;
+            if (i >= due.length) return;
+            await processOne(due[i]);
+          }
+        }
+      );
+      await Promise.all(workers);
       out.pending = await countPending(area);
     } catch {
     } finally {

@@ -23,20 +23,30 @@ var __morbis_feature = (() => {
   __export(farmasiMarks_exports, {
     FARMASI_LABELS: () => FARMASI_LABELS,
     FARMASI_SLUGS: () => FARMASI_SLUGS,
+    PASIEN_INFO_CACHE_TTL_MS: () => PASIEN_INFO_CACHE_TTL_MS,
+    PASIEN_INFO_FETCH_TIMEOUT_MS: () => PASIEN_INFO_FETCH_TIMEOUT_MS,
+    PASIEN_INFO_RACE_MS: () => PASIEN_INFO_RACE_MS,
+    RESEP_ID_NOT_FOUND_MESSAGE: () => RESEP_ID_NOT_FOUND_MESSAGE,
     activeSlugFromPresence: () => activeSlugFromPresence,
+    cachedPasienInfo: () => cachedPasienInfo,
     computePopoverPosition: () => computePopoverPosition,
     decideCentralAction: () => decideCentralAction,
+    emptyFarmasiPresence: () => emptyFarmasiPresence,
     farmasiTriggerLabel: () => farmasiTriggerLabel,
+    fetchPasienInfo: () => fetchPasienInfo,
     isCopyResepPrintPage: () => isCopyResepPrintPage,
     isFarmasiSlug: () => isFarmasiSlug,
     labelForSlug: () => labelForSlug,
+    makePasienInfoCacheEntry: () => makePasienInfoCacheEntry,
     nextActiveSlug: () => nextActiveSlug,
+    nextPopoverIndex: () => nextPopoverIndex,
     outboxStatusTitle: () => outboxStatusTitle,
     parseCopyResepId: () => parseCopyResepId,
     pickResepId: () => pickResepId,
     resolveDropdownDirection: () => resolveDropdownDirection,
     settledOutboxStatus: () => settledOutboxStatus,
-    toggleExclusivePresence: () => toggleExclusivePresence
+    toggleExclusivePresence: () => toggleExclusivePresence,
+    withTimeout: () => withTimeout
   });
 
   // src/features/shared/types.ts
@@ -318,6 +328,7 @@ var __morbis_feature = (() => {
     } else {
       obj = memoryUnmarks[mark] ?? {};
     }
+    if (!obj || typeof obj !== "object" || Array.isArray(obj)) obj = {};
     const out = {};
     for (const [id, at] of Object.entries(obj)) {
       if (typeof at === "number" && Date.now() - at < TOMBSTONE_MS) out[id] = at;
@@ -348,9 +359,9 @@ var __morbis_feature = (() => {
   function readUnmarks(mark) {
     return loadUnmarks(mark);
   }
-  function resolveMark(mark, idVisit, localHas, centralHas, now = Date.now()) {
+  function resolveMark(mark, idVisit, localHas, centralHas, now = Date.now(), unmarks) {
     if (localHas) return true;
-    const at = readUnmarks(mark)[idVisit];
+    const at = (unmarks ?? readUnmarks(mark))[idVisit];
     if (at !== void 0 && now - at < TOMBSTONE_MS) return false;
     if (centralHas === null) return false;
     return centralHas;
@@ -448,7 +459,8 @@ var __morbis_feature = (() => {
       nextAt: typeof o.nextAt === "number" ? o.nextAt : 0,
       lastStatus: typeof o.lastStatus === "number" ? o.lastStatus : null,
       lastError: typeof o.lastError === "string" ? o.lastError : void 0,
-      failed: o.failed === true
+      failed: o.failed === true,
+      failedAt: typeof o.failedAt === "number" ? o.failedAt : void 0
     };
   }
   var memoryStore = null;
@@ -488,8 +500,32 @@ var __morbis_feature = (() => {
       return null;
     }
   }
+  var cachedDefaultArea = null;
   function defaultOutboxArea() {
-    return chromeArea() ?? memoryOutboxArea();
+    if (!cachedDefaultArea) cachedDefaultArea = chromeArea() ?? memoryOutboxArea();
+    return cachedDefaultArea;
+  }
+  var LIST_CACHE_TTL_MS = 1e3;
+  var listCache = /* @__PURE__ */ new Map();
+  function invalidateListCache(area) {
+    if (area) listCache.delete(area);
+    else listCache.clear();
+  }
+  var cacheInvalidatorBound = false;
+  function bindCacheInvalidator() {
+    if (cacheInvalidatorBound) return;
+    cacheInvalidatorBound = true;
+    try {
+      const ev = globalThis.chrome?.storage?.onChanged;
+      ev?.addListener((changes, areaName) => {
+        if (areaName !== "local") return;
+        if (Object.keys(changes).some((k) => k.startsWith(OUTBOX_PREFIX))) listCache.clear();
+      });
+    } catch {
+    }
+  }
+  function cloneEntries(entries) {
+    return entries.map((e) => ({ ...e, info: { ...e.info } }));
   }
   var opChain = Promise.resolve();
   function serialized(fn) {
@@ -518,10 +554,14 @@ var __morbis_feature = (() => {
         failed: false
       };
       await area.set({ [key2]: entry });
+      invalidateListCache(area);
       return entry;
     });
   }
   async function listAll(area = defaultOutboxArea()) {
+    const hit = listCache.get(area);
+    if (hit && Date.now() - hit.at < LIST_CACHE_TTL_MS) return cloneEntries(hit.entries);
+    bindCacheInvalidator();
     const all = await area.get(null);
     const out = [];
     for (const [k, v] of Object.entries(all)) {
@@ -529,8 +569,11 @@ var __morbis_feature = (() => {
       const e = parseOutboxEntry(v);
       if (e) out.push(e);
     }
-    return out.sort((a, b) => a.at - b.at);
+    out.sort((a, b) => a.at - b.at);
+    listCache.set(area, { at: Date.now(), entries: out });
+    return cloneEntries(out);
   }
+  var FAILED_ENTRY_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1e3;
   async function pendingIds(mark, area = defaultOutboxArea()) {
     const set = /* @__PURE__ */ new Set();
     for (const e of await listAll(area)) {
@@ -541,6 +584,11 @@ var __morbis_feature = (() => {
 
   // src/features/shared/farmasiMarkApi.ts
   var FARMASI_MARK_SLUGS = ["farmasi-prb", "farmasi-iter1", "farmasi-iter2"];
+  var FARMASI_MARK_LABELS = {
+    "farmasi-prb": "PRB",
+    "farmasi-iter1": "ITER 1X",
+    "farmasi-iter2": "ITER 2X"
+  };
   function farmasiMarkPath(slug, action) {
     return "/api/farmasi/mark/" + encodeURIComponent(slug) + "/" + action;
   }
@@ -576,17 +624,11 @@ var __morbis_feature = (() => {
   }
 
   // src/features/shared/farmasiPrintMark.ts
-  var FARMASI_MARK_SLUGS2 = ["farmasi-prb", "farmasi-iter1", "farmasi-iter2"];
-  var FARMASI_MARK_LABELS = {
-    "farmasi-prb": "PRB",
-    "farmasi-iter1": "ITER 1X",
-    "farmasi-iter2": "ITER 2X"
-  };
   var hitTime = (h) => typeof h.markedAt === "number" && Number.isFinite(h.markedAt) ? h.markedAt : -Infinity;
   function pickFarmasiMarkLabel(hits) {
     let best = null;
     for (const hit of hits) {
-      if (!FARMASI_MARK_SLUGS2.includes(hit.slug)) continue;
+      if (!FARMASI_MARK_SLUGS.includes(hit.slug)) continue;
       if (!best) {
         best = hit;
         continue;
@@ -595,7 +637,7 @@ var __morbis_feature = (() => {
       const bt = hitTime(best);
       if (t > bt) {
         best = hit;
-      } else if (t === bt && FARMASI_MARK_SLUGS2.indexOf(hit.slug) < FARMASI_MARK_SLUGS2.indexOf(best.slug)) {
+      } else if (t === bt && FARMASI_MARK_SLUGS.indexOf(hit.slug) < FARMASI_MARK_SLUGS.indexOf(best.slug)) {
         best = hit;
       }
     }
@@ -605,7 +647,7 @@ var __morbis_feature = (() => {
     const id = resepId.trim();
     if (!id) return "";
     const hits = [];
-    for (const slug of FARMASI_MARK_SLUGS2) {
+    for (const slug of FARMASI_MARK_SLUGS) {
       const item = maps[slug]?.[id];
       if (item) hits.push({ slug, markedAt: item.markedAt });
     }
@@ -615,7 +657,7 @@ var __morbis_feature = (() => {
     const id = resepId.trim();
     if (!id) return "";
     const maps = {};
-    for (const slug of FARMASI_MARK_SLUGS2) {
+    for (const slug of FARMASI_MARK_SLUGS) {
       maps[slug] = loadMarkMap(slug, s);
     }
     return resolveFarmasiMarkLabelFromMaps(id, maps);
@@ -631,16 +673,13 @@ var __morbis_feature = (() => {
   }
 
   // src/features/farmasiMarks.ts
-  var FARMASI_SLUGS = [
-    "farmasi-prb",
-    "farmasi-iter1",
-    "farmasi-iter2"
-  ];
-  var FARMASI_LABELS = {
-    "farmasi-prb": "PRB",
-    "farmasi-iter1": "ITER 1X",
-    "farmasi-iter2": "ITER 2X"
-  };
+  var FARMASI_SLUGS = FARMASI_MARK_SLUGS;
+  var FARMASI_LABELS = FARMASI_MARK_LABELS;
+  function emptyFarmasiPresence() {
+    const out = {};
+    for (const slug of FARMASI_MARK_SLUGS) out[slug] = false;
+    return out;
+  }
   function isFarmasiSlug(v) {
     return FARMASI_SLUGS.includes(v);
   }
@@ -661,14 +700,11 @@ var __morbis_feature = (() => {
   }
   function toggleExclusivePresence(presence, clicked) {
     const next = nextActiveSlug(activeSlugFromPresence(presence), clicked);
-    const out = {
-      "farmasi-prb": false,
-      "farmasi-iter1": false,
-      "farmasi-iter2": false
-    };
+    const out = emptyFarmasiPresence();
     if (next) out[next] = true;
     return out;
   }
+  var RESEP_ID_NOT_FOUND_MESSAGE = "[MORBIS Ext] Mark farmasi tidak bisa disimpan: ID resep tidak ditemukan di halaman ini. Buka dari halaman detail resep pasien.";
   function pickResepId(candidates) {
     for (const c of candidates) {
       const v = (c ?? "").trim();
@@ -678,6 +714,22 @@ var __morbis_feature = (() => {
   }
   function resolveDropdownDirection(rect, viewportHeight, popoverHeight, margin = 10) {
     return viewportHeight - rect.bottom >= popoverHeight + margin ? "down" : "up";
+  }
+  function nextPopoverIndex(current, key2, count) {
+    if (count <= 0) return null;
+    const last = count - 1;
+    switch (key2) {
+      case "ArrowDown":
+        return current < 0 ? 0 : (current + 1) % count;
+      case "ArrowUp":
+        return current <= 0 ? last : current - 1;
+      case "Home":
+        return 0;
+      case "End":
+        return last;
+      default:
+        return null;
+    }
   }
   function computePopoverPosition(rect, viewport, popover) {
     const direction = resolveDropdownDirection(rect, viewport.height, popover.height);
@@ -694,6 +746,28 @@ var __morbis_feature = (() => {
   }
   function settledOutboxStatus(results) {
     return results.some((r) => r.status === "rejected") ? "failed" : null;
+  }
+  var PASIEN_INFO_CACHE_TTL_MS = 5 * 60 * 1e3;
+  function makePasienInfoCacheEntry(resepId, info, now = Date.now()) {
+    return { resepId, norm: info.norm, nama: info.nama, at: now };
+  }
+  function cachedPasienInfo(entry, resepId, now = Date.now()) {
+    if (!entry || entry.resepId !== resepId) return null;
+    if (now - entry.at >= PASIEN_INFO_CACHE_TTL_MS) return null;
+    return { norm: entry.norm, nama: entry.nama };
+  }
+  function withTimeout(source, ms, fallback) {
+    const guarded = source.then(
+      (v) => v,
+      () => fallback
+    );
+    let timer;
+    const timeout = new Promise((resolve) => {
+      timer = setTimeout(() => resolve(fallback), ms);
+    });
+    return Promise.race([guarded, timeout]).finally(() => {
+      if (timer !== void 0) clearTimeout(timer);
+    });
   }
   function outboxStatusTitle(status) {
     if (status === "pending") return "Menunggu terkirim ke pusat (otomatis, tahan offline)";
@@ -723,6 +797,7 @@ var __morbis_feature = (() => {
   var runGen = 0;
   var observer = null;
   var observerTimer;
+  var observerEl = null;
   var centralCache = null;
   var centralFetchedFor = "";
   var centralInflightFor = "";
@@ -754,11 +829,7 @@ var __morbis_feature = (() => {
     }
   }
   function effectivePresence(resepId) {
-    const out = {
-      "farmasi-prb": false,
-      "farmasi-iter1": false,
-      "farmasi-iter2": false
-    };
+    const out = emptyFarmasiPresence();
     for (const slug of FARMASI_SLUGS) {
       const localHas = resepId in loadMarkMap(slug);
       const centralHas = centralCache ? !!centralCache[slug] : null;
@@ -958,14 +1029,33 @@ var __morbis_feature = (() => {
     }
     scrollBound = false;
   }
+  function popoverItems() {
+    const pop = document.getElementById(POP_ID);
+    if (!pop) return [];
+    return Array.from(pop.querySelectorAll(".ext-farmasi-pop-item"));
+  }
+  function focusItem(elm) {
+    if (!elm) return;
+    try {
+      elm.focus({ preventScroll: true });
+    } catch {
+      try {
+        elm.focus();
+      } catch {
+      }
+    }
+  }
   function openPopover() {
     const pop = document.getElementById(POP_ID);
     if (!pop) return;
-    paintPopoverItems(currentActiveSlug(resolveResepId()));
+    const active = currentActiveSlug(resolveResepId());
+    paintPopoverItems(active);
     pop.style.display = "block";
     positionPopover();
     attachScrollListener();
-    paintButton(currentActiveSlug(resolveResepId()));
+    paintButton(active);
+    const items = popoverItems();
+    focusItem(items.find((i) => i.getAttribute("data-ext-farmasi-slug") === active) ?? items[0]);
   }
   function closePopover() {
     detachScrollListener();
@@ -973,6 +1063,10 @@ var __morbis_feature = (() => {
     if (pop && pop.style.display !== "none") pop.style.display = "none";
     const btn = document.getElementById(BTN_ID);
     if (btn) btn.setAttribute("aria-expanded", "false");
+    try {
+      if (pop && btn && pop.contains(document.activeElement)) focusItem(btn);
+    } catch {
+    }
   }
   function onDocumentClick(e) {
     const target = e.target;
@@ -983,7 +1077,29 @@ var __morbis_feature = (() => {
     closePopover();
   }
   function onDocumentKeydown(e) {
-    if (e.key === "Escape") closePopover();
+    if (e.key === "Escape") {
+      closePopover();
+      return;
+    }
+    if (!isPopoverOpen()) return;
+    const key2 = e.key;
+    if (key2 !== "ArrowDown" && key2 !== "ArrowUp" && key2 !== "Home" && key2 !== "End" && key2 !== "Enter" && key2 !== " ")
+      return;
+    const items = popoverItems();
+    if (!items.length) return;
+    const focusedIdx = items.indexOf(document.activeElement);
+    if (key2 === "Enter" || key2 === " ") {
+      if (focusedIdx >= 0) {
+        e.preventDefault();
+        items[focusedIdx].click();
+      }
+      return;
+    }
+    const next = nextPopoverIndex(focusedIdx, key2, items.length);
+    if (next !== null) {
+      e.preventDefault();
+      focusItem(items[next]);
+    }
   }
   function onWindowResize() {
     if (isPopoverOpen()) positionPopover();
@@ -1022,26 +1138,49 @@ var __morbis_feature = (() => {
       nama: pickResepId([val("#nama_pasien"), val("#nama"), namaQ])
     };
   }
-  async function fetchPasienInfo(resepId) {
-    if (pasienCache && pasienCache.resepId === resepId && (pasienCache.norm || pasienCache.nama)) {
-      return pasienCache;
+  var PASIEN_INFO_FETCH_TIMEOUT_MS = 5e3;
+  var PASIEN_INFO_RACE_MS = 2500;
+  function safePasienFromDom() {
+    try {
+      return pasienFromDom();
+    } catch {
+      return { norm: "", nama: "" };
     }
-    const fromDom = pasienFromDom();
+  }
+  async function fetchPasienInfo(resepId) {
+    const hit = cachedPasienInfo(pasienCache, resepId);
+    if (hit) return hit;
+    const fromDom = safePasienFromDom();
     let norm = fromDom.norm;
     let nama = fromDom.nama;
+    const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(() => {
+      try {
+        ctrl.abort();
+      } catch {
+      }
+    }, PASIEN_INFO_FETCH_TIMEOUT_MS) : void 0;
+    let envelopeAnswered = false;
     try {
       const resp = await fetch(
         "/inventory/resep/akses/penerimaan?type=ajax&opsi=data-resep-new&q=1&id=" + encodeURIComponent(resepId),
-        { credentials: "include", cache: "no-store" }
+        {
+          credentials: "include",
+          cache: "no-store",
+          ...ctrl ? { signal: ctrl.signal } : {}
+        }
       );
       if (resp.ok) {
         const env = await resp.json();
         if (!norm) norm = pickStr(env, "NO_RM", "NORM", "no_rm", "norm");
         if (!nama) nama = pickStr(env, "NAMA_PAS", "NAMA_PASIEN", "nama_pasien", "NAMA");
+        envelopeAnswered = true;
       }
     } catch {
+    } finally {
+      if (timer !== void 0) clearTimeout(timer);
     }
-    if (norm || nama) pasienCache = { resepId, norm, nama };
+    if (envelopeAnswered) pasienCache = makePasienInfoCacheEntry(resepId, { norm, nama });
     return { norm, nama };
   }
   async function applyCentralForResep(resepId, central) {
@@ -1084,7 +1223,7 @@ var __morbis_feature = (() => {
     const resepId = resolveResepId();
     if (!resepId) {
       try {
-        alert("[MORBIS Ext] id_resep tidak ditemukan \u2014 buka lewat halaman detail resep pasien.");
+        alert(RESEP_ID_NOT_FOUND_MESSAGE);
       } catch {
       }
       return;
@@ -1105,7 +1244,12 @@ var __morbis_feature = (() => {
     closePopover();
     void (async () => {
       try {
-        const info = await fetchPasienInfo(resepId).catch(() => ({ norm: "", nama: "" }));
+        const domInfo = safePasienFromDom();
+        const info = await withTimeout(
+          fetchPasienInfo(resepId).catch(() => domInfo),
+          PASIEN_INFO_RACE_MS,
+          domInfo
+        );
         const payload = {
           norm: info.norm || void 0,
           nama: info.nama || void 0,
@@ -1219,9 +1363,22 @@ var __morbis_feature = (() => {
     observerTimer = window.setTimeout(() => {
       observerTimer = void 0;
       if (!started || gen !== runGen) return;
+      retargetObserver();
       if (!document.getElementById(ROW_ID)) mount(false);
       paintAll();
-    }, 50);
+    }, 120);
+  }
+  function retargetObserver() {
+    if (!observer) return;
+    try {
+      const fieldset = document.getElementById("ext-antrian-fieldset");
+      const target = fieldset ?? document.body;
+      if (!target || observerEl === target) return;
+      observer.disconnect();
+      observer.observe(target, { childList: true, subtree: true });
+      observerEl = target;
+    } catch {
+    }
   }
   function runCopyPrint() {
     const insert = () => {
@@ -1272,10 +1429,12 @@ var __morbis_feature = (() => {
     try {
       if (typeof MutationObserver !== "undefined" && document.body) {
         observer = new MutationObserver(() => scheduleObservePaint(gen));
-        observer.observe(document.body, { childList: true, subtree: true });
+        observerEl = null;
+        retargetObserver();
       }
     } catch {
       observer = null;
+      observerEl = null;
     }
     let attempts = 0;
     const tick = () => {
@@ -1287,6 +1446,7 @@ var __morbis_feature = (() => {
       } catch {
         ok = false;
       }
+      retargetObserver();
       if (ok || attempts >= 20) return;
       window.setTimeout(tick, 500);
     };
@@ -1312,6 +1472,7 @@ var __morbis_feature = (() => {
     }
     observer?.disconnect();
     observer = null;
+    observerEl = null;
     centralCache = null;
     centralFetchedFor = "";
     centralInflightFor = "";

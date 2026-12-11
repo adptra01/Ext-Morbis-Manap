@@ -526,6 +526,11 @@ var __morbis_feature = (() => {
     const m = (cell.textContent || "").match(/\b[A-Z]{2,3}-\d+\b/);
     return m ? m[0] : "";
   }
+  function extractAppNumber(cell) {
+    if (!cell) return "";
+    const m = (cell.textContent || "").match(/\b[TR]-\d+\b/);
+    return m ? m[0] : "";
+  }
   function extractNamaPasienFromRow(tr) {
     if (!tr) return "";
     const tds = tr.querySelectorAll("td");
@@ -541,20 +546,43 @@ var __morbis_feature = (() => {
     return (fromApi || extractNamaPasienFromRow(tr)).toUpperCase();
   }
   async function handleNoAntrian(idResep) {
+    let jalurCetakUlang = false;
     try {
-      const data = await fetchDataResep(idResep);
-      const idVisit = String(data.ID_VISIT ?? "");
-      if (!idVisit) throw new Error("ID_VISIT kosong");
-      log("antrikan idVisit=" + idVisit, "resep", idResep);
-      const okAntrol = await registerAntrian(idVisit);
-      log("antrol", okAntrol ? "OK" : "gagal");
       const tr = document.querySelector(`tr[id="${idResep}"]`);
       const cells = tr ? Array.from(tr.querySelectorAll("td")) : [];
       const antrianCell = cells[2];
+      const codeAttr = antrianCell ? antrianCell.getAttribute("data-ext-code") || "" : "";
+      const appNumberInCell = antrianCell ? extractAppNumber(antrianCell) : "";
+      const sudahTerantri = !!antrianCell && (antrianCell.hasAttribute("data-ext-code") || !!appNumberInCell);
+      jalurCetakUlang = sudahTerantri;
+      const data = await fetchDataResep(idResep);
+      const idVisit = String(data.ID_VISIT ?? "");
+      if (!idVisit && !sudahTerantri) throw new Error("ID_VISIT kosong");
+      log("antrikan idVisit=" + idVisit, "resep", idResep);
+      if (sudahTerantri) {
+        const code = codeAttr || appNumberInCell;
+        if (!code) {
+          alert("[MORBIS Ext] Resep sudah diantrikan. Cetak ulang tidak tersedia.");
+          return;
+        }
+        log("sudah terantri, cetak ulang kartu", code);
+        const d = data || {};
+        printKartuAntrian({
+          nomorResep: idResep,
+          nama: resolveNamaPasien(d, tr),
+          jenis: "",
+          unit: String(d.UNIT_TUJUAN_DEPO ?? ""),
+          tanggal: String(d.WAKTU_PENGAJUAN ?? "").slice(0, 10),
+          code
+        });
+        return;
+      }
+      const okAntrol = await registerAntrian(idVisit);
+      log("antrol", okAntrol ? "OK" : "gagal");
       const nomorFromDom = extractNativeNumber(antrianCell) || "";
       if (!nomorFromDom) {
         log("nomor native belum ada utk", idVisit);
-        alert("Nomor antrian belum terbit. Coba lagi.");
+        alert("[MORBIS Ext] Nomor antrian belum terbit. Coba lagi.");
         return;
       }
       log("nomor publik", nomorFromDom);
@@ -608,7 +636,10 @@ var __morbis_feature = (() => {
       });
     } catch (e) {
       log("gagal", e);
-      alert("[MORBIS Ext] Gagal mengantrikan resep: " + String(e.message ?? e));
+      const msg = String(e.message ?? e);
+      alert(
+        "[MORBIS Ext] " + (jalurCetakUlang ? "Gagal cetak ulang: " : "Gagal mengantrikan resep: ") + msg
+      );
     }
   }
   function wrapNoAntrian() {
