@@ -13,8 +13,13 @@
 
 - **mark** — tambah mark Anamnesa & Billing (`6304d22`)
 
+### 📝 docs
+
+- update changelog (`3a798b1`)
+
 ### 🧹 chore
 
+- rebuild dist untuk versi 1.5.361 (`146911e`)
 - rebuild dist (mark Anamnesa & Billing) (`f1d5bf6`)
 
 ## 2026-12-09
@@ -2512,4 +2517,4 @@
 
 - first commit (`a943d05`)
 
-<!-- changelog-upto: f1d5bf66159d263adbee7a756160411d99e74389 -->
+<!-- changelog-upto: 146911e9042abc36c5d1f1dbda8ee1c8a1b1bf04 -->
