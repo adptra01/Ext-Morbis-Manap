@@ -17,8 +17,10 @@ import {
   decideCentralAction,
   farmasiTriggerLabel,
   labelForSlug,
+  isCopyResepPrintPage,
   nextActiveSlug,
   outboxStatusTitle,
+  parseCopyResepId,
   pickResepId,
   resolveDropdownDirection,
   settledOutboxStatus,
@@ -184,6 +186,25 @@ describe('farmasiMarks — status antrean kirim (enqueue)', () => {
     expect(outboxStatusTitle('failed')).toContain('Gagal');
     expect(outboxStatusTitle('failed')).toContain('coba ulang');
     expect(outboxStatusTitle(null)).toBe('');
+  });
+});
+
+describe('farmasiMarks — halaman cetak copy resep', () => {
+  it('pathname copy resep dikenali, halaman detail bukan', () => {
+    expect(isCopyResepPrintPage('/all-cetak/resep/cetak-copy-resep')).toBe(true);
+    expect(isCopyResepPrintPage('/v2/all-cetak/resep/cetak-copy-resep')).toBe(true);
+    expect(isCopyResepPrintPage('/inventory/resep/penerimaan/detail')).toBe(false);
+    expect(isCopyResepPrintPage('/inventory/penjualan-resep-edit/detail')).toBe(false);
+    expect(isCopyResepPrintPage('')).toBe(false);
+  });
+
+  it('ID_RESEP diambil dari ?id= (trim), selain itu kosong', () => {
+    expect(parseCopyResepId('?id=242941')).toBe('242941');
+    expect(parseCopyResepId('id=242941')).toBe('242941');
+    expect(parseCopyResepId('?x=1&id=%20987%20')).toBe('987');
+    expect(parseCopyResepId('?id=')).toBe('');
+    expect(parseCopyResepId('')).toBe('');
+    expect(parseCopyResepId('?visit=123')).toBe('');
   });
 });
 

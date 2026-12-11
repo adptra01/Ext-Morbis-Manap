@@ -16,6 +16,10 @@
  *
  * Drop cetak: mark terpilih menyetel `body[data-ext-farmasi-mark="<label>"]`;
  * CSS @media print menampilkan label itu (fixed, merah) di dokumen native.
+ * Halaman cetak copy resep (/all-cetak/resep/cetak-copy-resep) adalah cabang
+ * khusus di start(): hanya menyisipkan badge label (farmasiPrintMark) ke root
+ * cetak `.halaman` — tanpa dropdown/observer (halaman itu TIDAK auto-print;
+ * cetak dipicu tombol Cetak `cetak()`).
  *
  * Role: admin & apotek (allowedRoles di background.ts).
  */
@@ -38,6 +42,7 @@ import {
 } from './shared/markStorage.js';
 import { enqueue, pendingIds } from './shared/markOutbox.js';
 import { fetchFarmasiMarkBatch } from './shared/farmasiMarkApi.js';
+import { resolveFarmasiMarkLabel, farmasiMarkPrintHtml } from './shared/farmasiPrintMark.js';
 
 /* ── Kontrak slug/label + logika murni (di-unit-test tanpa DOM) ─────────── */
 
@@ -189,6 +194,20 @@ export function outboxStatusTitle(status: FarmasiOutboxStatus | null): string {
   if (status === 'failed')
     return 'Gagal menyimpan ke antrean kirim — klik pilihan lagi untuk coba ulang';
   return '';
+}
+
+/** Halaman cetak copy resep MORBIS (jalur cetak native, bukan generate Ext). */
+export function isCopyResepPrintPage(pathname: string): boolean {
+  return pathname.includes('/all-cetak/resep/cetak-copy-resep');
+}
+
+/** ID_RESEP dari query halaman copy resep (`?id=<ID_RESEP>`); kosong bila tak ada. */
+export function parseCopyResepId(search: string): string {
+  try {
+    return (new URLSearchParams(search).get('id') ?? '').trim();
+  } catch {
+    return '';
+  }
 }
 
 /* ── DOM / state ─────────────────────────────────────────────────────────── */
@@ -814,10 +833,54 @@ function scheduleObservePaint(gen: number): void {
   }, 50);
 }
 
+/**
+ * Cabang halaman cetak copy resep: sisipkan badge label mark sebagai anak
+ * pertama root cetak `.halaman` (fallback body) HANYA bila resep itu bertanda.
+ * Tanpa mark → halaman persis seperti semula (tidak ada elemen kosong).
+ * Halaman cetak terverifikasi tidak auto-print (cetak() hanya dari tombol),
+ * jadi penyisipan saat document_idle cukup sebelum user menekan Cetak.
+ */
+function runCopyPrint(): void {
+  const insert = (): void => {
+    try {
+      const resepId = parseCopyResepId(typeof location !== 'undefined' ? location.search : '');
+      if (!resepId) return;
+      const html = farmasiMarkPrintHtml(resolveFarmasiMarkLabel(resepId));
+      if (!html) return;
+      const host = document.querySelector('.halaman') || document.body;
+      if (!host) return;
+      if (host.querySelector(':scope > .ext-farmasi-mark-wrap')) return; // idempotent
+      const wrap = document.createElement('div');
+      wrap.className = 'ext-farmasi-mark-wrap';
+      wrap.innerHTML = html;
+      host.prepend(wrap);
+    } catch {
+      /* halaman cetak tanpa badge lebih baik daripada error */
+    }
+  };
+  try {
+    if (document.body) insert();
+    else document.addEventListener('DOMContentLoaded', insert, { once: true });
+  } catch {
+    insert();
+  }
+}
+
 function start(): void {
   if (started) return;
   started = true;
   const gen = ++runGen;
+
+  // Cabang khusus halaman cetak copy resep: badge saja, tanpa UI dropdown.
+  try {
+    const pathname = typeof location !== 'undefined' ? location.pathname : '';
+    if (isCopyResepPrintPage(pathname)) {
+      runCopyPrint();
+      return;
+    }
+  } catch {
+    /* pathname tak terbaca (stub) — lanjut mode normal */
+  }
   try {
     ensureCss();
   } catch {
@@ -904,6 +967,7 @@ function stop(): void {
   document.getElementById(POP_ID)?.remove();
   document.getElementById(BADGE_ID)?.remove();
   document.getElementById(LOCAL_BADGE_ID)?.remove();
+  document.querySelector('.ext-farmasi-mark-wrap')?.remove();
   paintBodyDataset(null);
 }
 
@@ -921,6 +985,8 @@ if (typeof g.featureModules !== 'undefined') {
         { prefix: '/inventory/resep/penerimaan/detail' },
         { pathname: '/inventory/penjualan-resep-edit/detail' },
         { prefix: '/inventory/penjualan-resep-edit/detail' },
+        { pathname: '/all-cetak/resep/cetak-copy-resep' },
+        { prefix: '/all-cetak/resep/cetak-copy-resep' },
       ],
     },
     run: () => start(),
