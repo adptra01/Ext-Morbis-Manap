@@ -1,7 +1,8 @@
 /**
  * markStorage — penyimpanan lokal generik untuk mark M-KLAIM tambahan
- * (labor, radiologi, batal-berobat). Satu implementasi dipakai beberapa
- * mark, dibedakan oleh `mark` (slug) — bukan tiga file storage kembar.
+ * (labor, radiologi, batal-berobat, readmisi, pulang-sendiri, anamnesa,
+ * billing). Satu implementasi dipakai semua mark, dibedakan oleh `mark`
+ * (slug) — bukan satu file storage per mark.
  */
 import { RECONCILE_GRACE_MS } from './preOpStorage.js';
 

@@ -125,6 +125,8 @@ const MARK_MODULES = new Set([
   'batalBerobatMarker',
   'readmisiMarker',
   'pulangSendiriMarker',
+  'anamnesaMarker',
+  'billingMarker',
 ]);
 
 function isFeatureAllowed(featureKey: string, role?: Role): boolean {

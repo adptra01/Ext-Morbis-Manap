@@ -338,7 +338,7 @@ async function main() {
     const src = readFileSync(fp, 'utf-8');
 
     // Extract registration blocks (existing brace-counting approach)
-    const re = /g\.featureModules\.(\w+)\s*=\s*\{/g;
+    const re = /(?:\(g\.featureModules as [^)]+\)|g\.featureModules)\.(\w+)\s*=\s*\{/g;
     let m;
     while ((m = re.exec(src)) !== null) {
       const key = m[1];

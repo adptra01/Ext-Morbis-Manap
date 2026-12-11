@@ -163,8 +163,8 @@ const FALLBACK_FEATURES: FeatureConfig[] = [
   },
   {
     key: 'mKlaimMarks',
-    name: 'Mark M-KLAIM (Pre-op, Telaah, Partial, Labor, Radiologi, Batal)',
-    desc: 'Mark M-KLAIM — tandai pasien Pre-op/Telaah/Partial/Labor/Radiologi/Batal di list + footer klaim, sinkron lintas-PC',
+    name: 'Mark M-KLAIM (Pre-op, Telaah, Partial, Labor, Radiologi, Batal, Readmisi, Pulang Sendiri, Anamnesa, Billing)',
+    desc: 'Mark M-KLAIM — tandai pasien Pre-op/Telaah/Partial/Labor/Radiologi/Batal/Readmisi/Pulang Sendiri/Anamnesa/Billing di list + footer klaim, sinkron lintas-PC',
     roles: ['casemix', 'admin'],
   },
   {

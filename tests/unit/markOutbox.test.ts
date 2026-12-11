@@ -14,7 +14,6 @@ import {
   memoryOutboxArea,
   outboxKey,
   pendingIds,
-  pruneUnknownMarks,
   parseOutboxEntry,
   readEntry,
   resetMemoryOutbox,
@@ -112,15 +111,6 @@ describe('markOutbox — antrean durable mark M-KLAIM', () => {
     expect(parseOutboxEntry(null)).toBeNull();
     expect(parseOutboxEntry({ mark: 'labor' })).toBeNull();
     expect(outboxKey('pulang-sendiri', '12')).toBe('morbis_outbox_pulang-sendiri_12');
-  });
-
-  it('pruneUnknownMarks hanya membuang slug yang tak dikenal (bukan yang tua)', async () => {
-    const area = memoryOutboxArea();
-    await enqueue('labor', '1', true, {}, area, 0);
-    await enqueue('slug-lama', '1', true, {}, area, 0);
-    const removed = await pruneUnknownMarks(['labor', 'readmisi'], area);
-    expect(removed).toBe(1);
-    expect((await listAll(area)).map((e) => e.mark)).toEqual(['labor']);
   });
 
   it('backoff naik lalu mentok di batas maksimum', () => {

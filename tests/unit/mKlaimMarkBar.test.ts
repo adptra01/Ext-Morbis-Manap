@@ -70,6 +70,8 @@ describe('mKlaimMarkBar — gate aktif/nonaktif', () => {
       'mKlaimMarks',
       'mKlaimMarks',
       'mKlaimMarks',
+      'mKlaimMarks',
+      'mKlaimMarks',
     ]);
   });
 
@@ -81,6 +83,8 @@ describe('mKlaimMarkBar — gate aktif/nonaktif', () => {
       'batal-berobat',
       'readmisi',
       'pulang-sendiri',
+      'anamnesa',
+      'billing',
       'pre-op',
       'telaah',
       'partial',
@@ -94,14 +98,14 @@ describe('mKlaimMarkBar — gate aktif/nonaktif', () => {
 });
 
 describe('mKlaimMarkBar — baca mark dari tombol lama', () => {
-  it('membaca ke-8 mark', () => {
+  it('membaca ke-10 mark', () => {
     const all = Object.fromEntries(MARK_DEFS.map((d) => [d.key, true]));
     expect(readRowMarks(rowWithMarks(all))).toEqual(MARK_DEFS.map((d) => d.key));
   });
 
   it('hanya mark aktif yang terbaca', () => {
-    const row = rowWithMarks({ labor: true, telaah: true });
-    expect(readRowMarks(row)).toEqual(['labor', 'telaah']);
+    const row = rowWithMarks({ labor: true, anamnesa: true, billing: true, telaah: true });
+    expect(readRowMarks(row)).toEqual(['labor', 'anamnesa', 'billing', 'telaah']);
   });
 
   it('baris tanpa mark menghasilkan array kosong', () => {

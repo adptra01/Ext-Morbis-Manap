@@ -355,7 +355,7 @@ const DEFAULT_CONFIG: ExtensionConfig = {
       allowedRoles: ['casemix', 'admin'],
       name: 'Mark M-KLAIM',
       description:
-        'Tandai pasien (Pre-op, Telaah, Partial, Labor, Radiologi, Batal, Readmisi, Pulang Sendiri) di list + footer klaim, sinkron lintas-PC',
+        'Tandai pasien (Pre-op, Telaah, Partial, Labor, Radiologi, Batal, Readmisi, Pulang Sendiri, Anamnesa, Billing) di list + footer klaim, sinkron lintas-PC',
     },
     mKlaimVerifLog: {
       enabled: true,
@@ -656,6 +656,8 @@ chrome.runtime.onMessage.addListener(
             'batalBerobatMarker',
             'readmisiMarker',
             'pulangSendiriMarker',
+            'anamnesaMarker',
+            'billingMarker',
           ]);
           const raw = validated.key as string;
           const key = MARK_KEYS.has(raw) ? 'mKlaimMarks' : raw;

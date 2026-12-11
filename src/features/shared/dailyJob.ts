@@ -26,6 +26,8 @@ export const MARK_SLUGS = [
   'batal-berobat',
   'readmisi',
   'pulang-sendiri',
+  'anamnesa',
+  'billing',
 ] as const;
 
 export const DAILY_LAST_KEY = 'morbis_daily_last';

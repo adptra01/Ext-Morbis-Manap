@@ -368,25 +368,6 @@ export async function countPending(area: OutboxArea = defaultOutboxArea()): Prom
   return (await listAll(area)).filter((e) => !e.failed).length;
 }
 
-/**
- * Bersihkan entry milik mark yang sudah tidak dikenal (slug lama) — TIDAK
- * membuang entry valid walau sangat tua: syarat user "jangan hilang sampai
- * terkirim". Hanya slug yang tidak ada di daftar yang dibuang.
- */
-export async function pruneUnknownMarks(
-  knownMarks: readonly string[],
-  area: OutboxArea = defaultOutboxArea(),
-): Promise<number> {
-  const known = new Set(knownMarks);
-  let removed = 0;
-  for (const e of await listAll(area)) {
-    if (known.has(e.mark)) continue;
-    await ack(e.mark, e.idVisit, area);
-    removed++;
-  }
-  return removed;
-}
-
 /** Dengar perubahan antrean (chrome.storage.onChanged). Kembalikan unsubscribe. */
 export function subscribeOutbox(cb: () => void): () => void {
   try {

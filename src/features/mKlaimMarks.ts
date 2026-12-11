@@ -1,7 +1,7 @@
 /**
  * mKlaimMarks — mark tambahan M-KLAIM (Labor, Radiologi, Batal Berobat,
- * Readmisi, Pulang Sendiri).
- * Satu engine generik untuk 5 mark, masing-masing punya toggle config,
+ * Readmisi, Pulang Sendiri, Anamnesa, Billing).
+ * Satu engine generik untuk 7 mark, masing-masing punya toggle config,
  * tombol + badge di list & footer detail, sinkron pusat lintas-PC.
  *
  * Alur tulis (tahan offline/mati):
@@ -50,6 +50,7 @@ import {
   readmisiHintIds,
   type VisitHintInput,
 } from './shared/markHints.js';
+import { MARK_CACHE_PREFIX } from './shared/dailyJob.js';
 import {
   detailIdVisit,
   parseDetailPairs,
@@ -115,6 +116,24 @@ const CONFIGS: MarkConfig[] = [
     color: '#0d9488',
     border: '#99f6e4',
     bg: '#ccfbf1',
+  },
+  {
+    key: 'anamnesaMarker',
+    mark: 'anamnesa',
+    label: 'Anamnesa',
+    badge: 'ANAMNESA',
+    color: '#4338ca',
+    border: '#c7d2fe',
+    bg: '#e0e7ff',
+  },
+  {
+    key: 'billingMarker',
+    mark: 'billing',
+    label: 'Billing',
+    badge: 'BILLING',
+    color: '#be185d',
+    border: '#fbcfe8',
+    bg: '#fce7f3',
   },
 ];
 
@@ -653,7 +672,7 @@ function scanDetail(rt: Runtime): void {
 /** Pull cepat saat halaman dibuka: cerminan pusat dari cache prefetch 09:00. */
 async function seedFromCache(rt: Runtime): Promise<void> {
   try {
-    const key = 'morbis_mark_cache_' + rt.cfg.mark;
+    const key = MARK_CACHE_PREFIX + rt.cfg.mark;
     const raw = (await chrome.storage.local.get(key)) as Record<string, unknown>;
     const cache = raw[key] as { at?: number; ids?: unknown } | undefined;
     if (!cache || typeof cache.at !== 'number' || !Array.isArray(cache.ids)) return;
@@ -767,7 +786,7 @@ for (const cfg of CONFIGS) {
   });
 }
 
-// UI mark terpadu: 1 tombol pemicu + 1 popover + multi-chip untuk ke-6 mark.
+// UI mark terpadu: 1 tombol pemicu + 1 popover + multi-chip untuk 10 mark.
 // Engine lama tetap jalan sebagai backend (toggle + sinkron pusat); tombolnya
 // disembunyikan CSS dan dipicu lewat .click() dari popover.
 void isFeatureEnabled('mKlaimMarks')
