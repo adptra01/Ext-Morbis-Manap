@@ -1,5 +1,6 @@
 import { whenFeatureEnabled } from './shared/featureGate.js';
 import { isResepAsliAllowed } from './shared/unitGate.js';
+import { farmasiMarkPrintHtml, resolveFarmasiMarkLabel } from './shared/farmasiPrintMark.js';
 import { getConfig } from '../shared/storage.js';
 whenFeatureEnabled('resepAsli', function () {
   'use strict';
@@ -58,7 +59,12 @@ whenFeatureEnabled('resepAsli', function () {
 
     // --- params ---
     const params = new URLSearchParams(window.location.search);
-    const resepId = params.get('id') || params.get('id_resep') || '';
+    // ID resep utk mark farmasi (PRB/ITER): query ?id= adalah sumber utama
+    // halaman cetak ini (rantai yg sama dipakai fetch detail/envelope/antrian
+    // di bawah); input #id_resep hanya cadangan bila query kosong.
+    const idResepInput = page.querySelector<HTMLInputElement>('#id_resep, input[name="id_resep"]');
+    const resepId =
+      params.get('id') || params.get('id_resep') || idResepInput?.value?.trim() || '';
 
     let noSep = '';
     let catatan = '';
@@ -579,6 +585,12 @@ whenFeatureEnabled('resepAsli', function () {
       '<tr><td class="twothird">Paraf Pasien/Keluarga</td><td class="blk3"></td></tr>' +
       '</tbody></table>';
 
+    // Mark farmasi terpilih (PRB/ITER 1X/ITER 2X) utk resep ini — '' bila tak
+    // ada mark, sehingga HTML cetak identik seperti sebelumnya. Badge ditaruh
+    // sesudah header (bukan di dalam .t-antrian: nomor antrian async menimpa
+    // textContent elemen itu).
+    const farmasiMarkHtml = farmasiMarkPrintHtml(resolveFarmasiMarkLabel(resepId));
+
     // --- HTML ---
     const html =
       '<header class="t-head">' +
@@ -593,6 +605,7 @@ whenFeatureEnabled('resepAsli', function () {
       formatAntrian('') +
       '</div>' +
       '</header>' +
+      farmasiMarkHtml +
       '<main class="t-main">' +
       '<section class="t-left">' +
       patientMetaHtml +

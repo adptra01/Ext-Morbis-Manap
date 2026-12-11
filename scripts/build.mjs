@@ -100,6 +100,7 @@ async function compileFeatureFiles() {
     'mKlaimPrint.ts',
     'visiteKonsul.ts',
     'cpptReader.ts',
+    'farmasiMarks.ts',
     'fetchWatchdog.ts',
   ];
 

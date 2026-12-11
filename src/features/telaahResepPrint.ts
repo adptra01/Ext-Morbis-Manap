@@ -1,4 +1,5 @@
 import { whenFeatureEnabled } from './shared/featureGate.js';
+import { farmasiMarkPrintHtml, resolveFarmasiMarkLabel } from './shared/farmasiPrintMark.js';
 whenFeatureEnabled('telaahResep', function () {
   'use strict';
 
@@ -333,8 +334,16 @@ whenFeatureEnabled('telaahResep', function () {
     // Nomor antrian di-fetch NON-BLOCKING setelah render (timeout 8s di
     // fetchAntrianNumber) — app antrian lambat tidak boleh menahan cetak.
     const params = new URLSearchParams(window.location.search);
+    // ID resep utk mark farmasi (PRB/ITER): query adalah sumber utama halaman
+    // cetak ini (rantai yg sama dipakai fetch detail/antrian di file ini);
+    // input #id_resep hanya cadangan bila query kosong.
+    const idResepInput = page.querySelector<HTMLInputElement>('#id_resep, input[name="id_resep"]');
     const resepIdForQueue =
-      params.get('id_resep') || params.get('id') || params.get('penjualan') || '';
+      params.get('id_resep') ||
+      params.get('id') ||
+      params.get('penjualan') ||
+      idResepInput?.value?.trim() ||
+      '';
 
     await fetchRacikanDetails(); // fetch diagnosa from detail page
 
@@ -654,6 +663,12 @@ whenFeatureEnabled('telaahResep', function () {
       '<tr><td class="blk"></td><td class="blk"></td><td class="blk"></td></tr>' +
       '</tbody></table>';
 
+    // Mark farmasi terpilih (PRB/ITER 1X/ITER 2X) utk resep ini — '' bila tak
+    // ada mark, sehingga HTML cetak identik seperti sebelumnya. Badge ditaruh
+    // sesudah header (bukan di dalam .t-antrian: nomor antrian async menimpa
+    // textContent elemen itu).
+    const farmasiMarkHtml = farmasiMarkPrintHtml(resolveFarmasiMarkLabel(resepIdForQueue));
+
     const html =
       // HEADER 3 kolom: logo | brand & alamat | no antrian
       '<header class="t-head">' +
@@ -670,6 +685,7 @@ whenFeatureEnabled('telaahResep', function () {
       formatAntrian(antrianNumber) +
       '</div>' +
       '</header>' +
+      farmasiMarkHtml +
       // METADATA + MAIN (2 kolom, metadata nyambung ke isi kolom masing-masing)
       '<main class="t-main">' +
       '<section class="t-left">' +

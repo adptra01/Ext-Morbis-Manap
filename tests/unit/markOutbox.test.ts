@@ -152,4 +152,32 @@ describe('markOutboxFlush — klasifikasi hasil kirim', () => {
     expect(res.pending).toBe(1);
     expect((await listAll(area)).length).toBe(1);
   });
+
+  it('slug farmasi memakai /api/farmasi/mark/, slug casemix tetap /api/casemix/mark/', async () => {
+    const { flushMarkOutbox } = await import('../../src/features/shared/markOutboxFlush.js');
+    const area = memoryOutboxArea();
+    await enqueue('farmasi-prb', 'R1', true, { norm: 'A', nama: 'B', user: 'U' }, area, 0);
+    await enqueue('labor', 'V1', true, {}, area, 0);
+    const calls: Array<{ path: string; body: Record<string, unknown> }> = [];
+    const res = await flushMarkOutbox(1000, {
+      area,
+      post: async (path, body) => {
+        calls.push({ path, body });
+        return 200;
+      },
+    });
+    expect(res.sent).toBe(2);
+    const farmasi = calls.find((c) => c.path.includes('/farmasi/'));
+    expect(farmasi?.path).toBe('/api/farmasi/mark/farmasi-prb/toggle');
+    expect(farmasi?.body).toMatchObject({
+      resep_id: 'R1',
+      marked: true,
+      norm: 'A',
+      nama: 'B',
+      user: 'U',
+    });
+    const casemix = calls.find((c) => c.path.includes('/casemix/'));
+    expect(casemix?.path).toBe('/api/casemix/mark/labor/toggle');
+    expect(casemix?.body.id_visit).toBe('V1');
+  });
 });

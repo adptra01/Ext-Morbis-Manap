@@ -76,6 +76,7 @@ const META: Record<string, FeatureMeta> = {
   telaahResep: { category: 'rmresep', urlPatterns: RESEP },
   resepAsli: { category: 'rmresep', urlPatterns: RESEP },
   cpptReader: { category: 'rmresep', urlPatterns: RESEP },
+  farmasiMarks: { category: 'rmresep', urlPatterns: RESEP },
   detailKunjungan: { category: 'rmresep', urlPatterns: RESEP },
   penerimaanExport: { category: 'rmresep', urlPatterns: RESEP },
   pindahOperasi: {

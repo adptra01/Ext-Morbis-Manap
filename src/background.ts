@@ -391,6 +391,13 @@ const DEFAULT_CONFIG: ExtensionConfig = {
       description:
         'Baca CPPT + auto ceklist Obat Kronis BPJS & tombol Ceklist Semua di detail/edit resep',
     },
+    farmasiMarks: {
+      enabled: true,
+      allowedRoles: ['apotek', 'admin'],
+      name: 'Mark Farmasi (PRB/Iter)',
+      description:
+        'Tandai resep PRB / Iter 1x / Iter 2x di detail/edit resep: badge merah di nomor antrian + label merah di cetakan, sinkron lintas-PC',
+    },
     detailKunjungan: {
       enabled: true,
       allowedRoles: ['admin', 'apotek'],

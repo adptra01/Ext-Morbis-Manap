@@ -671,6 +671,23 @@
       ],
       "run_at": "document_idle",
       "all_frames": false
+    },
+    {
+      "matches": [
+        "http://103.147.236.140/inventory/resep/penerimaan/detail*",
+        "http://103.147.236.138/inventory/resep/penerimaan/detail*",
+        "http://192.168.8.4/inventory/resep/penerimaan/detail*",
+        "http://dev.rsudkotajambi.id/inventory/resep/penerimaan/detail*",
+        "http://103.147.236.140/inventory/penjualan-resep-edit/detail*",
+        "http://103.147.236.138/inventory/penjualan-resep-edit/detail*",
+        "http://192.168.8.4/inventory/penjualan-resep-edit/detail*",
+        "http://dev.rsudkotajambi.id/inventory/penjualan-resep-edit/detail*"
+      ],
+      "js": [
+        "features/farmasiMarks.js"
+      ],
+      "run_at": "document_idle",
+      "all_frames": false
     }
   ],
   "permissions": [

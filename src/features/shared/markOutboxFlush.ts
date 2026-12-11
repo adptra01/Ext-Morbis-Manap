@@ -16,6 +16,7 @@ import {
   type OutboxArea,
 } from './markOutbox.js';
 import { markToggleRequest } from './markApi.js';
+import { farmasiMarkToggleRequest, isFarmasiMarkSlug } from './farmasiMarkApi.js';
 import { postCentralStatus } from './casemixApi.js';
 
 export interface FlushResult {
@@ -47,14 +48,19 @@ export async function flushMarkOutbox(
   try {
     const due = await listDue(now, area);
     for (const entry of due) {
-      const { path, body } = markToggleRequest(entry.mark, entry.idVisit, entry.marked, {
+      const info = {
         norm: entry.info.norm ?? undefined,
         nama: entry.info.nama ?? undefined,
         noReg: entry.info.noReg ?? undefined,
         user: entry.info.user ?? undefined,
         visitDatetime: entry.info.visitDatetime ?? undefined,
         poli: entry.info.poli ?? undefined,
-      });
+      };
+      // Hanya pemilihan endpoint yang bercabang: mark farmasi (resep) ke
+      // /api/farmasi/mark/*, slug lain tetap casemix seperti sebelumnya.
+      const { path, body } = isFarmasiMarkSlug(entry.mark)
+        ? farmasiMarkToggleRequest(entry.mark, entry.idVisit, entry.marked, info)
+        : markToggleRequest(entry.mark, entry.idVisit, entry.marked, info);
       const status = await post(path, body);
       if (status !== null && status >= 200 && status < 300) {
         // ACK kondisional: klik baru saat POST berjalan tidak boleh hilang.
