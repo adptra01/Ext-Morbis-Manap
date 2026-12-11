@@ -111,6 +111,15 @@ function extractNativeNumber(cell: HTMLElement | null): string {
   return m ? m[0] : '';
 }
 
+/** Ambil nomor app (T-XX/R-XX, 1 huruf) dari sel — nomor hasil ENQUEUE extension
+ *  sesi ini/sebelumnya. Sengaja TIDAK match nomor native UT-xxx (2-3 huruf):
+ *  format itu masih alur klik pertama yang normal. */
+function extractAppNumber(cell: HTMLElement | null): string {
+  if (!cell) return '';
+  const m = (cell.textContent || '').match(/\b[TR]-\d+\b/);
+  return m ? m[0] : '';
+}
+
 // Model A (2026-08-19): nomor native UT-xxx = nomor publik, sel tabel TIDAK
 // disanitasi (tampil apa adanya) — sanitizeAntrianCells/watchSanitize dihapus.
 
@@ -137,23 +146,54 @@ function resolveNamaPasien(data: Record<string, unknown>, tr: HTMLTableRowElemen
 
 /** Handler baru utk tombol no_antrian(idResep). */
 async function handleNoAntrian(idResep: string): Promise<void> {
+  // Dipilih catch utk pesan error: jalur cetak ulang vs alur antrikan.
+  let jalurCetakUlang = false;
   try {
+    // Deteksi sudah-terantri dari DOM SEBELUM validasi ID_VISIT melempar:
+    // sel punya data-ext-code (di-set handler ini, sesi berjalan) ATAU teks sel
+    // sudah nomor app T/R-xx. Nomor native UT-xxx tanpa data-ext-code BUKAN
+    // kasus ini — tetap alur klik pertama.
+    const tr = document.querySelector<HTMLTableRowElement>(`tr[id="${idResep}"]`);
+    const cells = tr ? Array.from(tr.querySelectorAll('td')) : [];
+    const antrianCell = cells[2]; // kolom No Antrian
+    const codeAttr = antrianCell ? antrianCell.getAttribute('data-ext-code') || '' : '';
+    const appNumberInCell = antrianCell ? extractAppNumber(antrianCell) : '';
+    const sudahTerantri = !!antrianCell && (antrianCell.hasAttribute('data-ext-code') || !!appNumberInCell);
+    jalurCetakUlang = sudahTerantri;
+
     const data = await fetchDataResep(idResep);
     const idVisit = String(data.ID_VISIT ?? '');
-    if (!idVisit) throw new Error('ID_VISIT kosong');
+    if (!idVisit && !sudahTerantri) throw new Error('ID_VISIT kosong');
     log('antrikan idVisit=' + idVisit, 'resep', idResep);
+
+    // Jalur cetak ulang: tidak POST antrol dan tidak ENQUEUE lagi. ID_VISIT
+    // kosong tidak menggugurkan jalur ini — data cetak seadanya dari fetch.
+    if (sudahTerantri) {
+      const code = codeAttr || appNumberInCell;
+      if (!code) {
+        alert('[MORBIS Ext] Resep sudah diantrikan. Cetak ulang tidak tersedia.');
+        return;
+      }
+      log('sudah terantri, cetak ulang kartu', code);
+      const d = data || {};
+      printKartuAntrian({
+        nomorResep: idResep,
+        nama: resolveNamaPasien(d, tr),
+        jenis: '',
+        unit: String(d.UNIT_TUJUAN_DEPO ?? ''),
+        tanggal: String(d.WAKTU_PENGAJUAN ?? '').slice(0, 10),
+        code,
+      });
+      return;
+    }
 
     const okAntrol = await registerAntrian(idVisit);
     log('antrol', okAntrol ? 'OK' : 'gagal');
 
-    // Ambil nomor dari DOM dulu (tidak perlu tunggu row).
-    const tr = document.querySelector<HTMLTableRowElement>(`tr[id="${idResep}"]`);
-    const cells = tr ? Array.from(tr.querySelectorAll('td')) : [];
-    const antrianCell = cells[2]; // kolom No Antrian
     const nomorFromDom = extractNativeNumber(antrianCell) || '';
     if (!nomorFromDom) {
       log('nomor native belum ada utk', idVisit);
-      alert('Nomor antrian belum terbit. Coba lagi.');
+      alert('[MORBIS Ext] Nomor antrian belum terbit. Coba lagi.');
       return;
     }
     log('nomor publik', nomorFromDom);
@@ -224,7 +264,12 @@ async function handleNoAntrian(idResep: string): Promise<void> {
     });
   } catch (e) {
     log('gagal', e);
-    alert('[MORBIS Ext] Gagal mengantrikan resep: ' + String((e as Error).message ?? e));
+    const msg = String((e as Error).message ?? e);
+    alert(
+      '[MORBIS Ext] ' +
+        (jalurCetakUlang ? 'Gagal cetak ulang: ' : 'Gagal mengantrikan resep: ') +
+        msg,
+    );
   }
 }
 
