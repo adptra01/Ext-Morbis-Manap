@@ -7,11 +7,25 @@
 
 ---
 
+## 2026-12-11
+
+### ✨ feat
+
+- **mark** — tambah mark Anamnesa & Billing (`6304d22`)
+
+### 🧹 chore
+
+- rebuild dist (mark Anamnesa & Billing) (`f1d5bf6`)
+
 ## 2026-12-09
 
 ### 🐛 fix
 
 - **mark** — hint READMISI hanya rawat inap masuk-setelah-pulang (`8361837`)
+
+### 🧹 chore
+
+- rebuild dist untuk versi 1.5.359 (`b351690`)
 
 ## 2026-12-08
 
@@ -2498,4 +2512,4 @@
 
 - first commit (`a943d05`)
 
-<!-- changelog-upto: 8361837cb4d121e96f43abe0a12bb466922fa117 -->
+<!-- changelog-upto: f1d5bf66159d263adbee7a756160411d99e74389 -->
