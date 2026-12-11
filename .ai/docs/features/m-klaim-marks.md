@@ -162,6 +162,7 @@ Satu kunci konfigurasi gabungan untuk kesepuluh mark (default di `src/background
 - Umur mark lokal di `markStorage` 30 hari (TTL dibaca saat load); tombstone unmark juga berumur 30 hari bila tidak direkonsiliasi lebih dulu.
 - Hint adalah saran berbasis data baris/resume yang terlihat (readmisi) atau resume ranap yang berhasil diambil (pulang sendiri). Bila data penentu tidak ada/gagal diambil, hint tidak muncul — dan sebaliknya hint tidak pernah memasang mark tanpa klik user.
 - Slug generik harus diterima server (route `where('jenis', ...)`); slug di luar daftar itu ditolak server sebelum masuk controller.
+- **Verifikasi login scripted ke MORBIS**: uji login otomatis harus meniru `MorbisAntrolClient` reports-app (POST `/login/check` + `login_button=Login`, tanpa mengikuti redirect — sukses = 3xx + cookie PHPSESSID baru). Browser automation dari lingkungan sandbox tertentu yang teramati bisa terblokir (`ERR_BLOCKED_BY_CLIENT`) ke server MORBIS (HTTP polos/IP) padahal login lewat browser pengguna dan client produksi reports-app berhasil — jadi hasil gagal dari sandbox bukan bukti kredensial salah. Detail di repo reports-app: `docs/api/morbis-login.md`.
 
 ## Dependensi Server (reports-app)
 
