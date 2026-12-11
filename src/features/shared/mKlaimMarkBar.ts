@@ -397,6 +397,7 @@ export function startMarkBar(enabledKeys: ReadonlySet<string>): void {
 
   /** Diff + rAF: hanya baris yang benar-benar berubah yang disentuh. */
   function scan(): void {
+    if (document.hidden) return; // tab tak terlihat — hemat CPU (pola engine)
     if (frame) return;
     frame = window.requestAnimationFrame(() => {
       frame = 0;
@@ -494,8 +495,18 @@ export function startMarkBar(enabledKeys: ReadonlySet<string>): void {
     if (failedChip) {
       e.preventDefault();
       e.stopPropagation();
-      document.dispatchEvent(new CustomEvent('ext:marks-outbox-retry'));
       const row = failedChip.closest('tr');
+      // Sertakan (mark,idVisit) baris+chip ini agar retry HANYA untuk entry
+      // yang diklik — bukan retryAll seluruh antrean.
+      const def = defs.find((d) => d.key === failedChip.getAttribute('data-type'));
+      const idVisit = row ? rowId(row) : '';
+      const detail =
+        def && def.button.startsWith('button.ext-mk-btn') && idVisit
+          ? { mark: def.key, idVisit }
+          : undefined;
+      document.dispatchEvent(
+        new CustomEvent('ext:marks-outbox-retry', detail ? { detail } : undefined),
+      );
       if (row) {
         cache.delete(row);
         scan();
@@ -609,6 +620,7 @@ export function startDetailMarkBar(enabledKeys: ReadonlySet<string>): void {
   mountTrigger();
 
   function paint(): void {
+    if (document.hidden) return; // interval paint detail — pola engine yang sama
     const marks = readDetailMarks(defs);
     const text = detailTriggerLabel(marks.length);
     if (trigger.textContent !== text) trigger.textContent = text;

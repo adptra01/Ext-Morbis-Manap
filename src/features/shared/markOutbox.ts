@@ -41,6 +41,10 @@ export interface MarkOutboxEntry {
   lastError?: string;
   /** true = server menolak permanen (mis. 422); berhenti sampai user kirim ulang. */
   failed: boolean;
+  /** Waktu kegagalan terakhir diterapkan (epoch ms) — umur entry failed untuk
+   *  pruning dihitung dari sini, bukan dari `at`, supaya entry lama yang
+   *  baru saja gagal lagi tidak langsung terbuang. Absen pada entry lama. */
+  failedAt?: number;
 }
 
 export type OutboxState = 'pending' | 'failed';
@@ -109,6 +113,7 @@ export function parseOutboxEntry(raw: unknown): MarkOutboxEntry | null {
     lastStatus: typeof o.lastStatus === 'number' ? o.lastStatus : null,
     lastError: typeof o.lastError === 'string' ? o.lastError : undefined,
     failed: o.failed === true,
+    failedAt: typeof o.failedAt === 'number' ? o.failedAt : undefined,
   };
 }
 
@@ -144,6 +149,9 @@ export function memoryOutboxArea(): OutboxArea {
 /** Reset store memory (unit test). */
 export function resetMemoryOutbox(): void {
   memoryStore = null;
+  cachedDefaultArea = null;
+  listCache.clear();
+  cacheInvalidatorBound = false;
 }
 
 function chromeArea(): OutboxArea | null {
@@ -161,8 +169,51 @@ function chromeArea(): OutboxArea | null {
   }
 }
 
+let cachedDefaultArea: OutboxArea | null = null;
+
+/**
+ * Wrapper default tunggal: identitas stabil ini yang dipakai cache daftar
+ * entry di bawah (wrapper chrome.storage.local yang sama dibungkus ulang
+ * tidak mengubah semantik apa pun).
+ */
 export function defaultOutboxArea(): OutboxArea {
-  return chromeArea() ?? memoryOutboxArea();
+  if (!cachedDefaultArea) cachedDefaultArea = chromeArea() ?? memoryOutboxArea();
+  return cachedDefaultArea;
+}
+
+/* ── Cache daftar entry (menghindari get(null) + parse penuh per panggilan) ──
+ * Batas keamanan yang disengaja:
+ * - hanya untuk area yang sama (identifikasi objek);
+ * - diinvalidasi setiap mutasi lewat modul ini (enqueue/ack/fail/retry/…)
+ *   dan oleh chrome.storage.onChanged (context lain, mis. SW, yang menulis);
+ * - TTL singkat 1 dtk sebagai jaring pengaman bila invalidasi tak sampai.
+ * statesByMark/pendingIds/listDue dalam satu siklus beruntun (mis.
+ * applyCentral) jadi cukup membaca storage sekali. */
+const LIST_CACHE_TTL_MS = 1000;
+const listCache = new Map<OutboxArea, { at: number; entries: MarkOutboxEntry[] }>();
+
+function invalidateListCache(area?: OutboxArea): void {
+  if (area) listCache.delete(area);
+  else listCache.clear();
+}
+
+let cacheInvalidatorBound = false;
+function bindCacheInvalidator(): void {
+  if (cacheInvalidatorBound) return;
+  cacheInvalidatorBound = true;
+  try {
+    const ev = globalThis.chrome?.storage?.onChanged;
+    ev?.addListener((changes, areaName) => {
+      if (areaName !== 'local') return;
+      if (Object.keys(changes).some((k) => k.startsWith(OUTBOX_PREFIX))) listCache.clear();
+    });
+  } catch {
+    /* tanpa chrome.storage — TTL singkat yang menjaga */
+  }
+}
+
+function cloneEntries(entries: MarkOutboxEntry[]): MarkOutboxEntry[] {
+  return entries.map((e) => ({ ...e, info: { ...e.info } }));
 }
 
 /* ── Operasi antrean ── */
@@ -208,6 +259,7 @@ export function enqueue(
       failed: false,
     };
     await area.set({ [key]: entry });
+    invalidateListCache(area);
     return entry;
   });
 }
@@ -223,6 +275,9 @@ export async function readEntry(
 }
 
 export async function listAll(area: OutboxArea = defaultOutboxArea()): Promise<MarkOutboxEntry[]> {
+  const hit = listCache.get(area);
+  if (hit && Date.now() - hit.at < LIST_CACHE_TTL_MS) return cloneEntries(hit.entries);
+  bindCacheInvalidator();
   const all = await area.get(null);
   const out: MarkOutboxEntry[] = [];
   for (const [k, v] of Object.entries(all)) {
@@ -230,7 +285,9 @@ export async function listAll(area: OutboxArea = defaultOutboxArea()): Promise<M
     const e = parseOutboxEntry(v);
     if (e) out.push(e);
   }
-  return out.sort((a, b) => a.at - b.at);
+  out.sort((a, b) => a.at - b.at);
+  listCache.set(area, { at: Date.now(), entries: out });
+  return cloneEntries(out);
 }
 
 export function isDue(entry: MarkOutboxEntry, now = Date.now()): boolean {
@@ -249,7 +306,10 @@ export async function ack(
   idVisit: string,
   area: OutboxArea = defaultOutboxArea(),
 ): Promise<void> {
-  await serialized(() => area.remove(outboxKey(mark, idVisit)));
+  await serialized(async () => {
+    await area.remove(outboxKey(mark, idVisit));
+    invalidateListCache(area);
+  });
 }
 
 /**
@@ -268,8 +328,29 @@ export function ackIfUnchanged(
     if (!current) return false;
     if (current.at !== sent.at || current.marked !== sent.marked) return false;
     await area.remove(key);
+    invalidateListCache(area);
     return true;
   });
+}
+
+/** Terapkan satu kegagalan ke entry (murni — dipakai fail & failIfUnchanged). */
+function applyFail(
+  e: MarkOutboxEntry,
+  status: number | null,
+  error: string | undefined,
+  now: number,
+): MarkOutboxEntry {
+  const tries = e.tries + 1;
+  const permanent = status !== null && isPermanentStatus(status);
+  return {
+    ...e,
+    tries,
+    lastStatus: status,
+    lastError: error,
+    failed: permanent,
+    failedAt: now,
+    nextAt: permanent ? Number.MAX_SAFE_INTEGER : now + backoffMs(tries),
+  };
 }
 
 /** Catat kegagalan; permanen (400/422) → failed, selain itu retry berjadwal. */
@@ -286,17 +367,36 @@ export function fail(
     const raw = await area.get(key);
     const e = parseOutboxEntry(raw[key]);
     if (!e) return null;
-    const tries = e.tries + 1;
-    const permanent = status !== null && isPermanentStatus(status);
-    const next: MarkOutboxEntry = {
-      ...e,
-      tries,
-      lastStatus: status,
-      lastError: error,
-      failed: permanent,
-      nextAt: permanent ? Number.MAX_SAFE_INTEGER : now + backoffMs(tries),
-    };
+    const next = applyFail(e, status, error, now);
     await area.set({ [key]: next });
+    invalidateListCache(area);
+    return next;
+  });
+}
+
+/**
+ * Catat kegagalan HANYA bila intent belum berubah sejak dikirim — cerminan
+ * `ackIfUnchanged`. Tanpa ini, kegagalan respons lama bisa menandai intent
+ * BARU (klik saat POST berjalan) sebagai failed/backoff. Bila intent sudah
+ * berubah, kegagalan lama diabaikan (null) dan intent baru tetap apa adanya
+ * (enqueue sudah menjadwalkannya untuk dicoba pada flush berikutnya).
+ */
+export function failIfUnchanged(
+  sent: MarkOutboxEntry,
+  status: number | null,
+  error?: string,
+  area: OutboxArea = defaultOutboxArea(),
+  now = Date.now(),
+): Promise<MarkOutboxEntry | null> {
+  return serialized(async () => {
+    const key = outboxKey(sent.mark, sent.idVisit);
+    const raw = await area.get(key);
+    const current = parseOutboxEntry(raw[key]);
+    if (!current) return null;
+    if (current.at !== sent.at || current.marked !== sent.marked) return null;
+    const next = applyFail(current, status, error, now);
+    await area.set({ [key]: next });
+    invalidateListCache(area);
     return next;
   });
 }
@@ -308,6 +408,68 @@ export async function discard(
   area: OutboxArea = defaultOutboxArea(),
 ): Promise<void> {
   await ack(mark, idVisit, area);
+}
+
+/**
+ * Buang entry HANYA bila masih berstatus failed. Dipakai jalur forget/
+ * rekonsiliasi: entry pending (intent baru yang mungkin baru saja dibuat
+ * user) tidak pernah ikut terhapus.
+ */
+export function discardIfFailed(
+  mark: string,
+  idVisit: string,
+  area: OutboxArea = defaultOutboxArea(),
+): Promise<boolean> {
+  return serialized(async () => {
+    const key = outboxKey(mark, idVisit);
+    const raw = await area.get(key);
+    const e = parseOutboxEntry(raw[key]);
+    if (!e?.failed) return false;
+    await area.remove(key);
+    invalidateListCache(area);
+    return true;
+  });
+}
+
+export const FAILED_ENTRY_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+
+/**
+ * Housekeeping: buang entry FAILED yang umurnya melewati batas wajar.
+ * Umur dihitung dari `failedAt` (gagal terakhir) bila ada — entry lama yang
+ * baru gagal lagi tidak langsung terbuang — dengan fallback `at` untuk
+ * entry lama tanpa failedAt. Entry pending tidak pernah disentuh.
+ * Mengembalikan jumlah yang dibuang.
+ */
+export function pruneExpiredFailed(
+  now = Date.now(),
+  area: OutboxArea = defaultOutboxArea(),
+  maxAgeMs = FAILED_ENTRY_MAX_AGE_MS,
+): Promise<number> {
+  return serialized(async () => {
+    const entries = await listAll(area);
+    let removed = 0;
+    for (const e of entries) {
+      const ageBase = typeof e.failedAt === 'number' ? e.failedAt : e.at;
+      if (!e.failed || now - ageBase <= maxAgeMs) continue;
+      await area.remove(outboxKey(e.mark, e.idVisit));
+      removed++;
+    }
+    if (removed > 0) invalidateListCache(area);
+    return removed;
+  });
+}
+
+/** Entry yang siap dikirim ulang sekarang (intent tidak diubah). */
+function resetForRetry(e: MarkOutboxEntry, now: number): MarkOutboxEntry {
+  return {
+    ...e,
+    tries: 0,
+    failed: false,
+    failedAt: undefined,
+    lastStatus: null,
+    lastError: undefined,
+    nextAt: now,
+  };
 }
 
 /**
@@ -324,19 +486,32 @@ export function retryAll(
     let n = 0;
     for (const e of entries) {
       if (!e.failed && e.nextAt <= now) continue; // sudah akan dicoba
-      await area.set({
-        [outboxKey(e.mark, e.idVisit)]: {
-          ...e,
-          tries: 0,
-          failed: false,
-          lastStatus: null,
-          lastError: undefined,
-          nextAt: now,
-        },
-      });
+      await area.set({ [outboxKey(e.mark, e.idVisit)]: resetForRetry(e, now) });
       n++;
     }
+    if (n > 0) invalidateListCache(area);
     return n;
+  });
+}
+
+/**
+ * Kirim ulang SATU entry (mis. chip failed yang diklik user) — tanpa
+ * menyentuh antrean lain. Mengembalikan true bila entry ditemukan & direset.
+ */
+export function retryOne(
+  mark: string,
+  idVisit: string,
+  area: OutboxArea = defaultOutboxArea(),
+  now = Date.now(),
+): Promise<boolean> {
+  return serialized(async () => {
+    const key = outboxKey(mark, idVisit);
+    const raw = await area.get(key);
+    const e = parseOutboxEntry(raw[key]);
+    if (!e) return false;
+    await area.set({ [key]: resetForRetry(e, now) });
+    invalidateListCache(area);
+    return true;
   });
 }
 

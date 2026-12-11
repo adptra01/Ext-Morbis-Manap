@@ -6,13 +6,22 @@
  * - 2xx → ACK, entry dibuang.
  * - 400/422 → permanen (`failed`), berhenti otomatis sampai user retry.
  * - Selain itu (offline, timeout, 5xx, 408, 429) → backpack, TIDAK dibuang.
+ * - Konkurensi dibatasi worker pool (3), TETAPI kegagalan satu entry TIDAK
+ *   pernah menghentikan pengambilan entry lain pada putaran yang sama:
+ *   stop-on-null terbukti mem-starve entry di belakang antrean (entry lama
+ *   yang selalu gagal null membuat entry lain tak pernah dicoba). Sebagai
+ *   gantinya setiap entry yang gagal mendapat backoff per-entry sendiri
+ *   (failIfUnchanged menaikkan nextAt-nya), jadi entry macet tidak
+ *   mendominasi putaran-putaran berikut tanpa mengorbankan entry lain.
  */
 import {
   ackIfUnchanged,
-  fail,
+  failIfUnchanged,
   listDue,
   countPending,
+  pruneExpiredFailed,
   defaultOutboxArea,
+  type MarkOutboxEntry,
   type OutboxArea,
 } from './markOutbox.js';
 import { markToggleRequest } from './markApi.js';
@@ -32,6 +41,9 @@ export interface FlushDeps {
 
 let flushing = false;
 
+/** Worker pool: maksimal POST bersamaan per putaran flush. */
+const FLUSH_CONCURRENCY = 3;
+
 export async function flushMarkOutbox(
   now = Date.now(),
   deps: FlushDeps = {},
@@ -46,8 +58,18 @@ export async function flushMarkOutbox(
   }
   flushing = true;
   try {
+    // Housekeeping: entry failed yang sudah terlalu tua dibuang diam-diam
+    // (pending tidak disentuh). Gagal di sini tidak boleh menggagalkan flush.
+    await pruneExpiredFailed(now, area).catch(() => 0);
     const due = await listDue(now, area);
-    for (const entry of due) {
+    let nextIndex = 0;
+    // Anti-starvation: TIDAK ada penghentian putaran pada kegagalan apa pun
+    // (termasuk jaringan/null) — semua entry due snapshot ini dicoba.
+    // Entry yang gagal menaikkan nextAt sendiri lewat backoff per-entry,
+    // sehingga pada putaran alarm berikut entry macet itu belum due lagi
+    // sementara entry lain tetap mendapat giliran.
+
+    const processOne = async (entry: MarkOutboxEntry): Promise<void> => {
       const info = {
         norm: entry.info.norm ?? undefined,
         nama: entry.info.nama ?? undefined,
@@ -61,16 +83,37 @@ export async function flushMarkOutbox(
       const { path, body } = isFarmasiMarkSlug(entry.mark)
         ? farmasiMarkToggleRequest(entry.mark, entry.idVisit, entry.marked, info)
         : markToggleRequest(entry.mark, entry.idVisit, entry.marked, info);
-      const status = await post(path, body);
-      if (status !== null && status >= 200 && status < 300) {
-        // ACK kondisional: klik baru saat POST berjalan tidak boleh hilang.
-        await ackIfUnchanged(entry, area);
-        out.sent++;
-      } else {
-        await fail(entry.mark, entry.idVisit, status, undefined, area);
-        out.failed++;
+      let status: number | null;
+      try {
+        status = await post(path, body);
+      } catch {
+        status = null; // helper POST khusus melempar → perlakukan sbg jaringan
       }
-    }
+      if (status !== null && status >= 200 && status < 300) {
+        // ACK kondisional: klik baru saat POST berjalan tidak boleh hilang;
+        // hitung sent hanya bila entry benar-benar ter-ACK.
+        if (await ackIfUnchanged(entry, area)) out.sent++;
+      } else {
+        // Fail kondisional: kegagalan respons lama tidak menandai intent baru.
+        // Tanpa argumen now: backoff dihitung dari waktu kegagalan diterapkan
+        // (Date.now() di failIfUnchanged), bukan dari awal flush yang bisa
+        // sudah lama terlewati pada flush panjang.
+        const applied = await failIfUnchanged(entry, status, undefined, area);
+        if (applied) out.failed++;
+      }
+    };
+
+    const workers = Array.from(
+      { length: Math.min(FLUSH_CONCURRENCY, due.length) },
+      async (): Promise<void> => {
+        while (true) {
+          const i = nextIndex++;
+          if (i >= due.length) return;
+          await processOne(due[i]);
+        }
+      },
+    );
+    await Promise.all(workers);
     out.pending = await countPending(area);
   } catch {
     /* storage/jaringan error — entry tetap tersimpan, dicoba lagi nanti */

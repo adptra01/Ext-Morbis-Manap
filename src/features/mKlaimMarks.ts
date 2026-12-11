@@ -25,11 +25,12 @@ import { runWhenIdle } from './shared/whenIdle.js';
 import {
   loadMarkMap,
   setMark,
+  setMarks,
   removeMark,
   resolveMark,
   clearUnmark,
   readUnmarks,
-  forgetMark,
+  forgetMarks,
   collectAbsentMarks,
   reconcileTombstones,
   type MarkMap,
@@ -40,6 +41,8 @@ import {
   statesByMark,
   pendingIds,
   retryAll,
+  retryOne,
+  discardIfFailed,
   subscribeOutbox,
   type OutboxState,
 } from './shared/markOutbox.js';
@@ -209,6 +212,11 @@ interface Runtime {
   interval: number | null;
   booted: boolean;
   scanning: boolean;
+  /** Daftar id dari scanList terakhir (dedupe) — dipakai ulang refreshCentral
+   *  non-force agar tidak mengumpulkan id dari DOM dua kali per siklus. */
+  lastIds: string[];
+  /** Waktu (epoch ms) scanList terakhir selesai memperbarui lastIds. */
+  lastScanAt: number;
 }
 
 const runtimes: Record<string, Runtime> = {};
@@ -218,17 +226,81 @@ const CENTRAL_TTL_MS = 15000;
 /** Cache prefetch 09:00 masih dianggap segar selama ini. */
 const CENTRAL_CACHE_TTL_MS = 48 * 60 * 60 * 1000;
 
-function effective(rt: Runtime, id: string, local: MarkMap): boolean {
+function effective(
+  rt: Runtime,
+  id: string,
+  local: MarkMap,
+  unmarks?: Record<string, number>,
+): boolean {
   const centralHas = rt.central ? !!rt.central[id] : null;
-  return resolveMark(rt.cfg.mark, id, id in local, centralHas);
+  return resolveMark(rt.cfg.mark, id, id in local, centralHas, Date.now(), unmarks);
 }
 
-function extractId(row: HTMLTableRowElement): string | null {
-  const m =
-    row.innerHTML.match(/detail[^(]*\(\s*['"]?(\d+)/i) ||
-    row.innerHTML.match(/id_visit=(\d+)/) ||
-    row.getAttribute('data-id-visit')?.match(/(\d+)/);
-  return m ? m[1] : null;
+/**
+ * Ambil id_visit dari NILAI-NILAI atribut (onclick/href/data-*) dengan regex
+ * yang sama seperti pola innerHTML lama — murni, unit-tested. Urutan sama:
+ * detail(...) dulu, baru id_visit=.
+ */
+export function extractIdFromAttributeValues(
+  values: Iterable<string | null | undefined>,
+): string | null {
+  const list: string[] = [];
+  for (const v of values) {
+    if (typeof v === 'string' && v) list.push(v);
+  }
+  for (const v of list) {
+    const m = v.match(/detail[^(]*\(\s*['"]?(\d+)/i);
+    if (m) return m[1];
+  }
+  for (const v of list) {
+    const m = v.match(/id_visit=(\d+)/);
+    if (m) return m[1];
+  }
+  return null;
+}
+
+export function extractId(row: HTMLTableRowElement): string | null {
+  // Preseden DIPERTAHANKAN persis seperti kode lama (review RA):
+  //  1) nilai atribut elemen aksi interaktif (a[href], [onclick]) — murah,
+  //     tanpa serialisasi innerHTML; detail(...) dulu lalu id_visit=
+  //  2) innerHTML pola detail(...)
+  //  3) innerHTML pola id_visit=
+  //  4) data-id-visit (descendant, lalu atribut baris) — TERAKHIR, karena
+  //     atribut data bisa tertinggal saat DataTables memakai ulang <tr>
+  //     sedangkan anchor aksi diperbarui engine.
+  const values: Array<string | null> = [];
+  try {
+    for (const el of row.querySelectorAll<HTMLElement>('a[href], [onclick]')) {
+      values.push(el.getAttribute('onclick'), el.getAttribute('href'));
+    }
+  } catch {
+    /* baris bukan elemen DOM asli (test) — lanjut ke innerHTML/data */
+  }
+  const cheap = extractIdFromAttributeValues(values);
+  if (cheap) return cheap;
+
+  const html = row.innerHTML ?? '';
+  const detailM = html.match(/detail[^(]*\(\s*['"]?(\d+)/i);
+  if (detailM) return detailM[1];
+  const idVisitM = html.match(/id_visit=(\d+)/);
+  if (idVisitM) return idVisitM[1];
+
+  const dataValues: Array<string | null> = [];
+  try {
+    for (const el of row.querySelectorAll<HTMLElement>('[data-id-visit]')) {
+      const d = el.getAttribute('data-id-visit');
+      if (d) dataValues.push(d);
+    }
+  } catch {
+    /* abaikan — atribut baris di bawah tetap dicoba */
+  }
+  const rowData = row.getAttribute?.('data-id-visit');
+  if (rowData) dataValues.push(rowData);
+  for (const d of dataValues) {
+    const m = d?.match(/(\d+)/);
+    if (m) return m[1];
+  }
+  return null;
 }
 
 function outboxTitle(state: OutboxState | undefined): string {
@@ -320,17 +392,28 @@ let retryBound = false;
 function bindRetryEvent(): void {
   if (retryBound) return;
   retryBound = true;
-  document.addEventListener('ext:marks-outbox-retry', () => {
-    void retryAll()
-      .then(() => requestFlush())
-      .catch(() => {});
+  document.addEventListener('ext:marks-outbox-retry', (e: Event) => {
+    // Chip failed yang diklik membawa {mark,idVisit}: retry HANYA entry itu.
+    // Event tanpa detail (pemakai lama) tetap retryAll() seperti sebelumnya.
+    const detail = (e as CustomEvent<unknown>).detail as
+      { mark?: unknown; idVisit?: unknown } | undefined;
+    const retry =
+      detail &&
+      typeof detail.mark === 'string' &&
+      detail.mark &&
+      typeof detail.idVisit === 'string' &&
+      detail.idVisit
+        ? retryOne(detail.mark, detail.idVisit).then(() => 1)
+        : retryAll();
+    void retry.then(() => requestFlush()).catch(() => {});
   });
 }
 
 function toggle(rt: Runtime, id: string, btn: HTMLButtonElement, info?: PatientInfo): void {
   if (!id) return;
   const local = loadMarkMap(rt.cfg.mark);
-  const next = !effective(rt, id, local);
+  const unmarks = readUnmarks(rt.cfg.mark);
+  const next = !effective(rt, id, local, unmarks);
   if (next) {
     setMark(rt.cfg.mark, id);
     clearUnmark(rt.cfg.mark, id);
@@ -374,37 +457,61 @@ function toggle(rt: Runtime, id: string, btn: HTMLButtonElement, info?: PatientI
 const pulangHintCache = new Map<string, boolean>();
 const pulangHintChecked = new Set<string>();
 const pulangHintQueue: string[] = [];
+/** Pendamping Set untuk queue (menghindari includes O(n) per id per scan). */
+const pulangHintQueued = new Set<string>();
+/** Kegagalan fetch terakhir per id: tidak di-cache permanen — boleh dicoba
+ *  lagi setelah jeda ini, hanya bila belum pernah berhasil. */
+const pulangHintFailedAt = new Map<string, number>();
+const PULANG_HINT_RETRY_MS = 60000;
 let pulangHintActive = 0;
 
 function pumpPulangHints(): void {
   while (pulangHintActive < 3 && pulangHintQueue.length) {
     const id = pulangHintQueue.shift();
     if (!id) break;
+    pulangHintQueued.delete(id);
     pulangHintActive++;
     void fetchResumeCentral(id, 'ranap')
       .then((entries) => {
         pulangHintCache.set(id, isPulangSendiriSnap(latestResumeAfter(entries)));
+        pulangHintFailedAt.delete(id);
+        pulangHintChecked.add(id);
       })
       .catch(() => {
-        pulangHintCache.set(id, false);
+        // Gagal: JANGAN cache false permanen & jangan tandai checked —
+        // ensurePulangHints boleh mencoba lagi setelah PULANG_HINT_RETRY_MS.
+        pulangHintFailedAt.set(id, Date.now());
       })
       .finally(() => {
-        pulangHintChecked.add(id);
         pulangHintActive--;
+        const hint = pulangHintCache.get(id) === true;
         const detailBtn = document.getElementById('ext-mk-detail-pulang-sendiri');
-        if (detailBtn) syncHintAttr(detailBtn, pulangHintCache.get(id) === true);
-        const rt = runtimes['pulangSendiriMarker'];
-        const path = window.location?.pathname ?? '';
-        if (rt && !rt.scanning && !path.includes('/detail')) scanList(rt);
+        if (detailBtn) syncHintAttr(detailBtn, hint);
+        // Update HANYA tombol baris id ini pada runtime pulang — tanpa
+        // scanList penuh (scan normal tetap menyinkronkan sisanya).
+        try {
+          document
+            .querySelectorAll<HTMLButtonElement>(
+              `button[data-ext-mk-id="${id}"][data-ext-mk="pulang-sendiri"]`,
+            )
+            .forEach((b) => syncHintAttr(b, hint));
+        } catch {
+          /* id tak valid sebagai selector — scan berikutnya yang urus */
+        }
         pumpPulangHints();
       });
   }
 }
 
 function ensurePulangHints(ids: string[]): void {
+  const now = Date.now();
   for (const id of ids) {
     if (!id || pulangHintChecked.has(id) || pulangHintCache.has(id)) continue;
-    if (!pulangHintQueue.includes(id)) pulangHintQueue.push(id);
+    if (pulangHintQueued.has(id)) continue;
+    const failedAt = pulangHintFailedAt.get(id);
+    if (failedAt !== undefined && now - failedAt < PULANG_HINT_RETRY_MS) continue;
+    pulangHintQueued.add(id);
+    pulangHintQueue.push(id);
   }
   pumpPulangHints();
 }
@@ -424,15 +531,25 @@ function scanList(rt: Runtime): void {
   rt.scanning = true;
   try {
     const local = loadMarkMap(rt.cfg.mark);
+    // Tombstone unmark dibaca SEKALI per siklus scan (bukan per baris).
+    const unmarks = readUnmarks(rt.cfg.mark);
     const isReadmisi = rt.cfg.mark === 'readmisi';
     const isPulang = rt.cfg.mark === 'pulang-sendiri';
     const seenBtns: Array<{ btn: HTMLButtonElement; id: string }> = [];
     const visits: VisitHintInput[] = [];
+    const scannedIds: string[] = [];
     for (const table of document.querySelectorAll<HTMLTableElement>('table')) {
+      // Kolom "Tanggal Keluar" ada di header tabel ini? (sekali per tabel)
+      const hasKeluarColumn =
+        isReadmisi &&
+        Array.from(table.querySelectorAll<HTMLElement>('thead th')).some((th) =>
+          /tanggal\s*keluar|waktu\s*keluar/i.test(th.textContent ?? ''),
+        );
       for (const row of table.querySelectorAll<HTMLTableRowElement>('tbody tr')) {
         if (row.classList.contains('dataTables_empty')) continue;
         const id = extractId(row);
         if (!id) continue;
+        scannedIds.push(id);
         const btn = ensureButton(rt, row, id);
         if (!btn) continue;
         // DataTables memakai ulang <tr>: id di tombol WAJIB ikut baris saat ini.
@@ -456,13 +573,17 @@ function scanList(rt: Runtime): void {
             toggle(rt, liveId, btn, info);
           });
         }
-        const marked = effective(rt, id, local);
+        const marked = effective(rt, id, local, unmarks);
         const state = rt.outbox[id];
         if (
           btn.getAttribute('data-ext-mk-marked') !== String(marked) ||
           (btn.getAttribute('data-ext-outbox') ?? undefined) !== state
         ) {
           paintButton(rt, btn, marked, state);
+          paintBadge(rt, row, marked);
+        } else if (marked && !row.querySelector(`.ext-mk-badge[data-ext-mk="${rt.cfg.mark}"]`)) {
+          // Badge hilang (sel dibersihkan DataTables) walau status tombol
+          // belum berubah → gambar ulang badge saja.
           paintBadge(rt, row, marked);
         }
         if (isReadmisi || isPulang) seenBtns.push({ btn, id });
@@ -476,7 +597,10 @@ function scanList(rt: Runtime): void {
               // Syarat ketat server: hanya rawat inap, masuk setelah pulang.
               // Tanpa dua field ini hint lama memicu READMISI? pada kontrol RJ.
               jenisKunjungan: info?.jenisKunjungan ?? null,
-              dischargeDatetime: info?.tanggalKeluar ?? null,
+              // Kolom Tanggal Keluar TIDAK ada di header → undefined
+              // (fallback masuk-ke-masuk di markHints tetap bisa); null
+              // hanya bila kolom ada tetapi selnya kosong.
+              dischargeDatetime: hasKeluarColumn ? (info?.tanggalKeluar ?? null) : undefined,
             });
           } catch {
             visits.push({ idVisit: id });
@@ -491,6 +615,9 @@ function scanList(rt: Runtime): void {
       ensurePulangHints(seenBtns.map((x) => x.id));
       for (const { btn, id } of seenBtns) syncHintAttr(btn, pulangHintCache.get(id) === true);
     }
+    // Ingat daftar id scan ini untuk refreshCentral non-force berikutnya.
+    rt.lastIds = [...new Set(scannedIds)];
+    rt.lastScanAt = Date.now();
   } finally {
     rt.scanning = false;
   }
@@ -538,11 +665,14 @@ async function applyCentral(
 
   const now = Date.now();
   const unmarks = readUnmarks(slug);
+  const freshIds: string[] = [];
   for (const id of Object.keys(marks)) {
     if (id in local) continue;
     if (unmarks[id] !== undefined) continue; // PC ini sudah unmark — jangan hidupkan
-    setMark(slug, id, undefined, now, true);
+    freshIds.push(id);
   }
+  // Satu load/save untuk semua cerminan baru (sebelumnya setMark per id).
+  setMarks(slug, freshIds, { now, fromCentral: true });
 
   if (complete) {
     const map = loadMarkMap(slug);
@@ -551,13 +681,18 @@ async function applyCentral(
     // dianggap "hilang dari pusat" lalu terhapus.
     const checked: MarkMap = {};
     for (const id of ids) if (map[id]) checked[id] = map[id];
-    for (const id of collectAbsentMarks(
+    const absentIds = collectAbsentMarks(
       checked,
       (x) => !!marks[x],
       (x) => pending.has(x),
       now,
-    )) {
-      forgetMark(slug, id);
+    );
+    forgetMarks(slug, absentIds);
+    // Entry outbox id yang dilupakan: hanya yang sudah failed yang dibuang
+    // (pending tidak pernah disentuh discardIfFailed) — mencegah retryAll
+    // lama menghidupkan lagi mark yang sudah direkonsiliasi pergi.
+    for (const id of absentIds) {
+      await discardIfFailed(slug, id).catch(() => false);
     }
     // Tombstone hanya berguna selama mark masih ada di pusat / masih antre.
     reconcileTombstones(
@@ -577,14 +712,26 @@ function refreshCentral(rt: Runtime, force = false): void {
   } catch {
     /* ignore */
   }
-  const ids = collectListIds();
+  const now = Date.now();
+  // Non-force: pakai daftar id dari scanList terakhir bila masih segar
+  // (<5 dtk; interval selalu scanList→refreshCentral) agar DOM tidak
+  // disisir dua kali per siklus. Force SELALU mengumpulkan ulang dari DOM
+  // supaya refresh saat halaman berubah tidak memakai data basi.
+  let ids: string[];
+  if (!force && now - rt.lastScanAt < 5000 && rt.lastIds.length) {
+    ids = rt.lastIds;
+  } else {
+    ids = collectListIds();
+    rt.lastIds = ids;
+    rt.lastScanAt = now;
+  }
   if (!ids.length) return;
   // Batas server 500 id; di atas itu tetap kirim 500 pertama tapi jangan
   // lakukan rekonsiliasi (ketidakadaan id terpotong bukan bukti unmark).
   const complete = ids.length <= 400;
   const batch = ids.slice(0, 500);
-  const sig = batch.join(',');
-  const now = Date.now();
+  // Signature terurut: reorder baris saja tidak memicu fetch ulang.
+  const sig = [...batch].sort().join(',');
   const sigChanged = sig !== rt.centralSig;
   if (!force && !sigChanged && now - rt.centralTriedAt < CENTRAL_TTL_MS) return;
   rt.centralSig = sig;
@@ -611,13 +758,14 @@ function setCentralFromBatch(rt: Runtime, marks: Record<string, CentralMark>, id
 function scanDetail(rt: Runtime): void {
   const id = detailIdVisit(window.location.search);
   if (!id) return;
+  const unmarks = readUnmarks(rt.cfg.mark);
   const domId = 'ext-mk-detail-' + rt.cfg.mark;
   let btn = document.getElementById(domId) as HTMLButtonElement | null;
   if (btn) {
     // Tombol sudah ada: cukup segarkan id + status (mark pusat/antrean bisa
     // berubah tanpa reload halaman).
     if (btn.getAttribute('data-ext-mk-id') !== id) btn.setAttribute('data-ext-mk-id', id);
-    paintButton(rt, btn, effective(rt, id, loadMarkMap(rt.cfg.mark)), rt.outbox[id]);
+    paintButton(rt, btn, effective(rt, id, loadMarkMap(rt.cfg.mark), unmarks), rt.outbox[id]);
     if (rt.cfg.mark === 'pulang-sendiri') syncHintAttr(btn, pulangHintCache.get(id) === true);
     return;
   }
@@ -638,7 +786,7 @@ function scanDetail(rt: Runtime): void {
   ).pop();
   if (last?.parentNode === footer) footer.insertBefore(btn, last.nextSibling);
   else footer.appendChild(btn);
-  paintButton(rt, btn, effective(rt, id, loadMarkMap(rt.cfg.mark)), rt.outbox[id]);
+  paintButton(rt, btn, effective(rt, id, loadMarkMap(rt.cfg.mark), unmarks), rt.outbox[id]);
   if (rt.cfg.mark === 'pulang-sendiri') {
     ensurePulangHints([id]);
     syncHintAttr(btn, pulangHintCache.get(id) === true);
@@ -680,17 +828,28 @@ async function seedFromCache(rt: Runtime): Promise<void> {
     const local = loadMarkMap(rt.cfg.mark);
     const unmarks = readUnmarks(rt.cfg.mark);
     const now = Date.now();
+    const freshIds: string[] = [];
     for (const id of cache.ids) {
       if (typeof id !== 'string' || !id) continue;
       if (id in local || unmarks[id] !== undefined) continue;
-      setMark(rt.cfg.mark, id, undefined, now, true);
+      freshIds.push(id);
     }
+    // Satu load/save untuk seluruh cerminan cache (sebelumnya per id).
+    setMarks(rt.cfg.mark, freshIds, { now, fromCentral: true });
   } catch {
     /* cache opsional */
   }
 }
 
 function start(rt: Runtime): void {
+  // Catatan RA#1 (shared scan driver): SATU observer+interval bersama untuk
+  // semua runtime sengaja TIDAK diterapkan — urutan hint readmisi/pulang,
+  // signature pusat, dan tombol detail saling bergantung pada siklus
+  // per-runtime saat ini, dan refactor itu berisiko mematahkan perilaku
+  // yang teruji. Penghematan yang diambil sebagai gantinya: extractId jalur
+  // atribut murah (dipakai semua runtime), unmarks dibaca sekali per scan,
+  // dan refreshCentral memakai lastIds scan terakhir. Interval tetap per
+  // runtime.
   // featureModules + whenFeatureEnabled bisa sama-sama memanggil start;
   // double observer/interval membuat scan & fetch pusat berlipat.
   if (rt.observer) return;
@@ -759,6 +918,8 @@ for (const cfg of CONFIGS) {
     interval: null,
     booted: false,
     scanning: false,
+    lastIds: [],
+    lastScanAt: 0,
   };
   if (typeof g.featureModules !== 'undefined') {
     g.featureModules[cfg.key] = {

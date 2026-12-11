@@ -5,8 +5,10 @@ import {
   backoffMs,
   countPending,
   discard,
+  discardIfFailed,
   enqueue,
   fail,
+  failIfUnchanged,
   isDue,
   isPermanentStatus,
   listAll,
@@ -15,11 +17,14 @@ import {
   outboxKey,
   pendingIds,
   parseOutboxEntry,
+  pruneExpiredFailed,
   readEntry,
   resetMemoryOutbox,
   retryAll,
+  retryOne,
   statesByMark,
   OUTBOX_BACKOFF_MS,
+  type OutboxArea,
 } from '../../src/features/shared/markOutbox.js';
 
 describe('markOutbox — antrean durable mark M-KLAIM', () => {
@@ -95,6 +100,105 @@ describe('markOutbox — antrean durable mark M-KLAIM', () => {
     expect(fresh?.marked).toBe(false);
     expect(await ackIfUnchanged(fresh!, area)).toBe(true);
     expect(await readEntry('labor', '1', area)).toBeNull();
+  });
+
+  it('failIfUnchanged: kegagalan respons lama TIDAK menandai intent baru', async () => {
+    const area = memoryOutboxArea();
+    const sent = await enqueue('labor', '1', true, {}, area, 1000);
+    // User membatalkan saat POST mark masih berjalan.
+    await enqueue('labor', '1', false, {}, area, 2000);
+    expect(await failIfUnchanged(sent, 422, 'invalid', area, 3000)).toBeNull();
+    const fresh = await readEntry('labor', '1', area);
+    expect(fresh?.marked).toBe(false);
+    expect(fresh?.failed).toBe(false);
+    expect(fresh?.tries).toBe(0);
+    expect(isDue(fresh!, 3000)).toBe(true); // intent baru tetap terjadwal
+    // Kegagalan untuk intent yang masih sama tetap diterapkan.
+    const applied = await failIfUnchanged(fresh!, 422, 'invalid', area, 4000);
+    expect(applied?.failed).toBe(true);
+    expect(applied?.tries).toBe(1);
+    expect((await readEntry('labor', '1', area))?.failed).toBe(true);
+  });
+
+  it('retryOne hanya me-reset entry yang diminta, retryAll tetap utuh', async () => {
+    const area = memoryOutboxArea();
+    await enqueue('labor', '1', true, {}, area, 0);
+    await enqueue('labor', '2', true, {}, area, 0);
+    await fail('labor', '1', 422, 'bad', area, 0);
+    await fail('labor', '2', 422, 'bad', area, 0);
+    expect(await retryOne('labor', '1', area, 100)).toBe(true);
+    expect((await readEntry('labor', '1', area))?.failed).toBe(false);
+    expect(isDue((await readEntry('labor', '1', area))!, 100)).toBe(true);
+    expect((await readEntry('labor', '2', area))?.failed).toBe(true);
+    expect(await retryOne('labor', 'tidak-ada', area, 100)).toBe(false);
+  });
+
+  it('pruneExpiredFailed hanya membuang failed tua; pending & failed segar aman', async () => {
+    const area = memoryOutboxArea();
+    const DAY = 24 * 60 * 60 * 1000;
+    await enqueue('labor', 'tua-failed', true, {}, area, 0);
+    await fail('labor', 'tua-failed', 422, 'bad', area, 0);
+    await enqueue('labor', 'tua-pending', true, {}, area, 0);
+    await enqueue('labor', 'segar-failed', true, {}, area, 8 * DAY - 1000);
+    await fail('labor', 'segar-failed', 422, 'bad', area, 8 * DAY - 1000);
+    expect(await pruneExpiredFailed(8 * DAY, area)).toBe(1);
+    expect(await readEntry('labor', 'tua-failed', area)).toBeNull();
+    expect(await readEntry('labor', 'tua-pending', area)).not.toBeNull();
+    expect((await readEntry('labor', 'segar-failed', area))?.failed).toBe(true);
+  });
+
+  it('pruneExpiredFailed memakai failedAt: at tua + failedAt baru aman, failedAt tua terbuang', async () => {
+    const area = memoryOutboxArea();
+    const DAY = 24 * 60 * 60 * 1000;
+    // Intent dibuat di hari 0, baru gagal permanen di hari ke-8 (mis. retry
+    // user): umur intent >7 hari, tetapi failedAt masih segar → jangan prune.
+    await enqueue('labor', 'lama-tapi-baru-gagal', true, {}, area, 0);
+    await fail('labor', 'lama-tapi-baru-gagal', 422, 'bad', area, 8 * DAY - 1000);
+    const baru = await readEntry('labor', 'lama-tapi-baru-gagal', area);
+    expect(baru?.at).toBe(0);
+    expect(baru?.failedAt).toBe(8 * DAY - 1000);
+    // failedAt benar-benar tua → terbuang meski intent sama tuanya.
+    await enqueue('labor', 'gagal-lama', true, {}, area, 0);
+    await fail('labor', 'gagal-lama', 422, 'bad', area, 0);
+    expect(await pruneExpiredFailed(8 * DAY, area)).toBe(1);
+    expect((await readEntry('labor', 'lama-tapi-baru-gagal', area))?.failed).toBe(true);
+    expect(await readEntry('labor', 'gagal-lama', area)).toBeNull();
+    // retryOne menghapus failedAt (resetForRetry).
+    expect(await retryOne('labor', 'lama-tapi-baru-gagal', area, 8 * DAY)).toBe(true);
+    expect((await readEntry('labor', 'lama-tapi-baru-gagal', area))?.failedAt).toBeUndefined();
+  });
+
+  it('discardIfFailed hanya membuang entry failed', async () => {
+    const area = memoryOutboxArea();
+    await enqueue('labor', '1', true, {}, area, 0);
+    await enqueue('labor', '2', true, {}, area, 0);
+    await fail('labor', '2', 400, 'bad', area, 0);
+    expect(await discardIfFailed('labor', '1', area)).toBe(false);
+    expect(await discardIfFailed('labor', '2', area)).toBe(true);
+    expect((await listAll(area)).map((e) => e.idVisit)).toEqual(['1']);
+  });
+
+  it('cache listAll: statesByMark/pendingIds/countPending beruntun membaca storage sekali', async () => {
+    const base = memoryOutboxArea();
+    let getNullCalls = 0;
+    const counting: OutboxArea = {
+      get: (keys) => {
+        if (keys === null) getNullCalls++;
+        return base.get(keys);
+      },
+      set: (items) => base.set(items),
+      remove: (keys) => base.remove(keys),
+    };
+    await enqueue('labor', '1', true, {}, counting, 0);
+    getNullCalls = 0;
+    expect(await statesByMark('labor', counting)).toEqual({ '1': 'pending' });
+    expect([...(await pendingIds('labor', counting))]).toEqual(['1']);
+    expect(await countPending(counting)).toBe(1);
+    expect(getNullCalls).toBe(1);
+    // Mutasi lewat modul menginvalidasi cache.
+    await fail('labor', '1', 422, 'bad', counting, 0);
+    expect(await statesByMark('labor', counting)).toEqual({ '1': 'failed' });
+    expect(getNullCalls).toBe(2);
   });
 
   it('status per mark: pending vs failed; pendingIds hanya yang aktif', async () => {
@@ -179,5 +283,130 @@ describe('markOutboxFlush — klasifikasi hasil kirim', () => {
     const casemix = calls.find((c) => c.path.includes('/casemix/'));
     expect(casemix?.path).toBe('/api/casemix/mark/labor/toggle');
     expect(casemix?.body.id_visit).toBe('V1');
+  });
+
+  it('konkurensi terbatas 3 & kegagalan jaringan TIDAK menghentikan entry lain', async () => {
+    const { flushMarkOutbox } = await import('../../src/features/shared/markOutboxFlush.js');
+    const area = memoryOutboxArea();
+    for (const id of ['1', '2', '3', '4', '5']) await enqueue('labor', id, true, {}, area, 0);
+    let calls = 0;
+    let active = 0;
+    let maxActive = 0;
+    const res = await flushMarkOutbox(1000, {
+      area,
+      post: async () => {
+        calls++;
+        active++;
+        maxActive = Math.max(maxActive, active);
+        await new Promise((r) => setTimeout(r, 2));
+        active--;
+        return null; // jaringan putus untuk semua entry
+      },
+    });
+    // Perilaku lama (stop-on-null) hanya mencoba ≤3 entry pertama lalu
+    // berhenti — itu mem-starve sisanya. Kini SEMUA entry due dicoba,
+    // konkurensi tidak pernah melebihi pool (3).
+    expect(calls).toBe(5);
+    expect(maxActive).toBeLessThanOrEqual(3);
+    expect(res.sent).toBe(0);
+    expect(res.failed).toBe(5);
+    expect(res.pending).toBe(5);
+    // Setiap entry yang gagal mendapat backoff-nya sendiri (tries naik,
+    // nextAt terjadwal ulang) — bukan gagal permanen, bukan hilang.
+    for (const id of ['1', '2', '3', '4', '5']) {
+      const e = await readEntry('labor', id, area);
+      expect(e?.failed).toBe(false);
+      expect(e?.tries).toBe(1);
+      expect(e!.nextAt).toBeGreaterThan(Date.now());
+    }
+  });
+
+  it('anti-starvation: 3 entry casemix lama selalu null di depan tidak menghalangi entry farmasi di belakang', async () => {
+    const { flushMarkOutbox } = await import('../../src/features/shared/markOutboxFlush.js');
+    const area = memoryOutboxArea();
+    // Tiga entry casemix tertua di depan antrean, selalu gagal jaringan.
+    await enqueue('labor', 'C1', true, {}, area, 0);
+    await enqueue('radiologi', 'C2', true, {}, area, 1);
+    await enqueue('billing', 'C3', true, {}, area, 2);
+    // Entry farmasi di posisi ke-4 — dulu tak pernah dicoba karena
+    // putaran berhenti pada null pertama.
+    await enqueue('farmasi-prb', 'R1', true, { norm: 'A', nama: 'B', user: 'U' }, area, 3);
+    const calls: Array<{ path: string; body: Record<string, unknown> }> = [];
+    const res = await flushMarkOutbox(10000, {
+      area,
+      post: async (path, body) => {
+        calls.push({ path, body });
+        return path.includes('/farmasi/') ? 200 : null;
+      },
+    });
+    expect(calls).toHaveLength(4);
+    const farmasiCall = calls.find((c) => c.path.includes('/farmasi/'));
+    expect(farmasiCall).toBeDefined();
+    expect(farmasiCall?.path).toBe('/api/farmasi/mark/farmasi-prb/toggle');
+    expect(farmasiCall?.body.resep_id).toBe('R1');
+    expect(res.sent).toBe(1); // farmasi ter-ACK
+    expect(res.failed).toBe(3); // tiga casemix gagal jaringan (backoff, bukan failed)
+    expect(res.pending).toBe(3);
+    expect(await readEntry('farmasi-prb', 'R1', area)).toBeNull();
+    for (const [slug, id] of [
+      ['labor', 'C1'],
+      ['radiologi', 'C2'],
+      ['billing', 'C3'],
+    ] as const) {
+      const e = await readEntry(slug, id, area);
+      expect(e?.failed).toBe(false);
+      expect(e?.tries).toBe(1);
+    }
+  });
+
+  it('POST lama gagal setelah intent berubah: entry baru tidak failed', async () => {
+    const { flushMarkOutbox } = await import('../../src/features/shared/markOutboxFlush.js');
+    const area = memoryOutboxArea();
+    await enqueue('labor', '1', true, {}, area, 1000);
+    const res = await flushMarkOutbox(1500, {
+      area,
+      post: async () => {
+        // Klik user saat POST berjalan: intent berubah jadi unmark.
+        await enqueue('labor', '1', false, {}, area, 2000);
+        return 422;
+      },
+    });
+    expect(res.sent).toBe(0);
+    expect(res.failed).toBe(0); // kegagalan lama tidak diterapkan ke intent baru
+    const fresh = await readEntry('labor', '1', area);
+    expect(fresh?.marked).toBe(false);
+    expect(fresh?.failed).toBe(false);
+    expect(fresh?.tries).toBe(0);
+  });
+
+  it('ACK lama setelah intent berubah tidak menaikkan sent', async () => {
+    const { flushMarkOutbox } = await import('../../src/features/shared/markOutboxFlush.js');
+    const area = memoryOutboxArea();
+    await enqueue('labor', '1', true, {}, area, 1000);
+    const res = await flushMarkOutbox(1500, {
+      area,
+      post: async () => {
+        await enqueue('labor', '1', false, {}, area, 2000);
+        return 200;
+      },
+    });
+    expect(res.sent).toBe(0); // ackIfUnchanged menolak → tidak dihitung terkirim
+    expect((await readEntry('labor', '1', area))?.marked).toBe(false);
+  });
+
+  it('backoff kegagalan dihitung dari waktu gagal diterapkan, bukan awal flush', async () => {
+    const { flushMarkOutbox } = await import('../../src/features/shared/markOutboxFlush.js');
+    const area = memoryOutboxArea();
+    await enqueue('labor', '1', true, {}, area, 0);
+    const before = Date.now();
+    await flushMarkOutbox(1000, { area, post: async () => 500 });
+    const e = await readEntry('labor', '1', area);
+    expect(e?.tries).toBe(1);
+    expect(e?.failed).toBe(false);
+    // nextAt harus jauh setelah waktu flush logis (1000), yaitu sesudah
+    // kegagalan diterapkan: now + backoffMs(1).
+    expect(e!.nextAt).toBeGreaterThan(before);
+    expect(e!.nextAt).toBeGreaterThanOrEqual(before + backoffMs(1));
+    expect(e?.failedAt).toBeGreaterThanOrEqual(before);
   });
 });

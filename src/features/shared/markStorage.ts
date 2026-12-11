@@ -65,6 +65,9 @@ function loadUnmarks(mark: string): Record<string, number> {
   } else {
     obj = memoryUnmarks[mark] ?? {};
   }
+  // JSON 'null'/array/skalar (data lama/rusak) → anggap kosong; tanpa guard
+  // ini Object.entries melempar & resolveMark ikut gagal.
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) obj = {};
   const out: Record<string, number> = {};
   for (const [id, at] of Object.entries(obj)) {
     if (typeof at === 'number' && Date.now() - at < TOMBSTONE_MS) out[id] = at;
@@ -99,16 +102,21 @@ export function readUnmarks(mark: string): Record<string, number> {
   return loadUnmarks(mark);
 }
 
-/** Penentu status mark: lokal menang, tombstone unmark menutup pusat basi. */
+/**
+ * Penentu status mark: lokal menang, tombstone unmark menutup pusat basi.
+ * `unmarks` opsional: siklus scan meneruskan map yang dibaca SEKALI per
+ * scan (default tetap readUnmarks() untuk pemanggil lain).
+ */
 export function resolveMark(
   mark: string,
   idVisit: string,
   localHas: boolean,
   centralHas: boolean | null,
   now = Date.now(),
+  unmarks?: Record<string, number>,
 ): boolean {
   if (localHas) return true;
-  const at = readUnmarks(mark)[idVisit];
+  const at = (unmarks ?? readUnmarks(mark))[idVisit];
   if (at !== undefined && now - at < TOMBSTONE_MS) return false;
   if (centralHas === null) return false;
   return centralHas;
@@ -161,6 +169,38 @@ export function setMark(
   if (fromCentral && existing) return;
   map[idVisit] = { idVisit, markedAt: now, fromCentral };
   saveMarkMap(mark, map, s);
+}
+
+export interface BulkMarkOptions {
+  store?: Store | null;
+  now?: number;
+  fromCentral?: boolean;
+}
+
+/**
+ * Set banyak mark dengan SATU load + SATU save (menghindari Θ(N²) JSON.parse/
+ * stringify bila dipanggil per id). Semantik per id IDENTIK `setMark`:
+ * cerminan pusat tidak menimpa/merefresh entry yang sudah ada; mark user
+ * menimpa entry lama. Mengembalikan jumlah entry yang benar-benar ditulis.
+ */
+export function setMarks(mark: string, ids: Iterable<string>, opts: BulkMarkOptions = {}): number {
+  // Semantik store null sama seperti setMark: eksplisit null = tanpa storage
+  // (no-op), BUKAN fallback ke store() default.
+  const s = opts.store !== undefined ? opts.store : store();
+  if (!s) return 0;
+  const now = opts.now ?? Date.now();
+  const fromCentral = opts.fromCentral ?? false;
+  const map = loadMarkMap(mark, s, now);
+  let changed = 0;
+  for (const idVisit of ids) {
+    if (typeof idVisit !== 'string' || !idVisit) continue;
+    const existing = map[idVisit];
+    if (fromCentral && existing) continue; // dua guard setMark lama jadi satu
+    map[idVisit] = { idVisit, markedAt: now, fromCentral };
+    changed++;
+  }
+  if (changed > 0) saveMarkMap(mark, map, s);
+  return changed;
 }
 
 export function removeMark(mark: string, idVisit: string, s: Store | null = store()): void {
@@ -221,6 +261,30 @@ export function forgetMark(mark: string, idVisit: string, s: Store | null = stor
   delete map[idVisit];
   saveMarkMap(mark, map, s);
   return true;
+}
+
+/**
+ * Buang banyak mark dengan SATU load + SATU save. Semantik per id IDENTIK
+ * `forgetMark` lama — terverifikasi dari kode lama: forgetMark TIDAK
+ * menyentuh tombstone unmark (itu `clearUnmark`, dan `removeMark` yang
+ * MENULIS tombstone), jadi bulk ini juga tidak mengubah unmarks sama sekali.
+ * Mengembalikan jumlah entry yang benar-benar dibuang.
+ */
+export function forgetMarks(
+  mark: string,
+  ids: Iterable<string>,
+  s: Store | null = store(),
+): number {
+  const map = loadMarkMap(mark, s);
+  let removed = 0;
+  for (const idVisit of ids) {
+    if (typeof idVisit !== 'string' || !idVisit) continue;
+    if (!(idVisit in map)) continue;
+    delete map[idVisit];
+    removed++;
+  }
+  if (removed > 0) saveMarkMap(mark, map, s);
+  return removed;
 }
 
 /**
