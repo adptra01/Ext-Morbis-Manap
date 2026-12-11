@@ -3201,6 +3201,9 @@ body.ext-detail-marks button.ext-preop-btn.ext-preop-large { display:none !impor
     return year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
   }
 
+  // src/features/shared/farmasiMarkApi.ts
+  init_casemixApi();
+
   // src/features/shared/markOutboxFlush.ts
   init_casemixApi();
 

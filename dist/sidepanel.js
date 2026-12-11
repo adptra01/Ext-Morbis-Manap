@@ -518,6 +518,10 @@ var META = {
 		category: "rmresep",
 		urlPatterns: RESEP
 	},
+	farmasiMarks: {
+		category: "rmresep",
+		urlPatterns: RESEP
+	},
 	detailKunjungan: {
 		category: "rmresep",
 		urlPatterns: RESEP
@@ -2117,6 +2121,12 @@ var FALLBACK_FEATURES = [
 		name: "Baca CPPT (Resep)",
 		desc: "Baca CPPT + auto ceklist Obat Kronis BPJS & tombol Ceklist Semua",
 		roles: ["admin", "apotek"]
+	},
+	{
+		key: "farmasiMarks",
+		name: "Mark Farmasi (PRB/Iter)",
+		desc: "Tandai resep PRB / Iter 1x / Iter 2x di detail/edit resep (badge merah + drop cetak)",
+		roles: ["apotek", "admin"]
 	},
 	{
 		key: "detailKunjungan",

@@ -463,76 +463,11 @@ var __morbis_feature = (() => {
   function queueEventId(prefix, source, nomor) {
     return `${prefix}-${source}-${nomor}-${(/* @__PURE__ */ new Date()).toISOString().slice(0, 10)}`;
   }
-  function whenAntrianFarmasiActive(cb, timeoutMs = 5e3) {
-    const el = document.documentElement;
-    const t0 = Date.now();
-    const iv = window.setInterval(() => {
-      const state = el.getAttribute("data-ext-antrian-farmasi");
-      if (state === "1") {
-        window.clearInterval(iv);
-        cb();
-      } else if (state === "0") {
-        window.clearInterval(iv);
-      } else if (Date.now() - t0 > timeoutMs) {
-        window.clearInterval(iv);
-        showFeatureGateNotif();
-      }
-    }, 200);
-  }
-  function showFeatureGateNotif() {
-    if (!document.body) return;
-    if (document.getElementById("ext-feature-gate-notif")) return;
-    const banner = document.createElement("div");
-    banner.id = "ext-feature-gate-notif";
-    banner.textContent = "\u26A0\uFE0F Fitur antrian tidak aktif \u2014 muat ulang halaman (F5)";
-    banner.style.cssText = "position:fixed;top:8px;right:8px;z-index:999999;background:#dc3545;color:#fff;padding:8px 16px;border-radius:6px;font:13px system-ui,sans-serif;box-shadow:0 2px 8px rgba(0,0,0,.2);";
-    document.body.appendChild(banner);
-    setTimeout(() => banner.remove(), 1e4);
-  }
-
-  // src/features/shared/featureGate.ts
-  var STORAGE_KEY = "extensionConfig";
-  function decideFeatureGate(key, config, role) {
-    if (config?.extensionEnabled === false) return false;
-    const entry = config?.features?.[key];
-    if (!entry) return true;
-    if (entry.enabled === false) return false;
-    const r = role ?? config?.currentRole ?? "admin";
-    if (r === "admin") return true;
-    const allowed = entry.allowedRoles;
-    if (!Array.isArray(allowed) || allowed.length === 0) return true;
-    return allowed.includes(r);
-  }
-  async function isFeatureEnabled(key) {
-    try {
-      const resp = await chrome.runtime.sendMessage({ type: "GET_CONFIG" });
-      if (resp?.config) return decideFeatureGate(key, resp.config);
-    } catch {
-    }
-    try {
-      const store = await chrome.storage.local.get(STORAGE_KEY);
-      const cfg = store?.[STORAGE_KEY] ?? null;
-      return decideFeatureGate(key, cfg);
-    } catch {
-      return true;
-    }
-  }
-  function whenFeatureEnabled(key, fn) {
-    isFeatureEnabled(key).then((ok) => {
-      if (!ok) return;
-      try {
-        fn();
-      } catch (e) {
-        console.error(`[featureGate:${key}] gagal jalan:`, e);
-      }
-    }).catch((e) => console.error(`[featureGate:${key}] gagal baca config:`, e));
-  }
 
   // src/features/penerimaanAntrolCetak.ts
   var ANTRL_URL = "/v2/antrol/search";
   var ANTRL_SUB = "sub=update_v2";
   var LIST_URL = "/public/antrian-farmasi-v2/list-antrian-v2";
-  var _sweepInterval = null;
   if (window.__extPenerimaanAntrol) {
     throw new Error("skip double inject penerimaanAntrolCetak");
   }
@@ -662,7 +597,6 @@ var __morbis_feature = (() => {
         antrianCell.innerHTML = `${esc(publicNumber)}<br>Shift : ${esc(shift || "-")}` + (btnHtml ? "<br>" + btnHtml : "");
         antrianCell.setAttribute("data-ext-code", publicNumber);
         antrianCell.setAttribute("data-ext-resep", idResep);
-        markCetakUlang(antrianCell, publicNumber, idResep);
       }
       printKartuAntrian({
         nomorResep: idResep,
@@ -676,34 +610,6 @@ var __morbis_feature = (() => {
       log("gagal", e);
       alert("[MORBIS Ext] Gagal mengantrikan resep: " + String(e.message ?? e));
     }
-  }
-  function markCetakUlang(cell, code, idResep) {
-    const btn = cell.querySelector("button");
-    if (!btn) return;
-    const klon = btn.cloneNode(true);
-    klon.textContent = "\u{1F5A8} Cetak Kembali";
-    klon.title = code + " \u2014 cetak ulang kartu tanpa mengantrikan lagi";
-    klon.style.cssText = "margin-top:4px;padding:3px 8px;font-size:11px;border:1px solid #0d6efd;background:#e7f1ff;color:#0d6efd;border-radius:6px;cursor:pointer;";
-    klon.addEventListener("click", (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      void (async () => {
-        try {
-          const d = await fetchDataResep(idResep);
-          printKartuAntrian({
-            nomorResep: idResep,
-            nama: resolveNamaPasien(d, cell.closest("tr")),
-            jenis: "",
-            unit: String(d.UNIT_TUJUAN_DEPO ?? ""),
-            tanggal: String(d.WAKTU_PENGAJUAN ?? "").slice(0, 10),
-            code
-          });
-        } catch (err) {
-          alert("[MORBIS Ext] Gagal cetak ulang: " + String(err.message ?? err));
-        }
-      })();
-    });
-    btn.replaceWith(klon);
   }
   function wrapNoAntrian() {
     const g = window;
@@ -723,30 +629,4 @@ var __morbis_feature = (() => {
   }
   window.setTimeout(wrapNoAntrian, 1e3);
   window.setTimeout(wrapNoAntrian, 3e3);
-  function sweepCetakUlang() {
-    try {
-      document.querySelectorAll("tr[id]").forEach((tr) => {
-        const cell = tr.children[2];
-        if (!cell) return;
-        const btn = cell.querySelector("button");
-        if (!btn || btn.textContent?.includes("Cetak")) return;
-        const code = cell.getAttribute("data-ext-code") || extractNativeNumber(cell);
-        const idResep = tr.getAttribute("id") || "";
-        if (!code || !idResep) return;
-        cell.setAttribute("data-ext-code", code);
-        cell.setAttribute("data-ext-resep", idResep);
-        markCetakUlang(cell, code, idResep);
-      });
-    } catch {
-    }
-  }
-  whenFeatureEnabled("penerimaanExport", () => {
-    whenAntrianFarmasiActive(() => {
-      sweepCetakUlang();
-      _sweepInterval = window.setInterval(sweepCetakUlang, 4e3);
-    });
-  });
-  window.addEventListener("beforeunload", () => {
-    if (_sweepInterval !== null) clearInterval(_sweepInterval);
-  });
 })();

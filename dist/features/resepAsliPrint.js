@@ -2,9 +2,9 @@
 var __morbis_feature = (() => {
   // src/features/shared/featureGate.ts
   var STORAGE_KEY = "extensionConfig";
-  function decideFeatureGate(key, config, role) {
+  function decideFeatureGate(key2, config, role) {
     if (config?.extensionEnabled === false) return false;
-    const entry = config?.features?.[key];
+    const entry = config?.features?.[key2];
     if (!entry) return true;
     if (entry.enabled === false) return false;
     const r = role ?? config?.currentRole ?? "admin";
@@ -13,29 +13,29 @@ var __morbis_feature = (() => {
     if (!Array.isArray(allowed) || allowed.length === 0) return true;
     return allowed.includes(r);
   }
-  async function isFeatureEnabled(key) {
+  async function isFeatureEnabled(key2) {
     try {
       const resp = await chrome.runtime.sendMessage({ type: "GET_CONFIG" });
-      if (resp?.config) return decideFeatureGate(key, resp.config);
+      if (resp?.config) return decideFeatureGate(key2, resp.config);
     } catch {
     }
     try {
-      const store = await chrome.storage.local.get(STORAGE_KEY);
-      const cfg = store?.[STORAGE_KEY] ?? null;
-      return decideFeatureGate(key, cfg);
+      const store2 = await chrome.storage.local.get(STORAGE_KEY);
+      const cfg = store2?.[STORAGE_KEY] ?? null;
+      return decideFeatureGate(key2, cfg);
     } catch {
       return true;
     }
   }
-  function whenFeatureEnabled(key, fn) {
-    isFeatureEnabled(key).then((ok) => {
+  function whenFeatureEnabled(key2, fn) {
+    isFeatureEnabled(key2).then((ok) => {
       if (!ok) return;
       try {
         fn();
       } catch (e) {
-        console.error(`[featureGate:${key}] gagal jalan:`, e);
+        console.error(`[featureGate:${key2}] gagal jalan:`, e);
       }
-    }).catch((e) => console.error(`[featureGate:${key}] gagal baca config:`, e));
+    }).catch((e) => console.error(`[featureGate:${key2}] gagal baca config:`, e));
   }
 
   // src/features/shared/unitGate.ts
@@ -66,6 +66,91 @@ var __morbis_feature = (() => {
   }
   function isResepAsliAllowed(doc = document) {
     return isDepoRanap(doc) || isRawatInapAtauIgd(doc);
+  }
+
+  // src/features/shared/preOpStorage.ts
+  var PRE_OP_TTL_MS = 30 * 24 * 60 * 60 * 1e3;
+
+  // src/features/shared/markStorage.ts
+  var TTL_MS = 30 * 24 * 60 * 60 * 1e3;
+  var key = (mark) => "morbis_mark_" + mark + "_markers";
+  function store() {
+    try {
+      return typeof window === "undefined" ? null : window.localStorage;
+    } catch {
+      return null;
+    }
+  }
+  function loadMarkMap(mark, s = store(), now = Date.now()) {
+    try {
+      const raw = s?.getItem(key(mark));
+      if (!raw) return {};
+      const obj = JSON.parse(raw);
+      const out = {};
+      for (const [id, v] of Object.entries(obj)) {
+        if (v && typeof v.markedAt === "number" && now - v.markedAt < TTL_MS) {
+          out[id] = { idVisit: id, markedAt: v.markedAt, fromCentral: !!v.fromCentral };
+        }
+      }
+      return out;
+    } catch {
+      return {};
+    }
+  }
+
+  // src/features/shared/farmasiPrintMark.ts
+  var FARMASI_MARK_SLUGS = ["farmasi-prb", "farmasi-iter1", "farmasi-iter2"];
+  var FARMASI_MARK_LABELS = {
+    "farmasi-prb": "PRB",
+    "farmasi-iter1": "ITER 1X",
+    "farmasi-iter2": "ITER 2X"
+  };
+  var hitTime = (h) => typeof h.markedAt === "number" && Number.isFinite(h.markedAt) ? h.markedAt : -Infinity;
+  function pickFarmasiMarkLabel(hits) {
+    let best = null;
+    for (const hit of hits) {
+      if (!FARMASI_MARK_SLUGS.includes(hit.slug)) continue;
+      if (!best) {
+        best = hit;
+        continue;
+      }
+      const t = hitTime(hit);
+      const bt = hitTime(best);
+      if (t > bt) {
+        best = hit;
+      } else if (t === bt && FARMASI_MARK_SLUGS.indexOf(hit.slug) < FARMASI_MARK_SLUGS.indexOf(best.slug)) {
+        best = hit;
+      }
+    }
+    return best ? FARMASI_MARK_LABELS[best.slug] : "";
+  }
+  function resolveFarmasiMarkLabelFromMaps(resepId, maps) {
+    const id = resepId.trim();
+    if (!id) return "";
+    const hits = [];
+    for (const slug of FARMASI_MARK_SLUGS) {
+      const item = maps[slug]?.[id];
+      if (item) hits.push({ slug, markedAt: item.markedAt });
+    }
+    return pickFarmasiMarkLabel(hits);
+  }
+  function resolveFarmasiMarkLabel(resepId, s) {
+    const id = resepId.trim();
+    if (!id) return "";
+    const maps = {};
+    for (const slug of FARMASI_MARK_SLUGS) {
+      maps[slug] = loadMarkMap(slug, s);
+    }
+    return resolveFarmasiMarkLabelFromMaps(id, maps);
+  }
+  function farmasiMarkPrintHtml(label) {
+    const text = label.trim();
+    if (!text) return "";
+    const safe = text.replace(
+      /[&<>"']/g,
+      (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]
+    );
+    return '<div class="ext-farmasi-mark" style="font-weight:800;color:#b91c1c;border:1.5px solid #b91c1c;background:#fff;text-align:center;font-size:15px!important;line-height:1.3;letter-spacing:.08em;padding:3px 8px;margin:0 0 6px;-webkit-print-color-adjust:exact;print-color-adjust:exact">' + safe + "</div>";
   }
 
   // src/shared/storage.ts
@@ -108,7 +193,8 @@ var __morbis_feature = (() => {
       const medsTables = Array.from(page.querySelectorAll("table.resep-item"));
       const adminTable = medsTables[1];
       const params = new URLSearchParams(window.location.search);
-      const resepId = params.get("id") || params.get("id_resep") || "";
+      const idResepInput = page.querySelector('#id_resep, input[name="id_resep"]');
+      const resepId = params.get("id") || params.get("id_resep") || idResepInput?.value?.trim() || "";
       let noSep = "";
       let catatan = "";
       let bed = "";
@@ -411,7 +497,8 @@ var __morbis_feature = (() => {
       const adminCols = adminHeads.length;
       const adminHtml = '<table class="t-admin"><thead><tr>' + adminHeads.map((h) => '<th class="c">' + esc(h) + "</th>").join("") + "</tr></thead><tbody><tr>" + Array.from({ length: adminCols }).map(() => '<td class="blk"></td>').join("") + "</tr></tbody></table>";
       const bawahHtml = '<table class="t-check"><thead><tr><th class="c" colspan="2">Perubahan resep</th></tr><tr><th class="c half">Tertulis</th><th class="c half">Menjadi</th></tr></thead><tbody><tr><td class="blk4"></td><td class="blk4"></td></tr><tr><td class="c">Apoteker</td><td class="c">Disetujui Dokter</td></tr><tr><td class="blk4"></td><td class="blk4"></td></tr><tr><td class="c" colspan="2">Waktu Tunggu</td></tr><tr><td class="third">Masuk</td><td></td></tr><tr><td>Diserahkan</td><td></td></tr><tr><td class="twothird">Paraf Pasien/Keluarga</td><td class="blk3"></td></tr></tbody></table>';
-      const html = '<header class="t-head"><img class="t-logo" alt="Logo" src="' + esc("/assets/images/logo/Kota Jambi.png") + '"/><div class="t-bhead"><h1 class="t-hname">RSUD H. ABDUL MANAP</h1><div class="t-hsub">Jl. Sk. Rd. Syahbudin, Mayang Mangurai, Alam Barajo, Kota Jambi<br/>Telp: (0741) 5910190</div></div><div class="t-antrian">' + formatAntrian("") + '</div></header><main class="t-main"><section class="t-left">' + patientMetaHtml + '<div class="t-meds">' + medListHtml + "</div>" + (catatan.trim() !== "" ? '<div class="t-catatan"><div class="t-catatan-title">Catatan</div><div class="t-catatan-body">' + esc(catatan).split("\n").map((l) => l.trim()).filter(Boolean).join("<br/>") + "</div></div>" : "") + adminHtml + '</section><section class="t-right">' + doctorMetaHtml + (telaahResep.length ? checkTable("Telaah Resep", telaahResep) : "") + (telaahObat.length ? checkTable("Telaah Obat", telaahObat) : "") + bawahHtml + '</section></main><footer class="t-footer">' + esc(footerText) + '</footer><div class="t-print no-print"><button type="button" class="t-btn" onclick="window.print()">Cetak</button></div>';
+      const farmasiMarkHtml = farmasiMarkPrintHtml(resolveFarmasiMarkLabel(resepId));
+      const html = '<header class="t-head"><img class="t-logo" alt="Logo" src="' + esc("/assets/images/logo/Kota Jambi.png") + '"/><div class="t-bhead"><h1 class="t-hname">RSUD H. ABDUL MANAP</h1><div class="t-hsub">Jl. Sk. Rd. Syahbudin, Mayang Mangurai, Alam Barajo, Kota Jambi<br/>Telp: (0741) 5910190</div></div><div class="t-antrian">' + formatAntrian("") + "</div></header>" + farmasiMarkHtml + '<main class="t-main"><section class="t-left">' + patientMetaHtml + '<div class="t-meds">' + medListHtml + "</div>" + (catatan.trim() !== "" ? '<div class="t-catatan"><div class="t-catatan-title">Catatan</div><div class="t-catatan-body">' + esc(catatan).split("\n").map((l) => l.trim()).filter(Boolean).join("<br/>") + "</div></div>" : "") + adminHtml + '</section><section class="t-right">' + doctorMetaHtml + (telaahResep.length ? checkTable("Telaah Resep", telaahResep) : "") + (telaahObat.length ? checkTable("Telaah Obat", telaahObat) : "") + bawahHtml + '</section></main><footer class="t-footer">' + esc(footerText) + '</footer><div class="t-print no-print"><button type="button" class="t-btn" onclick="window.print()">Cetak</button></div>';
       page.innerHTML = html;
       if (resepId) {
         void (async () => {

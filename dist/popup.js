@@ -237,6 +237,10 @@ var META = {
 		category: "rmresep",
 		urlPatterns: RESEP
 	},
+	farmasiMarks: {
+		category: "rmresep",
+		urlPatterns: RESEP
+	},
 	detailKunjungan: {
 		category: "rmresep",
 		urlPatterns: RESEP

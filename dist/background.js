@@ -417,6 +417,27 @@ var __morbis_bg = (() => {
     return marks === null ? null : Object.keys(marks);
   }
 
+  // src/features/shared/farmasiMarkApi.ts
+  var FARMASI_MARK_SLUGS = ["farmasi-prb", "farmasi-iter1", "farmasi-iter2"];
+  function isFarmasiMarkSlug(slug) {
+    return FARMASI_MARK_SLUGS.includes(slug);
+  }
+  function farmasiMarkPath(slug, action) {
+    return "/api/farmasi/mark/" + encodeURIComponent(slug) + "/" + action;
+  }
+  function farmasiMarkToggleRequest(slug, resepId, marked, info = {}) {
+    return {
+      path: farmasiMarkPath(slug, "toggle"),
+      body: {
+        resep_id: resepId,
+        marked,
+        norm: info.norm ?? null,
+        nama: info.nama ?? null,
+        user: info.user ?? null
+      }
+    };
+  }
+
   // src/features/shared/markOutboxFlush.ts
   var flushing = false;
   async function flushMarkOutbox(now = Date.now(), deps = {}) {
@@ -431,14 +452,15 @@ var __morbis_bg = (() => {
     try {
       const due = await listDue(now, area);
       for (const entry of due) {
-        const { path, body } = markToggleRequest(entry.mark, entry.idVisit, entry.marked, {
+        const info = {
           norm: entry.info.norm ?? void 0,
           nama: entry.info.nama ?? void 0,
           noReg: entry.info.noReg ?? void 0,
           user: entry.info.user ?? void 0,
           visitDatetime: entry.info.visitDatetime ?? void 0,
           poli: entry.info.poli ?? void 0
-        });
+        };
+        const { path, body } = isFarmasiMarkSlug(entry.mark) ? farmasiMarkToggleRequest(entry.mark, entry.idVisit, entry.marked, info) : markToggleRequest(entry.mark, entry.idVisit, entry.marked, info);
         const status = await post(path, body);
         if (status !== null && status >= 200 && status < 300) {
           await ackIfUnchanged(entry, area);
@@ -924,6 +946,12 @@ var __morbis_bg = (() => {
         allowedRoles: ["admin", "apotek"],
         name: "Baca CPPT (Resep)",
         description: "Baca CPPT + auto ceklist Obat Kronis BPJS & tombol Ceklist Semua di detail/edit resep"
+      },
+      farmasiMarks: {
+        enabled: true,
+        allowedRoles: ["apotek", "admin"],
+        name: "Mark Farmasi (PRB/Iter)",
+        description: "Tandai resep PRB / Iter 1x / Iter 2x di detail/edit resep: badge merah di nomor antrian + label merah di cetakan, sinkron lintas-PC"
       },
       detailKunjungan: {
         enabled: true,
