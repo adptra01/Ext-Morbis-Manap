@@ -4,7 +4,7 @@ import assert from 'node:assert';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 
-const calls = { fetched: [], opened: [], alerts: [], issue: [], codes: [] };
+const calls = { fetched: [], opened: [], alerts: [], issue: [], codes: [], enqueues: [] };
 
 function makeCell(html) {
   const btn = {
@@ -40,6 +40,18 @@ const sandbox = {
   window: {},
   setTimeout: () => {},
   clearTimeout: () => {},
+  setInterval: () => 0,
+  clearInterval: () => {},
+  AbortController,
+  chrome: {
+    storage: { local: { get: async () => ({}), set: async () => {} } },
+    runtime: {
+      lastError: undefined,
+      sendMessage: (_msg, cb) => {
+        if (cb) cb({ ok: true, status: 422, contentType: 'application/json', data: {} });
+      },
+    },
+  },
   MutationObserver: class {
     observe() {}
     disconnect() {}
@@ -84,6 +96,17 @@ const sandbox = {
         { status: 200 },
       );
     }
+    if (u.includes('/api/queue/events')) {
+      try {
+        calls.enqueues.push(JSON.parse(String(init?.body ?? '{}')));
+      } catch {
+        calls.enqueues.push({});
+      }
+      return new sandbox.Response(
+        JSON.stringify({ ok: true, created: true, queue: { queue_number: 'T-01' } }),
+        { status: 200 },
+      );
+    }
     if (u.includes('antrol/search')) return new sandbox.Response('ok', { status: 200 });
     return new sandbox.Response('notfound', { status: 404 });
   },
@@ -108,6 +131,8 @@ sandbox.window.open = (u) => {
   };
 };
 sandbox.window.setTimeout = () => {};
+sandbox.window.setInterval = () => 0;
+sandbox.window.clearInterval = () => {};
 sandbox.window.no_antrian = (id) => {
   calls.opened.push('orig:' + id);
 };
@@ -139,29 +164,21 @@ vm.runInNewContext(code, sandbox, { filename: 'penerimaanAntrolCetak.js' });
   assert.equal(g.__ext, true, 'tanda __ext ada');
 }
 
-// 1b. sanitize: UT-001 + Shift disembunyikan, tombol dipertahankan, shift tersimpan
+// 1b. load: TIDAK ada konversi tombol jadi Cetak Kembali / sanitize — sel & tombol asli utuh
 {
-  assert.equal(antrianCell.innerHTML, '', 'sel dikosongkan (UT-001 hilang)');
-  assert.equal(antrianCell.children.length, 1, 'tombol dipertahankan di sel');
-  const btn = antrianCell.querySelector('button');
-  assert.equal(btn.getAttribute('data-ext-shift'), 'ML', 'shift disimpan di tombol');
+  assert.equal(antrianCell.innerHTML.includes('UT-001'), true, 'nomor native tetap tampil (Model A)');
+  assert.equal(antrianCell.innerHTML.includes('No. Antrian'), true, 'tombol asli tetap "No. Antrian"');
+  assert.equal(
+    antrianCell.innerHTML.includes('Cetak Kembali'),
+    false,
+    'tombol TIDAK diubah jadi Cetak Kembali saat load',
+  );
 }
 
-// 2. handler: fetch data → antrol → check_antrian → issue → getCode → kartu
+// 2. handler: fetch data → antrol → check_antrian → ENQUEUE app → kartu
 {
-  const origPost = sandbox.window.postMessage;
-  sandbox.window.postMessage = (msg) => {
-    origPost(msg);
-    queueMicrotask(() => {
-      const reply = { source: 'MORBIS-FARMASI-BRIDGE', reqId: msg.reqId, type: msg.type, ok: true };
-      if (msg.type === 'QUEUE_ASSIGN_ONE') {
-        reply.code = 'T-01';
-        reply.issued = true;
-      }
-      if (msg.type === 'QUEUE_GET_CODE') reply.code = 'T-01';
-      msgListeners.slice().forEach((fn) => fn({ source: sandbox.window, data: reply }));
-    });
-  };
+  // ENQUEUE ke app kini via fetch POST /api/queue/events — distub di fetch
+  // sandbox di atas (calls.enqueues, balas queue_number T-01).
 
   const waitFor = async (fn, label, ms = 3000) => {
     const t0 = Date.now();
@@ -188,14 +205,25 @@ vm.runInNewContext(code, sandbox, { filename: 'penerimaanAntrolCetak.js' });
     calls.fetched.some((f) => f.url.includes('list-antrian-v2')),
     'fetch check_antrian',
   );
-  assert.equal(calls.issue.length, 1, 'assignPublicNumber dipanggil');
-  assert.equal(calls.issue[0][0].id, '190919', 'id antrian = ID antrian hasil resolve');
-  assert.equal(calls.issue[0][0].jenis, 'racik', 'jenis dari check_antrian');
-  assert.equal(calls.codes.length, 0, 'assignPublicNumber (bukan issuePending+getCode)');
+  assert.equal(calls.enqueues.length, 1, 'ENQUEUE ke app dipanggil sekali');
+  assert.equal(calls.enqueues[0].event, 'ENQUEUE', 'event ENQUEUE');
+  assert.equal(calls.enqueues[0].payload.idVisit, '190919', 'idVisit dari data-resep-new');
+  assert.equal(calls.enqueues[0].resep_id, '206825', 'resep_id benar');
+  assert.equal('queue_number' in calls.enqueues[0], false, 'queue_number tidak dikirim (app assign)');
   assert.equal(calls.opened.length, 1, 'kartu dibuka');
   assert.equal(antrianCell.innerHTML.includes('T-01'), true, 'kolom No Antrian = T-01');
   assert.equal(antrianCell.innerHTML.includes('Shift : ML'), true, 'shift dipertahankan');
   assert.equal(antrianCell.hasAttribute('data-ext-code'), true, 'data-ext-code ditandai');
+  assert.equal(
+    antrianCell.innerHTML.includes('Cetak Kembali'),
+    false,
+    'tombol di sel TIDAK diubah jadi Cetak Kembali',
+  );
+  assert.equal(
+    antrianCell.innerHTML.includes('No. Antrian'),
+    true,
+    'tombol asli "No. Antrian" dipertahankan di sel',
+  );
 }
 
 console.log('PASS: penerimaan-antrol-cetak OK (2 skenario)');

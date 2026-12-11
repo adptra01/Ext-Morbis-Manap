@@ -20,16 +20,13 @@
  * jika MORBIS mengubah format endpoint antrol/check_antrian, fitur ini perlu update.
  */
 import { printKartuAntrian } from './shared/printKartu';
-import { pushQueueEvent, queueEventId, whenAntrianFarmasiActive } from './shared/farmasiQueueSync';
-import { whenFeatureEnabled } from './shared/featureGate.js';
+import { pushQueueEvent, queueEventId } from './shared/farmasiQueueSync';
 
 const ANTRL_URL = '/v2/antrol/search';
 const ANTRL_SUB = 'sub=update_v2';
 const LIST_URL = '/public/antrian-farmasi-v2/list-antrian-v2';
 
 // Guard anti double-inject (SPA/navigasi parsial MORBIS bisa inject 2x).
-// FIX: simpan interval ref untuk cleanup pas unload/page navigate
-let _sweepInterval: number | null = null;
 
 if ((window as unknown as { __extPenerimaanAntrol?: boolean }).__extPenerimaanAntrol) {
   throw new Error('skip double inject penerimaanAntrolCetak');
@@ -205,7 +202,7 @@ async function handleNoAntrian(idResep: string): Promise<void> {
     const publicNumber = sync.queue_number || nomorFromDom;
     log('nomor publik', publicNumber);
 
-    // Tampilkan nomor app di kolom + ganti tombol jadi "Cetak Kembali".
+    // Tampilkan nomor app di kolom (nomor publik + Shift + tombol asli).
     const shift =
       (row?.SHIFT as string | null) || (antrianCell ? extractShift(antrianCell) : '') || '';
     if (antrianCell && !antrianCell.hasAttribute('data-ext-code')) {
@@ -215,7 +212,6 @@ async function handleNoAntrian(idResep: string): Promise<void> {
         `${esc(publicNumber)}<br>Shift : ${esc(shift || '-')}` + (btnHtml ? '<br>' + btnHtml : '');
       antrianCell.setAttribute('data-ext-code', publicNumber);
       antrianCell.setAttribute('data-ext-resep', idResep);
-      markCetakUlang(antrianCell, publicNumber, idResep);
     }
 
     printKartuAntrian({
@@ -230,39 +226,6 @@ async function handleNoAntrian(idResep: string): Promise<void> {
     log('gagal', e);
     alert('[MORBIS Ext] Gagal mengantrikan resep: ' + String((e as Error).message ?? e));
   }
-}
-
-/** Ganti tombol "No. Antrian" di sel menjadi "Cetak Kembali" (cetak kartu ulang,
- *  tidak ENQUEUE lagi — nomor sudah terbit). */
-function markCetakUlang(cell: HTMLElement, code: string, idResep: string): void {
-  const btn = cell.querySelector('button');
-  if (!btn) return;
-  const klon = btn.cloneNode(true) as HTMLButtonElement;
-  klon.textContent = '🖨 Cetak Kembali';
-  klon.title = code + ' — cetak ulang kartu tanpa mengantrikan lagi';
-  klon.style.cssText =
-    'margin-top:4px;padding:3px 8px;font-size:11px;border:1px solid #0d6efd;' +
-    'background:#e7f1ff;color:#0d6efd;border-radius:6px;cursor:pointer;';
-  klon.addEventListener('click', (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-    void (async () => {
-      try {
-        const d = await fetchDataResep(idResep);
-        printKartuAntrian({
-          nomorResep: idResep,
-          nama: resolveNamaPasien(d, cell.closest('tr')),
-          jenis: '',
-          unit: String(d.UNIT_TUJUAN_DEPO ?? ''),
-          tanggal: String(d.WAKTU_PENGAJUAN ?? '').slice(0, 10),
-          code,
-        });
-      } catch (err) {
-        alert('[MORBIS Ext] Gagal cetak ulang: ' + String((err as Error).message ?? err));
-      }
-    })();
-  });
-  btn.replaceWith(klon);
 }
 
 /** Bungkus fungsi global no_antrian MORBIS — hanya sekali. */
@@ -286,38 +249,3 @@ if (document.readyState === 'loading') {
 // MORBIS bisa render ulang tabel setelah AJAX; pastikan wrap tetap aktif.
 window.setTimeout(wrapNoAntrian, 1000);
 window.setTimeout(wrapNoAntrian, 3000);
-
-/** Pass pembersihan: baris yang kolom No Antrian-nya sudah berisi nomor
- *  (data-ext-code dari sesi ini ATAU native UT-xxx hasil antri sebelumnya)
- *  → tombol "No. Antrian" diganti "Cetak Kembali" (jangan ENQUEUE 2x).
- *  Berjalan berkala karena tabel MORBIS di-render ulang via AJAX. */
-function sweepCetakUlang(): void {
-  try {
-    document.querySelectorAll<HTMLTableRowElement>('tr[id]').forEach((tr) => {
-      const cell = tr.children[2] as HTMLElement | undefined;
-      if (!cell) return;
-      const btn = cell.querySelector('button');
-      if (!btn || btn.textContent?.includes('Cetak')) return; // sudah diproses
-      const code = cell.getAttribute('data-ext-code') || extractNativeNumber(cell);
-      const idResep = tr.getAttribute('id') || '';
-      if (!code || !idResep) return;
-      cell.setAttribute('data-ext-code', code);
-      cell.setAttribute('data-ext-resep', idResep);
-      markCetakUlang(cell, code, idResep);
-    });
-  } catch {
-    /* tabel belum siap — coba lagi nanti */
-  }
-}
-whenFeatureEnabled('penerimaanExport', () => {
-  whenAntrianFarmasiActive(() => {
-    sweepCetakUlang();
-    // FIX: simpan interval ID agar bisa di-clear pas unload
-    _sweepInterval = window.setInterval(sweepCetakUlang, 4000);
-  });
-});
-
-// FIX: cleanup semua interval saat page unload/navigate
-window.addEventListener('beforeunload', () => {
-  if (_sweepInterval !== null) clearInterval(_sweepInterval);
-});
