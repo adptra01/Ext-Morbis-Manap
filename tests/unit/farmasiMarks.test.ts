@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 
 // Modul pusat dibuat Unit U2 — mock factory di sini membuat import
 // farmasiMarks.ts bisa diuji tanpa jaringan. Tipe mock disamakan dengan
@@ -6,6 +6,14 @@ import { describe, it, expect, vi } from 'vitest';
 // test murni di file ini tidak menjalankan refreshCentral, jadi mock
 // selalu-offline ini cukup dan akurat.
 vi.mock('../../src/features/shared/farmasiMarkApi.js', () => ({
+  // Konstanta bersama harus ada di mock karena farmasiMarks/farmasiPrintMark
+  // mengimpornya (rumah tunggal: farmasiMarkApi — RC#6).
+  FARMASI_MARK_SLUGS: ['farmasi-prb', 'farmasi-iter1', 'farmasi-iter2'],
+  FARMASI_MARK_LABELS: {
+    'farmasi-prb': 'PRB',
+    'farmasi-iter1': 'ITER 1X',
+    'farmasi-iter2': 'ITER 2X',
+  },
   fetchFarmasiMarkBatch: async (_resepId: string): Promise<Record<string, boolean> | null> => null,
 }));
 
@@ -25,12 +33,101 @@ import {
   resolveDropdownDirection,
   settledOutboxStatus,
   toggleExclusivePresence,
+  cachedPasienInfo,
+  fetchPasienInfo,
+  emptyFarmasiPresence,
+  makePasienInfoCacheEntry,
+  nextPopoverIndex,
+  PASIEN_INFO_CACHE_TTL_MS,
+  RESEP_ID_NOT_FOUND_MESSAGE,
+  withTimeout,
   type FarmasiSlug,
 } from '../../src/features/farmasiMarks.js';
 
 const hanyaAktif = (p: Record<FarmasiSlug, boolean>, slug: FarmasiSlug): void => {
   for (const s of FARMASI_SLUGS) expect(p[s]).toBe(s === slug);
 };
+
+describe('farmasiMarks — konstanta bersama & cache helper', () => {
+  it('emptyFarmasiPresence diturunkan dari konstanta bersama (semua false)', () => {
+    const empty = emptyFarmasiPresence();
+    expect(Object.keys(empty).sort()).toEqual([...FARMASI_SLUGS].sort());
+    expect(Object.values(empty).every((v) => v === false)).toBe(true);
+  });
+
+  it('cache pasien: hit segar, miss bila resep berganti / TTL lewat', () => {
+    const entry = makePasienInfoCacheEntry('R1', { norm: '0001', nama: 'X' }, 1000);
+    expect(cachedPasienInfo(entry, 'R1', 1000)).toEqual({ norm: '0001', nama: 'X' });
+    expect(cachedPasienInfo(entry, 'R1', 1000 + PASIEN_INFO_CACHE_TTL_MS - 1)).not.toBeNull();
+    expect(cachedPasienInfo(entry, 'R1', 1000 + PASIEN_INFO_CACHE_TTL_MS)).toBeNull();
+    expect(cachedPasienInfo(entry, 'R2', 1000)).toBeNull();
+    expect(cachedPasienInfo(null, 'R1', 1000)).toBeNull();
+  });
+
+  it('pesan ID resep tak ditemukan jelas (tidak diam)', () => {
+    expect(RESEP_ID_NOT_FOUND_MESSAGE).toContain('tidak bisa disimpan');
+    expect(RESEP_ID_NOT_FOUND_MESSAGE).toContain('ID resep tidak ditemukan di halaman ini');
+  });
+});
+
+describe('farmasiMarks — navigasi keyboard popover', () => {
+  it('ArrowDown/ArrowUp bergerak dan membungkus di ujung', () => {
+    expect(nextPopoverIndex(0, 'ArrowDown', 3)).toBe(1);
+    expect(nextPopoverIndex(2, 'ArrowDown', 3)).toBe(0);
+    expect(nextPopoverIndex(2, 'ArrowUp', 3)).toBe(1);
+    expect(nextPopoverIndex(0, 'ArrowUp', 3)).toBe(2);
+  });
+
+  it('tanpa fokus (current=-1): Down ke pertama, Up ke terakhir', () => {
+    expect(nextPopoverIndex(-1, 'ArrowDown', 3)).toBe(0);
+    expect(nextPopoverIndex(-1, 'ArrowUp', 3)).toBe(2);
+  });
+
+  it('Home/End ke ujung; tombol lain / count 0 → null', () => {
+    expect(nextPopoverIndex(2, 'Home', 3)).toBe(0);
+    expect(nextPopoverIndex(0, 'End', 3)).toBe(2);
+    expect(nextPopoverIndex(1, 'Enter', 3)).toBeNull();
+    expect(nextPopoverIndex(1, 'a', 3)).toBeNull();
+    expect(nextPopoverIndex(0, 'ArrowDown', 0)).toBeNull();
+  });
+});
+
+describe('farmasiMarks — withTimeout (enqueue tidak boleh terblokir fetch pasien)', () => {
+  it('promise selesai sebelum batas → nilai asal', async () => {
+    await expect(withTimeout(Promise.resolve(42), 1000, -1)).resolves.toBe(42);
+    await expect(
+      withTimeout(new Promise<number>((r) => setTimeout(() => r(7), 5)), 1000, -1),
+    ).resolves.toBe(7);
+  });
+
+  it('promise lambat → fallback setelah batas', async () => {
+    const slow = new Promise<number>((r) => setTimeout(() => r(42), 80));
+    await expect(withTimeout(slow, 5, -1)).resolves.toBe(-1);
+  });
+
+  it('promise menolak sebelum batas → fallback (tidak reject)', async () => {
+    await expect(withTimeout(Promise.reject(new Error('boom')), 1000, 'fb')).resolves.toBe('fb');
+  });
+
+  it('promise asal menolak SETELAH timeout tidak menjadi unhandled rejection', async () => {
+    let unhandled = false;
+    const onUnhandled = (): void => {
+      unhandled = true;
+    };
+    process.on('unhandledRejection', onUnhandled);
+    try {
+      const lateReject = new Promise<string>((_resolve, reject) =>
+        setTimeout(() => reject(new Error('telat')), 30),
+      );
+      await expect(withTimeout(lateReject, 5, 'fb')).resolves.toBe('fb');
+      // Beri waktu rejection telat benar-benar terjadi & event unhandled bila ada.
+      await new Promise((r) => setTimeout(r, 90));
+      expect(unhandled).toBe(false);
+    } finally {
+      process.off('unhandledRejection', onUnhandled);
+    }
+  });
+});
 
 describe('farmasiMarks — label mapping', () => {
   it('ketiga slug dipetakan ke label tampilnya', () => {
@@ -205,6 +302,69 @@ describe('farmasiMarks — halaman cetak copy resep', () => {
     expect(parseCopyResepId('?id=')).toBe('');
     expect(parseCopyResepId('')).toBe('');
     expect(parseCopyResepId('?visit=123')).toBe('');
+  });
+});
+
+describe('farmasiMarks — fetchPasienInfo: cache hanya dari envelope yang dijawab server', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  const okEnv = (env: Record<string, unknown>): Response =>
+    ({ ok: true, json: async () => env }) as Response;
+  const notOkResp = { ok: false, json: async () => ({}) } as unknown as Response;
+  const badJsonResp = {
+    ok: true,
+    json: async (): Promise<never> => {
+      throw new Error('bukan json');
+    },
+  } as unknown as Response;
+
+  it('fetch gagal (reject) → tidak di-cache; panggilan berikutnya fetch lagi', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('jaringan putus'))
+      .mockResolvedValueOnce(okEnv({ NO_RM: '00123', NAMA_PAS: 'SITI' }));
+    vi.stubGlobal('fetch', fetchMock);
+    await expect(fetchPasienInfo('RFAIL1')).resolves.toEqual({ norm: '', nama: '' });
+    await expect(fetchPasienInfo('RFAIL1')).resolves.toEqual({ norm: '00123', nama: 'SITI' });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('resp tidak ok → tidak di-cache; panggilan berikutnya fetch lagi', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(notOkResp)
+      .mockResolvedValueOnce(okEnv({ NO_RM: '00456', NAMA_PAS: 'BUDI' }));
+    vi.stubGlobal('fetch', fetchMock);
+    await expect(fetchPasienInfo('RNOTOK1')).resolves.toEqual({ norm: '', nama: '' });
+    await expect(fetchPasienInfo('RNOTOK1')).resolves.toEqual({ norm: '00456', nama: 'BUDI' });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('json rusak → tidak di-cache; panggilan berikutnya fetch lagi', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(badJsonResp)
+      .mockResolvedValueOnce(okEnv({ NO_RM: '00099', NAMA_PAS: 'RINA' }));
+    vi.stubGlobal('fetch', fetchMock);
+    await expect(fetchPasienInfo('RBADJSON1')).resolves.toEqual({ norm: '', nama: '' });
+    await expect(fetchPasienInfo('RBADJSON1')).resolves.toEqual({ norm: '00099', nama: 'RINA' });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('envelope valid tapi kosong BOLEH di-cache (fetch tidak diulang)', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(okEnv({}));
+    vi.stubGlobal('fetch', fetchMock);
+    await expect(fetchPasienInfo('REMPTY1')).resolves.toEqual({ norm: '', nama: '' });
+    await expect(fetchPasienInfo('REMPTY1')).resolves.toEqual({ norm: '', nama: '' });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('envelope valid berisi data → di-cache (fetch tidak diulang)', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(okEnv({ NO_RM: '00789', NAMA_PAS: 'ANI' }));
+    vi.stubGlobal('fetch', fetchMock);
+    await expect(fetchPasienInfo('ROK1')).resolves.toEqual({ norm: '00789', nama: 'ANI' });
+    await expect(fetchPasienInfo('ROK1')).resolves.toEqual({ norm: '00789', nama: 'ANI' });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });
 

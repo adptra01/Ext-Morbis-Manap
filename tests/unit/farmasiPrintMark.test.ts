@@ -4,7 +4,13 @@ import {
   pickFarmasiMarkLabel,
   resolveFarmasiMarkLabel,
   resolveFarmasiMarkLabelFromMaps,
+  FARMASI_MARK_LABELS as PRINT_LABELS,
+  FARMASI_MARK_SLUGS as PRINT_SLUGS,
 } from '../../src/features/shared/farmasiPrintMark.js';
+import {
+  FARMASI_MARK_LABELS as API_LABELS,
+  FARMASI_MARK_SLUGS as API_SLUGS,
+} from '../../src/features/shared/farmasiMarkApi.js';
 import { setMark } from '../../src/features/shared/markStorage.js';
 import type { MarkMap } from '../../src/features/shared/markStorage.js';
 
@@ -14,6 +20,14 @@ function mem(): { getItem(k: string): string | null; setItem(k: string, v: strin
 }
 
 const item = (id: string, markedAt: number): MarkMap[string] => ({ idVisit: id, markedAt });
+
+describe('farmasiPrintMark — konstanta bersama (RC#6)', () => {
+  it('re-export dari farmasiPrintMark identik dengan farmasiMarkApi', () => {
+    expect(PRINT_SLUGS).toBe(API_SLUGS);
+    expect(PRINT_LABELS).toBe(API_LABELS);
+    expect(new Set(Object.keys(PRINT_LABELS))).toEqual(new Set(PRINT_SLUGS));
+  });
+});
 
 describe('farmasiPrintMark — label dari map (logika murni)', () => {
   it('tidak ada mark => label kosong', () => {

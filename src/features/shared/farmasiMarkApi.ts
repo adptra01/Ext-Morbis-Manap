@@ -19,6 +19,17 @@ export const FARMASI_MARK_SLUGS = ['farmasi-prb', 'farmasi-iter1', 'farmasi-iter
 
 export type FarmasiMarkSlug = (typeof FARMASI_MARK_SLUGS)[number];
 
+/**
+ * Label tampil per slug — rumah tunggal konstanta farmasi di Ext. Modul lain
+ * (farmasiMarks, farmasiPrintMark) IMPORT dari sini; jangan definisikan ulang
+ * literal slug/label di tempat lain. Urutan kunci mengikuti FARMASI_MARK_SLUGS.
+ */
+export const FARMASI_MARK_LABELS: Record<FarmasiMarkSlug, string> = {
+  'farmasi-prb': 'PRB',
+  'farmasi-iter1': 'ITER 1X',
+  'farmasi-iter2': 'ITER 2X',
+};
+
 export type FarmasiMarkAction = 'toggle' | 'list' | 'export';
 
 /** Identitas opsional yang dikirim bersama toggle (null = tidak menimpa pusat). */

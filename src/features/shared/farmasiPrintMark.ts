@@ -3,28 +3,21 @@
  * dokumen cetak yang digenerate Ext (Cetak Resep Asli & Telaah Resep).
  *
  * Kontrak data (Unit U1 `farmasiMarks`): mark disimpan via helper generik
- * `markStorage` dengan slug 'farmasi-prb' | 'farmasi-iter1' | 'farmasi-iter2'
+ * `markStorage` dengan slug bersama (rumah tunggal: `shared/farmasiMarkApi`)
  * dan id = ID_RESEP (string). Helper ini hanya MEMBACA mapping secara
  * sinkron (loadMarkMap) — tidak menulis storage dan tidak menyentuh central.
  *
  * Aturan pilih bila satu resep ter-mark di lebih dari satu slug: entri dengan
  * `markedAt` (field waktu pada MarkItem) terbaru menang. Bila waktu sama /
- * tidak tersedia / tidak valid, tie-break prioritas tetap
- * prb > iter1 > iter2 — urutan FARMASI_MARK_SLUGS di bawah adalah urutan
- * prioritas itu (indeks terkecil = prioritas tertinggi).
+ * tidak tersedia / tidak valid, tie-break prioritas mengikuti urutan
+ * FARMASI_MARK_SLUGS bersama (indeks terkecil = prioritas tertinggi).
  */
 import { loadMarkMap } from './markStorage.js';
 import type { MarkMap } from './markStorage.js';
+import { FARMASI_MARK_SLUGS, FARMASI_MARK_LABELS, type FarmasiMarkSlug } from './farmasiMarkApi.js';
 
-export const FARMASI_MARK_SLUGS = ['farmasi-prb', 'farmasi-iter1', 'farmasi-iter2'] as const;
-
-export type FarmasiMarkSlug = (typeof FARMASI_MARK_SLUGS)[number];
-
-export const FARMASI_MARK_LABELS: Record<FarmasiMarkSlug, string> = {
-  'farmasi-prb': 'PRB',
-  'farmasi-iter1': 'ITER 1X',
-  'farmasi-iter2': 'ITER 2X',
-};
+// Re-export konstanta bersama agar pemanggil lama farmasiPrintMark tetap jalan.
+export { FARMASI_MARK_SLUGS, FARMASI_MARK_LABELS, type FarmasiMarkSlug };
 
 /** Satu hit mark: slug yang memuat resep + waktu mark bila diketahui. */
 export interface FarmasiMarkHit {
@@ -110,8 +103,7 @@ export function farmasiMarkPrintHtml(label: string): string {
   if (!text) return '';
   const safe = text.replace(
     /[&<>"']/g,
-    (c) =>
-      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] as string,
+    (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] as string,
   );
   return (
     '<div class="ext-farmasi-mark" style="' +

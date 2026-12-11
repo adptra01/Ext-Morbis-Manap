@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import {
+  FARMASI_MARK_LABELS,
   FARMASI_MARK_SLUGS,
   farmasiMarkExportPath,
   farmasiMarkListPath,
@@ -21,6 +22,15 @@ describe('farmasiMarkApi — routing slug/path', () => {
     expect(isFarmasiMarkSlug('labor')).toBe(false);
     expect(isFarmasiMarkSlug('farmasi-prb-x')).toBe(false);
     expect(isFarmasiMarkSlug('')).toBe(false);
+  });
+
+  it('pin sinkronisasi: kunci FARMASI_MARK_LABELS == set FARMASI_MARK_SLUGS (RC#6)', () => {
+    expect(new Set(Object.keys(FARMASI_MARK_LABELS))).toEqual(new Set(FARMASI_MARK_SLUGS));
+    expect(FARMASI_MARK_LABELS).toEqual({
+      'farmasi-prb': 'PRB',
+      'farmasi-iter1': 'ITER 1X',
+      'farmasi-iter2': 'ITER 2X',
+    });
   });
 
   it('path memakai namespace /api/farmasi/mark/ (bukan casemix)', () => {

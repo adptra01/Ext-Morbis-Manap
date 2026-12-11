@@ -8,8 +8,9 @@
  * di-render ulang via innerHTML, jadi badge dipulihkan MutationObserver yang
  * idempotent) — atau di baris fitur sendiri bila bar belum ada.
  *
- * Data (kontrak bersama semua unit): slug `farmasi-prb|farmasi-iter1|farmasi-iter2`,
- * kunci = ID_RESEP (input #id_resep → input[name=nomor_resep|id_resep] → ?id=).
+ * Data (kontrak bersama semua unit): slug/label dari rumah tunggal
+ * `shared/farmasiMarkApi`; kunci = ID_RESEP (input #id_resep →
+ * input[name=nomor_resep|id_resep] → ?id=).
  * Tulis lokal DULU (markStorage) lalu enqueue ke markOutbox; service worker
  * mengirim ke pusat dengan retry. Baca pusat saat halaman dimuat lewat
  * fetchFarmasiMarkBatch (shared/farmasiMarkApi) — null/throw = offline, lokal saja.
@@ -41,25 +42,31 @@ import {
   forgetMark,
 } from './shared/markStorage.js';
 import { enqueue, pendingIds } from './shared/markOutbox.js';
-import { fetchFarmasiMarkBatch } from './shared/farmasiMarkApi.js';
+import {
+  fetchFarmasiMarkBatch,
+  FARMASI_MARK_SLUGS,
+  FARMASI_MARK_LABELS,
+  type FarmasiMarkSlug,
+} from './shared/farmasiMarkApi.js';
 import { resolveFarmasiMarkLabel, farmasiMarkPrintHtml } from './shared/farmasiPrintMark.js';
 
-/* ── Kontrak slug/label + logika murni (di-unit-test tanpa DOM) ─────────── */
+/* ── Kontrak slug/label + logika murni (di-unit-test tanpa DOM) ───────────
+ * Slug/label di-IMPORT dari rumah tunggal shared/farmasiMarkApi — alias di
+ * bawah dipertahankan untuk pemanggil/test lama. */
 
-export type FarmasiSlug = 'farmasi-prb' | 'farmasi-iter1' | 'farmasi-iter2';
+export type FarmasiSlug = FarmasiMarkSlug;
 
 /** Urutan prioritas bila pusat/lokal basi menandai >1 slug sekaligus. */
-export const FARMASI_SLUGS: readonly FarmasiSlug[] = [
-  'farmasi-prb',
-  'farmasi-iter1',
-  'farmasi-iter2',
-];
+export const FARMASI_SLUGS: readonly FarmasiSlug[] = FARMASI_MARK_SLUGS;
 
-export const FARMASI_LABELS: Record<FarmasiSlug, string> = {
-  'farmasi-prb': 'PRB',
-  'farmasi-iter1': 'ITER 1X',
-  'farmasi-iter2': 'ITER 2X',
-};
+export const FARMASI_LABELS: Record<FarmasiSlug, string> = FARMASI_MARK_LABELS;
+
+/** Peta kehadiran kosong yang diturunkan dari konstanta bersama. */
+export function emptyFarmasiPresence(): Record<FarmasiSlug, boolean> {
+  const out = {} as Record<FarmasiSlug, boolean>;
+  for (const slug of FARMASI_MARK_SLUGS) out[slug] = false;
+  return out;
+}
 
 export function isFarmasiSlug(v: string): v is FarmasiSlug {
   return (FARMASI_SLUGS as readonly string[]).includes(v);
@@ -102,14 +109,15 @@ export function toggleExclusivePresence(
   clicked: FarmasiSlug,
 ): Record<FarmasiSlug, boolean> {
   const next = nextActiveSlug(activeSlugFromPresence(presence), clicked);
-  const out: Record<FarmasiSlug, boolean> = {
-    'farmasi-prb': false,
-    'farmasi-iter1': false,
-    'farmasi-iter2': false,
-  };
+  const out = emptyFarmasiPresence();
   if (next) out[next] = true;
   return out;
 }
+
+/** Pesan terlihat bila ID resep tak ditemukan (klik tidak boleh terasa diam). */
+export const RESEP_ID_NOT_FOUND_MESSAGE =
+  '[MORBIS Ext] Mark farmasi tidak bisa disimpan: ID resep tidak ditemukan di halaman ini. ' +
+  'Buka dari halaman detail resep pasien.';
 
 /** Kandidat ID_RESEP pertama yang terisi (setelah trim). */
 export function pickResepId(candidates: Array<string | null | undefined>): string {
@@ -140,6 +148,29 @@ export function resolveDropdownDirection(
   margin = 10,
 ): DropdownDirection {
   return viewportHeight - rect.bottom >= popoverHeight + margin ? 'down' : 'up';
+}
+
+/**
+ * Indeks fokus berikutnya untuk navigasi keyboard popover (murni).
+ * ArrowDown/ArrowUp membungkus (wrap) di kedua ujung; Home/End ke ujung;
+ * current=-1 (belum ada fokus) → ArrowDown ke 0, ArrowUp ke terakhir.
+ * Tombol lain / count<=0 → null (tidak ada navigasi).
+ */
+export function nextPopoverIndex(current: number, key: string, count: number): number | null {
+  if (count <= 0) return null;
+  const last = count - 1;
+  switch (key) {
+    case 'ArrowDown':
+      return current < 0 ? 0 : (current + 1) % count;
+    case 'ArrowUp':
+      return current <= 0 ? last : current - 1;
+    case 'Home':
+      return 0;
+    case 'End':
+      return last;
+    default:
+      return null;
+  }
 }
 
 /** Posisi popover fixed: rata-kanan tombol, diclam ke viewport, arah responsif. */
@@ -188,6 +219,58 @@ export function settledOutboxStatus(
   return results.some((r) => r.status === 'rejected') ? 'failed' : null;
 }
 
+export interface PasienInfo {
+  norm: string;
+  nama: string;
+}
+
+export interface PasienInfoCacheEntry extends PasienInfo {
+  resepId: string;
+  at: number;
+}
+
+/** Cache envelope pasien per resep: sekali per sesi halaman, TTL pendek. */
+export const PASIEN_INFO_CACHE_TTL_MS = 5 * 60 * 1000;
+
+export function makePasienInfoCacheEntry(
+  resepId: string,
+  info: PasienInfo,
+  now = Date.now(),
+): PasienInfoCacheEntry {
+  return { resepId, norm: info.norm, nama: info.nama, at: now };
+}
+
+/** Entri cache segar untuk resep ini? (resep berganti / TTL lewat → null). */
+export function cachedPasienInfo(
+  entry: PasienInfoCacheEntry | null,
+  resepId: string,
+  now = Date.now(),
+): PasienInfo | null {
+  if (!entry || entry.resepId !== resepId) return null;
+  if (now - entry.at >= PASIEN_INFO_CACHE_TTL_MS) return null;
+  return { norm: entry.norm, nama: entry.nama };
+}
+
+/**
+ * Balapan promise asal melawan batas waktu: selesai sebelum batas → nilai
+ * asal; timeout ATAU asal menolak → fallback (tidak pernah reject). Handler
+ * penolak dipasang pada promise asal SEGERA, jadi rejection telat dari
+ * promise yang kalah balapan tidak menjadi unhandled rejection.
+ */
+export function withTimeout<T>(source: Promise<T>, ms: number, fallback: T): Promise<T> {
+  const guarded: Promise<T> = source.then(
+    (v) => v,
+    () => fallback,
+  );
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<T>((resolve) => {
+    timer = setTimeout(() => resolve(fallback), ms);
+  });
+  return Promise.race([guarded, timeout]).finally(() => {
+    if (timer !== undefined) clearTimeout(timer);
+  });
+}
+
 /** Keterangan status antrean untuk title tombol (kosong bila tak ada status). */
 export function outboxStatusTitle(status: FarmasiOutboxStatus | null): string {
   if (status === 'pending') return 'Menunggu terkirim ke pusat (otomatis, tahan offline)';
@@ -226,6 +309,8 @@ let started = false;
 let runGen = 0;
 let observer: MutationObserver | null = null;
 let observerTimer: number | undefined;
+/** Target observer saat ini: fieldset antrian bila ada, else body (fallback). */
+let observerEl: Element | null = null;
 let centralCache: Record<string, boolean> | null = null;
 let centralFetchedFor = '';
 let centralInflightFor = '';
@@ -233,7 +318,7 @@ let centralTriedFor = '';
 let centralTriedAt = 0;
 /** Jeda antar-percobaan pusat yang gagal (offline): jangan spam fetch. */
 const CENTRAL_RETRY_MS = 15000;
-let pasienCache: { resepId: string; norm: string; nama: string } | null = null;
+let pasienCache: PasienInfoCacheEntry | null = null;
 let flushRequestedAt = 0;
 /** Status enqueue terakhir yang diketahui: pending selama berjalan, failed
  *  bila ada yang rejected, null bila terakhir sukses/tidak ada. Di-paint
@@ -267,11 +352,7 @@ function resolveResepId(): string {
 
 /** Kehadiran efektif per slug (lokal selalu menang; tombstone menutup pusat). */
 function effectivePresence(resepId: string): Record<FarmasiSlug, boolean> {
-  const out: Record<FarmasiSlug, boolean> = {
-    'farmasi-prb': false,
-    'farmasi-iter1': false,
-    'farmasi-iter2': false,
-  };
+  const out = emptyFarmasiPresence();
   for (const slug of FARMASI_SLUGS) {
     const localHas = resepId in loadMarkMap(slug);
     const centralHas = centralCache ? !!centralCache[slug] : null;
@@ -506,14 +587,37 @@ function detachScrollListener(): void {
   scrollBound = false;
 }
 
+function popoverItems(): HTMLElement[] {
+  const pop = document.getElementById(POP_ID);
+  if (!pop) return [];
+  return Array.from(pop.querySelectorAll('.ext-farmasi-pop-item'));
+}
+
+function focusItem(elm: HTMLElement | undefined): void {
+  if (!elm) return;
+  try {
+    elm.focus({ preventScroll: true });
+  } catch {
+    try {
+      elm.focus();
+    } catch {
+      /* stub test */
+    }
+  }
+}
+
 function openPopover(): void {
   const pop = document.getElementById(POP_ID);
   if (!pop) return;
-  paintPopoverItems(currentActiveSlug(resolveResepId()));
+  const active = currentActiveSlug(resolveResepId());
+  paintPopoverItems(active);
   pop.style.display = 'block';
   positionPopover();
   attachScrollListener();
-  paintButton(currentActiveSlug(resolveResepId()));
+  paintButton(active);
+  // Fokus awal (best effort): item terpilih saat ini, else item pertama.
+  const items = popoverItems();
+  focusItem(items.find((i) => i.getAttribute('data-ext-farmasi-slug') === active) ?? items[0]);
 }
 
 function closePopover(): void {
@@ -522,6 +626,12 @@ function closePopover(): void {
   if (pop && pop.style.display !== 'none') pop.style.display = 'none';
   const btn = document.getElementById(BTN_ID);
   if (btn) btn.setAttribute('aria-expanded', 'false');
+  // Kembalikan fokus ke tombol pemicu bila fokus sedang di dalam popover.
+  try {
+    if (pop && btn && pop.contains(document.activeElement)) focusItem(btn);
+  } catch {
+    /* abaikan */
+  }
 }
 
 function onDocumentClick(e: MouseEvent): void {
@@ -534,7 +644,37 @@ function onDocumentClick(e: MouseEvent): void {
 }
 
 function onDocumentKeydown(e: KeyboardEvent): void {
-  if (e.key === 'Escape') closePopover();
+  if (e.key === 'Escape') {
+    closePopover();
+    return;
+  }
+  if (!isPopoverOpen()) return;
+  const key = e.key;
+  if (
+    key !== 'ArrowDown' &&
+    key !== 'ArrowUp' &&
+    key !== 'Home' &&
+    key !== 'End' &&
+    key !== 'Enter' &&
+    key !== ' '
+  )
+    return;
+  const items = popoverItems();
+  if (!items.length) return;
+  const focusedIdx = items.indexOf(document.activeElement as HTMLElement);
+  if (key === 'Enter' || key === ' ') {
+    // Pilih item terfokus (klik sintetik memicu handler choose yang sama).
+    if (focusedIdx >= 0) {
+      e.preventDefault();
+      items[focusedIdx].click();
+    }
+    return;
+  }
+  const next = nextPopoverIndex(focusedIdx, key, items.length);
+  if (next !== null) {
+    e.preventDefault();
+    focusItem(items[next]);
+  }
 }
 
 function onWindowResize(): void {
@@ -584,28 +724,67 @@ function pasienFromDom(): { norm: string; nama: string } {
   };
 }
 
-async function fetchPasienInfo(resepId: string): Promise<{ norm: string; nama: string }> {
-  if (pasienCache && pasienCache.resepId === resepId && (pasienCache.norm || pasienCache.nama)) {
-    return pasienCache;
+/** Timeout fetch envelope pasien (pola AbortController+setTimeout casemixApi.fetchTimeout). */
+export const PASIEN_INFO_FETCH_TIMEOUT_MS = 5000;
+/** Balapan di choose(): enqueue maksimal menunggu info pasien selama ini. */
+export const PASIEN_INFO_RACE_MS = 2500;
+
+function safePasienFromDom(): PasienInfo {
+  try {
+    return pasienFromDom();
+  } catch {
+    return { norm: '', nama: '' };
   }
-  const fromDom = pasienFromDom();
+}
+
+export async function fetchPasienInfo(resepId: string): Promise<PasienInfo> {
+  // Cache per resepId + TTL: klik berulang sesi yang sama tidak fetch ulang.
+  // Hanya envelope yang benar-benar dijawab server (resp.ok + json ter-parse)
+  // yang boleh mengisi cache — termasuk hasil kosong dari envelope valid.
+  // Gagal/timeout/abort/json rusak TIDAK di-cache, supaya klik berikutnya
+  // mencoba fetch lagi (satu kegagalan jaringan tidak mengunci TTL 5 menit).
+  const hit = cachedPasienInfo(pasienCache, resepId);
+  if (hit) return hit;
+  const fromDom = safePasienFromDom();
   let norm = fromDom.norm;
   let nama = fromDom.nama;
+  // Timeout keras 5 dtk (AbortController ala casemixApi.fetchTimeout): fetch
+  // envelope yang macet tidak boleh menggantung pemanggil selamanya.
+  const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = ctrl
+    ? setTimeout(() => {
+        try {
+          ctrl.abort();
+        } catch {
+          /* abaikan */
+        }
+      }, PASIEN_INFO_FETCH_TIMEOUT_MS)
+    : undefined;
+  let envelopeAnswered = false;
   try {
     const resp = await fetch(
       '/inventory/resep/akses/penerimaan?type=ajax&opsi=data-resep-new&q=1&id=' +
         encodeURIComponent(resepId),
-      { credentials: 'include', cache: 'no-store' },
+      {
+        credentials: 'include',
+        cache: 'no-store',
+        ...(ctrl ? { signal: ctrl.signal } : {}),
+      },
     );
     if (resp.ok) {
       const env = (await resp.json()) as Record<string, unknown>;
       if (!norm) norm = pickStr(env, 'NO_RM', 'NORM', 'no_rm', 'norm');
       if (!nama) nama = pickStr(env, 'NAMA_PAS', 'NAMA_PASIEN', 'nama_pasien', 'NAMA');
+      // Sampai sini server benar-benar menjawab & json ter-parse → boleh cache.
+      envelopeAnswered = true;
     }
   } catch {
-    /* envelope gagal — payload pasien opsional, tetap enqueue */
+    /* envelope gagal/timeout — payload pasien opsional, tetap enqueue */
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
   }
-  if (norm || nama) pasienCache = { resepId, norm, nama };
+  // Gagal jawab: jangan timpa cache (klik berikutnya fetch lagi).
+  if (envelopeAnswered) pasienCache = makePasienInfoCacheEntry(resepId, { norm, nama });
   return { norm, nama };
 }
 
@@ -661,7 +840,7 @@ function choose(clicked: FarmasiSlug): void {
   const resepId = resolveResepId();
   if (!resepId) {
     try {
-      alert('[MORBIS Ext] id_resep tidak ditemukan — buka lewat halaman detail resep pasien.');
+      alert(RESEP_ID_NOT_FOUND_MESSAGE);
     } catch {
       /* tanpa alert (test) */
     }
@@ -690,7 +869,16 @@ function choose(clicked: FarmasiSlug): void {
   //    Kegagalan enqueue TIDAK ditelan diam: settledOutboxStatus → failed terlihat.
   void (async () => {
     try {
-      const info = await fetchPasienInfo(resepId).catch(() => ({ norm: '', nama: '' }));
+      // Info pasien best-effort DIBALAPKAN 2,5 dtk: kalah/timeout → info DOM
+      // (atau kosong) dan enqueue LANGSUNG jalan — fetch envelope yang macet
+      // tidak boleh lagi menahan POST toggle. Promise asal yang kalah tetap
+      // menyelesaikan cache-nya di latar (handler diam di withTimeout).
+      const domInfo = safePasienFromDom();
+      const info = await withTimeout(
+        fetchPasienInfo(resepId).catch(() => domInfo),
+        PASIEN_INFO_RACE_MS,
+        domInfo,
+      );
       const payload = {
         norm: info.norm || undefined,
         nama: info.nama || undefined,
@@ -826,11 +1014,35 @@ function scheduleObservePaint(gen: number): void {
   observerTimer = window.setTimeout(() => {
     observerTimer = undefined;
     if (!started || gen !== runGen) return;
+    // Fieldset bisa baru saja muncul (atau target lama terlepas): persempit
+    // pengamatan SEBELUM paint. Setelah target=fieldset, mutasi di luar
+    // fieldset (tabel obat dsb.) tidak lagi mengantrekan paint ini.
+    retargetObserver();
     // Bar antrian bisa di-render ulang (innerHTML) kapan saja: pastikan row
     // masih ada (di host antrian bila sudah muncul) + badge jadi anak pertama.
     if (!document.getElementById(ROW_ID)) mount(false);
     paintAll();
-  }, 50);
+  }, 120);
+}
+
+/**
+ * Target observer dipersempit ke #ext-antrian-fieldset bila ada (badge hanya
+ * perlu dipulihkan saat fieldset/bar di-render ulang di dalamnya); fallback
+ * body hanya selama fieldset belum ada. Dipindah begitu fieldset muncul:
+ * disconnect target lama lalu observe yang baru (satu instance, tanpa dobel).
+ */
+function retargetObserver(): void {
+  if (!observer) return;
+  try {
+    const fieldset = document.getElementById('ext-antrian-fieldset');
+    const target = fieldset ?? document.body;
+    if (!target || observerEl === target) return;
+    observer.disconnect();
+    observer.observe(target, { childList: true, subtree: true });
+    observerEl = target;
+  } catch {
+    /* DOM stub (unit test) */
+  }
 }
 
 /**
@@ -898,13 +1110,17 @@ function start(): void {
   }
 
   // Observer: pulihkan badge setelah renderActionBar menimpa innerHTML bar.
+  // Target awal dipersempit retargetObserver(): fieldset bila sudah ada,
+  // else body — lalu dipindah ke fieldset begitu fieldset muncul.
   try {
     if (typeof MutationObserver !== 'undefined' && document.body) {
       observer = new MutationObserver(() => scheduleObservePaint(gen));
-      observer.observe(document.body, { childList: true, subtree: true });
+      observerEl = null;
+      retargetObserver();
     }
   } catch {
     observer = null;
+    observerEl = null;
   }
 
   // Section antrian bisa muncul belakangan — coba berkala (pola cpptReader):
@@ -920,6 +1136,7 @@ function start(): void {
     } catch {
       ok = false;
     }
+    retargetObserver();
     if (ok || attempts >= 20) return;
     window.setTimeout(tick, 500);
   };
@@ -947,6 +1164,7 @@ function stop(): void {
   }
   observer?.disconnect();
   observer = null;
+  observerEl = null;
   centralCache = null;
   centralFetchedFor = '';
   centralInflightFor = '';
