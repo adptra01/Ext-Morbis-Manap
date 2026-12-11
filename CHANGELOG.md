@@ -16,16 +16,19 @@
 
 ### 🐛 fix
 
+- **farmasi** — tampilkan mark pada cetak copy resep (`235b152`)
 - **penerimaan** — hapus pengubahan tombol No. Antrian menjadi Cetak Kembali (`ff0bac8`)
 
 ### 📝 docs
 
+- update changelog (`f56629c`)
 - **mark** — dokumentasikan kendala login MORBIS dari client HTTP (`9fa508c`)
 - update changelog (`1327201`)
 - update changelog (`3a798b1`)
 
 ### 🧹 chore
 
+- rebuild dist untuk versi 1.5.364 (`77f58f2`)
 - rebuild dist untuk versi 1.5.363 (`70bfbb4`)
 - rebuild dist untuk versi 1.5.361 (`146911e`)
 - rebuild dist (mark Anamnesa & Billing) (`f1d5bf6`)
@@ -2525,4 +2528,4 @@
 
 - first commit (`a943d05`)
 
-<!-- changelog-upto: 70bfbb4ed6eaae462e1d649844090d92be4aa2ec -->
+<!-- changelog-upto: 77f58f210a0f162b5fd57c4855538d67ebf990d5 -->
