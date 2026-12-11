@@ -11,14 +11,22 @@
 
 ### ✨ feat
 
+- **farmasi** — tambah mark farmasi PRB/Iter di detail resep (`7014fa0`)
 - **mark** — tambah mark Anamnesa & Billing (`6304d22`)
+
+### 🐛 fix
+
+- **penerimaan** — hapus pengubahan tombol No. Antrian menjadi Cetak Kembali (`ff0bac8`)
 
 ### 📝 docs
 
+- **mark** — dokumentasikan kendala login MORBIS dari client HTTP (`9fa508c`)
+- update changelog (`1327201`)
 - update changelog (`3a798b1`)
 
 ### 🧹 chore
 
+- rebuild dist untuk versi 1.5.363 (`70bfbb4`)
 - rebuild dist untuk versi 1.5.361 (`146911e`)
 - rebuild dist (mark Anamnesa & Billing) (`f1d5bf6`)
 
@@ -2517,4 +2525,4 @@
 
 - first commit (`a943d05`)
 
-<!-- changelog-upto: 146911e9042abc36c5d1f1dbda8ee1c8a1b1bf04 -->
+<!-- changelog-upto: 70bfbb4ed6eaae462e1d649844090d92be4aa2ec -->
