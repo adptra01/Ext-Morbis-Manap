@@ -36,7 +36,7 @@ Fitur Mark M-KLAIM adalah sistem penanda kunjungan pasien di halaman M-KLAIM: **
 
 - Engine generik satu untuk 7 mark: `src/features/mKlaimMarks.ts` (state per slug, tombol legacy per baris/footer, refresh pusat).
 - Penyimpanan lokal per mark: `src/features/shared/markStorage.ts` (`localStorage` halaman, key `morbis_mark_{slug}_markers` + tombstone unmark `morbis_mark_{slug}_unmarks`).
-- Antrean tulis tahan-offline: `src/features/shared/markOutbox.ts` + pengirim SW `src/features/shared/markOutboxFlush.ts` (khusus 7 mark generik).
+- Antrean tulis tahan-offline: `src/features/shared/markOutbox.ts` + pengirim SW `src/features/shared/markOutboxFlush.ts` (melayani 7 mark generik casemix **dan** mark farmasi `farmasi-prb`/`farmasi-iter1`/`farmasi-iter2` — endpoint toggle dipilih dari slug: farmasi-* ke `/api/farmasi/mark/*`, sisanya ke `/api/casemix/mark/*`).
 - Klien HTTP generik: `src/features/shared/markApi.ts` (toggle/list/export per slug).
 - UI bar terpadu: `src/features/shared/mKlaimMarkBar.ts` (satu popover untuk 10 mark; tombol lama tetap di DOM sebagai backend).
 - Hint otomatis: `src/features/shared/markHints.ts` (helper murni, hanya readmisi & pulang-sendiri).
@@ -97,7 +97,7 @@ Klik popover/tombol legacy
 - Pemicu flush: pesan `MARKS_FLUSH` dari halaman (latensi klik), alarm heartbeat 1 menit, `onInstalled`/`onStartup`, dan langkah pertama daily job 09:00 (`src/background.ts`, `src/features/shared/markOutboxFlush.ts`).
 - Kirim ulang manual: klik chip merah `failed` mengirim event `ext:marks-outbox-retry` → `retryAll()` mereset status gagal untuk dicoba lagi. Intent tidak diubah.
 
-> Cakupan penting: alur outbox di atas **hanya untuk 7 mark generik**. Tiga mark khusus (pre-op, telaah, partial) memakai engine dan sinkronisasinya sendiri (`togglePreOpCentral`/`toggleTelaahCentral`/`togglePartialCentral` ke endpoint masing-masing, plus backfill/sync per mark) — bukan `markOutbox`.
+> Cakupan penting: di antara mark M-KLAIM, alur outbox di atas **hanya untuk 7 mark generik** (mark farmasi resep juga memakai `markOutbox`/`markOutboxFlush`, dengan endpoint `/api/farmasi/mark/*` — lihat `farmasi-marks.md`). Tiga mark khusus (pre-op, telaah, partial) memakai engine dan sinkronisasinya sendiri (`togglePreOpCentral`/`toggleTelaahCentral`/`togglePartialCentral` ke endpoint masing-masing, plus backfill/sync per mark) — bukan `markOutbox`.
 
 ### Alur Baca — 7 mark generik (list batch + cache seed + daily prefetch)
 
@@ -168,9 +168,9 @@ Satu kunci konfigurasi gabungan untuk kesepuluh mark (default di `src/background
 
 Ekstensi hanya menyimpan sisi klien; kebenaran pusat ada di repo server reports-app:
 
-- **Route generik**: `routes/api.php:126-128` — `POST mark/{jenis}/toggle`, `GET mark/{jenis}/list`, `GET mark/{jenis}/export`, masing-masing dengan batasan `where('jenis', 'labor|radiologi|batal-berobat|readmisi|pulang-sendiri|anamnesa|billing')` (tepat 7 slug generik).
+- **Route generik** (`routes/api.php`, grup `/api/casemix`): `POST /api/casemix/mark/{jenis}/toggle`, `GET /api/casemix/mark/{jenis}/list`, `GET /api/casemix/mark/{jenis}/export`, masing-masing dibatasi `{jenis}` pada tepat 7 slug generik (`labor|radiologi|batal-berobat|readmisi|pulang-sendiri|anamnesa|billing`, sumbernya `CasemixMark::JENIS`).
 - **Controller generik**: `CasemixMarkController` dengan konstanta `JENIS` berisi 7 slug yang sama — toggle (tulis/hapus baris `CasemixMark` per jenis+id_visit), list batch (maks. 500 id), dan export rentang tanggal. Toggle hanya menimpa field identitas yang non-kosong, jadi kiriman parsial tidak menghapus data baik.
-- **Mark khusus**: route terpisah di `routes/api.php` — pre-op `:108-110`, telaah-berkas `:116-118`, partial-berkas `:120-122` (di file yang sama; `:111-113` adalah route revisi BPJS, bukan mark), masing-masing dengan controller sendiri.
+- **Mark khusus**: route terpisah di `routes/api.php` dengan prefix sendiri — `/api/casemix/pre-op/*`, `/api/casemix/telaah-berkas/*`, `/api/casemix/partial-berkas/*` (masing-masing toggle/list/export), dengan controller sendiri. `/api/casemix/revisions*` di grup yang sama adalah route revisi klaim BPJS, bukan mark.
 - **Laporan & admin**: `CasemixMarkAdminController` menggabungkan kesepuluh jenis (`ALL_JENIS` = pre-op, telaah, partial + 7 `GENERIC_JENIS`) ke satu panel admin; halaman laporan/admin membaca field identitas (`norm`, `nama`, `no_reg`, `visit_datetime`, `poli`, `user`, `marked_at`) yang dikirim toggle ekstensi lewat endpoint list/export.
 - **Auto-mark server (terpisah dari hint ekstensi)**: `CasemixAutoMarkService` di server juga dapat menulis mark `readmisi` dan `pulang-sendiri` sebagai user `auto-casemix`; unmark manual user atas mark otomatis dicatat sebagai dismissal. Mark hasil auto-job ini diterima ekstensi sebagai mark pusat biasa lewat batch list — berbeda dari chip hint dashed di UI, yang tidak pernah menjadi mark.
 

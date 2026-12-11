@@ -17,6 +17,7 @@ const FEATURE_FILES = [
   'src/features/consultationEnhancer.ts',
   'src/features/penerimaan_resep/main.ts',
   'src/features/doctorFilterPersistence.ts',
+  'src/features/farmasiMarks.ts',
   // NOTE: billingFilterPersistence.ts sumber dipertahankan (arsip/selarasan),
   // tapi TIDAK lagi di-build/load. Id 'billingFilterPersistence' pada
   // billing-verifikasi kini didaftarkan oleh filterPersistence.ts UNIVERSAL
@@ -321,6 +322,18 @@ const EXPECTED_MATRIX = [
     run: ['billingFilterPersistence'],
     skip: ['filterPersistence', 'doctorFilterPersistence'],
   },
+  // farmasiMarks: dropdown mark farmasi di halaman detail/edit resep +
+  // halaman cetak copy resep (match.oneOf pathname/prefix di farmasiMarks.ts).
+  {
+    url: '/inventory/resep/penerimaan/detail',
+    run: ['farmasiMarks'],
+    skip: ['filterPersistence', 'scrollButtons'],
+  },
+  {
+    url: '/all-cetak/resep/cetak-copy-resep',
+    run: ['farmasiMarks'],
+    skip: ['filterPersistence', 'scrollButtons'],
+  },
 ];
 
 async function main() {
@@ -337,11 +350,16 @@ async function main() {
     if (!existsSync(fp)) continue;
     const src = readFileSync(fp, 'utf-8');
 
-    // Extract registration blocks (existing brace-counting approach)
-    const re = /(?:\(g\.featureModules as [^)]+\)|g\.featureModules)\.(\w+)\s*=\s*\{/g;
+    // Extract registration blocks (existing brace-counting approach).
+    // Mendukung notasi titik `g.featureModules.xxx = {` DAN bracket literal
+    // `g.featureModules['xxx'] = {` (farmasiMarks). Bracket dinamis
+    // `g.featureModules[cfg.key]` sengaja belum diekstrak (butuh evaluasi
+    // konfigurasi, bukan literal).
+    const re =
+      /(?:\(g\.featureModules as [^)]+\)|g\.featureModules)(?:\.(\w+)|\[\s*['"]([^'"]+)['"]\s*\])\s*=\s*\{/g;
     let m;
     while ((m = re.exec(src)) !== null) {
-      const key = m[1];
+      const key = m[1] ?? m[2];
       const block = extractBlock(src, m.index + m[0].length);
 
       const idMatch = block.match(/(?:^|,|\n)\s*id\s*:\s*['"]([^'"]+)['"]/);

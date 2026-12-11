@@ -22,6 +22,12 @@ Farmasi display system terdiri dari **5 komponen** yang saling tergantung. Sebel
 | `antrianFarmasiOperator.ts` | `setInterval(render, 2000)` render loop tanpa cleanup                           | Module-level ref → clear on unload                           | ✅ DONE |
 | `penerimaanAntrolCetak.ts`  | `setInterval(hideNoAntrianColumn, 3000)` + `setInterval(sweepCetakUlang, 4000)` | Simpan 2 refs → clear on unload                              | ✅ DONE |
 
+> **Koreksi status terkini (2026-12-11):** kedua interval itu sudah tidak ada di
+> kode. `sweepCetakUlang` dihapus di commit `ff0bac81` dan `hideNoAntrianColumn`
+> juga sudah tidak ada di `src/features/penerimaanAntrolCetak.ts` (grep 0 hasil).
+> Baris tabel di atas adalah catatan historis perbaikan v1.2.2, bukan status kode
+> sekarang.
+
 ### Root Cause Sisa (Infrastructure — Butuh Action IT/Server Admin)
 
 | #   | Masalah                                                                             | Dampak                                           | Severity  | Priority |

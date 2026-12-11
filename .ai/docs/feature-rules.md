@@ -120,7 +120,7 @@ Jika menambah field ke `FeatureMatch` atau mengubah pipeline evaluator, perbarui
 npm run audit
 ```
 
-Pastikan 100/100 regression PASS dan 0 legacy gates.
+Pastikan 132/132 regression PASS dan 0 legacy gates.
 
 ### Rule A6 — FeatureMatch fields punya urutan evaluasi
 

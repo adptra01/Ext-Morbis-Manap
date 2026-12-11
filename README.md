@@ -14,7 +14,7 @@ src/                   KODE SUMBER fitur (144 file)  → build → dist/
 dist/                  HASIL BUILD produksi (di-commit; dipakai CI & CRX)
 icons/ rules/          Statis; rules/rules.json disalin build ke dist/
 scripts/ build.mjs     Build (esbuild+vite), pack.mjs (CRX), deploy.mjs
-tests/                 Test suite: unit (vitest, 400 test) + e2e (playwright) + fixtures
+tests/                 Test suite: unit (vitest) + e2e (playwright) + fixtures
 deploy/                Installer Windows (.reg/.bat) + update.xml (auto-update)
 docs/                  GitHub Pages: index.html, privacy.html, SOP, dokumentasi
 dev/                   Perkakas dev NON-extension: mcp-servers/, tool/, tts_service.py

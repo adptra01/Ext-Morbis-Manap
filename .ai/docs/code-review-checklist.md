@@ -31,7 +31,7 @@ Gunakan checklist ini untuk setiap PR yang melibatkan perubahan pada feature ext
 ## Regression
 
 - [ ] Regression matrix di-update jika match config berubah
-- [ ] `npm run audit` PASS (100/100)
+- [ ] `npm run audit` PASS (132/132)
 - [ ] Tidak ada dead features (feature yang tidak match URL manapun)
 
 ## Build & Test
