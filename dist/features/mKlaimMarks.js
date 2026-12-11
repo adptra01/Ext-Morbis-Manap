@@ -2199,6 +2199,22 @@ var __morbis_feature = (() => {
       configKey: "mKlaimMarks"
     },
     {
+      key: "anamnesa",
+      label: "Anamnesa",
+      badge: "ANAMNESA",
+      button: 'button.ext-mk-btn[data-ext-mk="anamnesa"]',
+      stateAttr: "data-ext-mk-marked",
+      configKey: "mKlaimMarks"
+    },
+    {
+      key: "billing",
+      label: "Billing",
+      badge: "BILLING",
+      button: 'button.ext-mk-btn[data-ext-mk="billing"]',
+      stateAttr: "data-ext-mk-marked",
+      configKey: "mKlaimMarks"
+    },
+    {
       key: "pre-op",
       label: "Pre-op",
       badge: "PRE-OP",
@@ -2259,6 +2275,8 @@ table tbody tr .ext-partial-btn:not(.ext-partial-large),
 .ext-chip[data-type="batal-berobat"] { background:#fee2e2;color:#b91c1c;border:1px solid #fecaca; }
 .ext-chip[data-type="readmisi"]       { background:#ffedd5;color:#c2410c;border:1px solid #fed7aa; }
 .ext-chip[data-type="pulang-sendiri"] { background:#ccfbf1;color:#0f766e;border:1px solid #99f6e4; }
+.ext-chip[data-type="anamnesa"]       { background:#e0e7ff;color:#4338ca;border:1px solid #c7d2fe; }
+.ext-chip[data-type="billing"]        { background:#fce7f3;color:#be185d;border:1px solid #fbcfe8; }
 .ext-chip.hint { border-style:dashed !important; opacity:.8; }
 /* Status antrean kirim: belum terkirim = putus-putus, ditolak = merah. */
 .ext-chip[data-outbox="pending"] { border-style:dashed; opacity:.9; }
@@ -2285,6 +2303,8 @@ tr.ext-has-marks > td:first-child { box-shadow:inset 3px 0 0 #64748b; }
 .ext-pop-dot[data-type="batal-berobat"] { background:#dc2626; }
 .ext-pop-dot[data-type="readmisi"]       { background:#ea580c; }
 .ext-pop-dot[data-type="pulang-sendiri"] { background:#0d9488; }
+.ext-pop-dot[data-type="anamnesa"]       { background:#4f46e5; }
+.ext-pop-dot[data-type="billing"]        { background:#db2777; }
 .ext-pop-dot[data-type="pre-op"]        { background:#7c3aed; }
 .ext-pop-dot[data-type="telaah"]        { background:#16a34a; }
 .ext-pop-dot[data-type="partial"]       { background:#64748b; }
@@ -3181,6 +3201,12 @@ body.ext-detail-marks button.ext-preop-btn.ext-preop-large { display:none !impor
     return year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
   }
 
+  // src/features/shared/markOutboxFlush.ts
+  init_casemixApi();
+
+  // src/features/shared/dailyJob.ts
+  var MARK_CACHE_PREFIX = "morbis_mark_cache_";
+
   // src/features/mKlaimTelaah.ts
   init_telaahApi();
 
@@ -3918,6 +3944,24 @@ body.ext-detail-marks button.ext-preop-btn.ext-preop-large { display:none !impor
       color: "#0d9488",
       border: "#99f6e4",
       bg: "#ccfbf1"
+    },
+    {
+      key: "anamnesaMarker",
+      mark: "anamnesa",
+      label: "Anamnesa",
+      badge: "ANAMNESA",
+      color: "#4338ca",
+      border: "#c7d2fe",
+      bg: "#e0e7ff"
+    },
+    {
+      key: "billingMarker",
+      mark: "billing",
+      label: "Billing",
+      badge: "BILLING",
+      color: "#be185d",
+      border: "#fbcfe8",
+      bg: "#fce7f3"
     }
   ];
   var cssInjected = false;
@@ -4339,7 +4383,7 @@ body.ext-detail-marks button.ext-preop-btn.ext-preop-large { display:none !impor
   }
   async function seedFromCache(rt) {
     try {
-      const key2 = "morbis_mark_cache_" + rt.cfg.mark;
+      const key2 = MARK_CACHE_PREFIX + rt.cfg.mark;
       const raw = await chrome.storage.local.get(key2);
       const cache = raw[key2];
       if (!cache || typeof cache.at !== "number" || !Array.isArray(cache.ids)) return;

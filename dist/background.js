@@ -536,7 +536,9 @@ var __morbis_bg = (() => {
     "radiologi",
     "batal-berobat",
     "readmisi",
-    "pulang-sendiri"
+    "pulang-sendiri",
+    "anamnesa",
+    "billing"
   ];
   var DAILY_LAST_KEY = "morbis_daily_last";
   var MARK_CACHE_PREFIX = "morbis_mark_cache_";
@@ -891,7 +893,7 @@ var __morbis_bg = (() => {
         enabled: true,
         allowedRoles: ["casemix", "admin"],
         name: "Mark M-KLAIM",
-        description: "Tandai pasien (Pre-op, Telaah, Partial, Labor, Radiologi, Batal, Readmisi, Pulang Sendiri) di list + footer klaim, sinkron lintas-PC"
+        description: "Tandai pasien (Pre-op, Telaah, Partial, Labor, Radiologi, Batal, Readmisi, Pulang Sendiri, Anamnesa, Billing) di list + footer klaim, sinkron lintas-PC"
       },
       mKlaimVerifLog: {
         enabled: true,
@@ -1132,7 +1134,9 @@ var __morbis_bg = (() => {
               "radiologiMarker",
               "batalBerobatMarker",
               "readmisiMarker",
-              "pulangSendiriMarker"
+              "pulangSendiriMarker",
+              "anamnesaMarker",
+              "billingMarker"
             ]);
             const raw = validated.key;
             const key = MARK_KEYS.has(raw) ? "mKlaimMarks" : raw;

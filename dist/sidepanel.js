@@ -1,4 +1,4 @@
-import { C as __toESM, S as require_react, _ as RotateCcw, a as SelectTrigger, b as createLucideIcon, c as Switch, d as ErrorBoundary, f as require_jsx_runtime, g as Search, h as X, i as SelectItem, l as Button, m as sendMessage, n as Select, o as SelectValue, p as MessageTypes, r as SelectContent, s as Input, t as getVersionBadge, u as cn, v as RefreshCw, x as require_client, y as Plus } from "./chunks/version-Bt8xD-sl.js";
+import { C as __toESM, S as require_react, _ as RotateCcw, a as SelectTrigger, b as createLucideIcon, c as Switch, d as ErrorBoundary, f as require_jsx_runtime, g as Search, h as X, i as SelectItem, l as Button, m as sendMessage, n as Select, o as SelectValue, p as MessageTypes, r as SelectContent, s as Input, t as getVersionBadge, u as cn, v as RefreshCw, x as require_client, y as Plus } from "./chunks/version-DBYwkU9E.js";
 //#region node_modules/lucide-react/dist/esm/icons/check.mjs
 /**
 * @license lucide-react v1.49.0 - ISC
@@ -2056,8 +2056,8 @@ var FALLBACK_FEATURES = [
 	},
 	{
 		key: "mKlaimMarks",
-		name: "Mark M-KLAIM (Pre-op, Telaah, Partial, Labor, Radiologi, Batal)",
-		desc: "Mark M-KLAIM — tandai pasien Pre-op/Telaah/Partial/Labor/Radiologi/Batal di list + footer klaim, sinkron lintas-PC",
+		name: "Mark M-KLAIM (Pre-op, Telaah, Partial, Labor, Radiologi, Batal, Readmisi, Pulang Sendiri, Anamnesa, Billing)",
+		desc: "Mark M-KLAIM — tandai pasien Pre-op/Telaah/Partial/Labor/Radiologi/Batal/Readmisi/Pulang Sendiri/Anamnesa/Billing di list + footer klaim, sinkron lintas-PC",
 		roles: ["casemix", "admin"]
 	},
 	{
