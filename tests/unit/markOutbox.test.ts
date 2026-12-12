@@ -23,6 +23,7 @@ import {
   retryAll,
   retryOne,
   statesByMark,
+  updateInfo,
   OUTBOX_BACKOFF_MS,
   type OutboxArea,
 } from '../../src/features/shared/markOutbox.js';
@@ -88,6 +89,54 @@ describe('markOutbox — antrean durable mark M-KLAIM', () => {
     expect(await readEntry('labor', '1', area)).toBeNull();
     await discard('labor', '2', area);
     expect(await listAll(area)).toHaveLength(0);
+  });
+
+  it('updateInfo menggabungkan info tanpa mengubah intent/backoff (ACK berjalan tetap sah)', async () => {
+    const area = memoryOutboxArea();
+    const sent = await enqueue('farmasi-prb', 'R1', true, { norm: 'A', user: 'U' }, area, 1000);
+    await fail('farmasi-prb', 'R1', 500, 'server error', area, 2000);
+    const before = (await readEntry('farmasi-prb', 'R1', area))!;
+    expect(await updateInfo('farmasi-prb', 'R1', { nama: 'B', poli: 'RAWAT JALAN' }, area)).toBe(
+      true,
+    );
+    const after = (await readEntry('farmasi-prb', 'R1', area))!;
+    // Field baru masuk, field lama dipertahankan.
+    expect(after.info).toEqual({ norm: 'A', user: 'U', nama: 'B', poli: 'RAWAT JALAN' });
+    // Semua field intent/backoff TIDAK berubah → ackIfUnchanged tetap menerima.
+    expect(after.at).toBe(before.at);
+    expect(after.marked).toBe(before.marked);
+    expect(after.tries).toBe(before.tries);
+    expect(after.nextAt).toBe(before.nextAt);
+    expect(after.failed).toBe(before.failed);
+    expect(after.failedAt).toBe(before.failedAt);
+    expect(after.lastStatus).toBe(before.lastStatus);
+    expect(await ackIfUnchanged(sent, area)).toBe(true);
+  });
+
+  it('updateInfo setelah entry di-ACK/dibuang → false, tidak membuat entry baru', async () => {
+    const area = memoryOutboxArea();
+    await enqueue('farmasi-prb', 'R2', true, {}, area, 0);
+    await ack('farmasi-prb', 'R2', area);
+    expect(await updateInfo('farmasi-prb', 'R2', { norm: 'X' }, area)).toBe(false);
+    expect(await readEntry('farmasi-prb', 'R2', area)).toBeNull();
+
+    await enqueue('farmasi-prb', 'R3', true, {}, area, 0);
+    await discard('farmasi-prb', 'R3', area);
+    expect(await updateInfo('farmasi-prb', 'R3', { nama: 'Y' }, area)).toBe(false);
+    expect(await readEntry('farmasi-prb', 'R3', area)).toBeNull();
+    expect(await listAll(area)).toHaveLength(0);
+  });
+
+  it('updateInfo dengan info kosong/spasi tidak menghapus field lama', async () => {
+    const area = memoryOutboxArea();
+    await enqueue('farmasi-prb', 'R4', true, { norm: '001', nama: 'SITI' }, area, 0);
+    expect(await updateInfo('farmasi-prb', 'R4', { norm: '   ', nama: '', poli: '  ' }, area)).toBe(
+      true,
+    );
+    expect((await readEntry('farmasi-prb', 'R4', area))?.info).toEqual({
+      norm: '001',
+      nama: 'SITI',
+    });
   });
 
   it('ACK dari respons lama tidak menghapus klik yang lebih baru', async () => {

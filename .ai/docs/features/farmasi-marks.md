@@ -13,11 +13,11 @@ Fitur Mark Farmasi menempelkan **satu** penanda pada resep di halaman detail/edi
 
 ## Daftar 3 Mark
 
-| # | Slug | Label | Badge | Endpoint toggle server |
-| --- | --- | --- | --- | --- |
-| 1 | `farmasi-prb` | PRB | PRB | `POST /api/farmasi/mark/farmasi-prb/toggle` |
-| 2 | `farmasi-iter1` | Iter 1x | ITER 1X | `POST /api/farmasi/mark/farmasi-iter1/toggle` |
-| 3 | `farmasi-iter2` | Iter 2x | ITER 2X | `POST /api/farmasi/mark/farmasi-iter2/toggle` |
+| #   | Slug            | Label   | Badge   | Endpoint toggle server                        |
+| --- | --------------- | ------- | ------- | --------------------------------------------- |
+| 1   | `farmasi-prb`   | PRB     | PRB     | `POST /api/farmasi/mark/farmasi-prb/toggle`   |
+| 2   | `farmasi-iter1` | Iter 1x | ITER 1X | `POST /api/farmasi/mark/farmasi-iter1/toggle` |
+| 3   | `farmasi-iter2` | Iter 2x | ITER 2X | `POST /api/farmasi/mark/farmasi-iter2/toggle` |
 
 - Slug dan label adalah rumah tunggal `FARMASI_MARK_SLUGS` / `FARMASI_MARK_LABELS` di `src/features/shared/farmasiMarkApi.ts`; `farmasiMarks.ts` dan `farmasiPrintMark.ts` meng-import-nya (tidak mendefinisikan ulang).
 - Urutan slug = urutan prioritas bila data basi memuat lebih dari satu mark: `farmasi-prb` > `farmasi-iter1` > `farmasi-iter2` (`FARMASI_SLUGS`, `activeSlugFromPresence`).
@@ -28,10 +28,10 @@ Fitur Mark Farmasi menempelkan **satu** penanda pada resep di halaman detail/edi
 **Teknologi Utama:**
 
 - Engine fitur: `src/features/farmasiMarks.ts` (mount dropdown, state per resep, refresh pusat, badge, drop cetak).
-- Kontrak API & konstanta bersama: `src/features/shared/farmasiMarkApi.ts` (slug/label, path, `fetchFarmasiMarkBatch`, `farmasiMarkToggleRequest`).
+- Kontrak API & konstanta bersama: `src/features/shared/farmasiMarkApi.ts` (slug/label, path, `fetchFarmasiMarkBatch`, `fetchFarmasiMarkMapForIds`, `farmasiMarkToggleRequest`).
 - Penyimpanan lokal: `src/features/shared/markStorage.ts` (`localStorage` halaman, key `morbis_mark_{slug}_markers` + tombstone unmark `morbis_mark_{slug}_unmarks`) — dibagi dengan mark M-KLAIM.
 - Antrean tulis tahan-offline: `src/features/shared/markOutbox.ts` + pengirim SW `src/features/shared/markOutboxFlush.ts` (memilih endpoint dari slug: `farmasi-*` → `/api/farmasi/mark/*`, sisanya casemix).
-- Label cetak: `src/features/shared/farmasiPrintMark.ts` (`resolveFarmasiMarkLabel`, `farmasiMarkPrintHtml`).
+- Label cetak: `src/features/shared/farmasiPrintMark.ts` (`resolveFarmasiMarkLabel`, `resolveFarmasiMarkLabelForPrint`, `installFarmasiMarkPrintBadge`, `farmasiMarkPrintHtml`).
 
 ## Panduan Penggunaan Langkah demi Langkah
 
@@ -39,7 +39,7 @@ Fitur Mark Farmasi menempelkan **satu** penanda pada resep di halaman detail/edi
 2. Di section **Antrian Farmasi** (atau fieldset "Mark Farmasi" buatan ekstensi bila section itu tidak ada) klik tombol **"Tandai Farmasi ▾"**.
 3. Popover berisi 3 opsi: **PRB**, **Iter 1x**, **Iter 2x**. Pilih satu → tombol berubah menjadi label pilihan dan badge merah muncul sebagai anak pertama bar nomor antrian.
 4. Klik opsi yang sedang aktif (atau buka dropdown lalu klik lagi) untuk **membatalkan** mark.
-5. Badge bergaris putus-putus = belum terkirim ke pusat (menunggu, tahan offline); badge merah putus-putus tebal = gagal masuk antrean, klik opsi lagi untuk coba ulang.
+5. Selama mark belum ter-ACK pusat, tombol/badge menampilkan cincin berputar (`data-ext-farmasi-outbox="pending"`, `aria-busy="true"`); badge merah putus-putus tebal = gagal masuk antrean, klik opsi lagi untuk coba ulang. Cincin hilang otomatis begitu service worker meng-ACK entry outbox.
 
 ## Analisis Kode
 
@@ -49,7 +49,7 @@ Fitur Mark Farmasi menempelkan **satu** penanda pada resep di halaman detail/edi
 
 - Memasang listener global (klik luar & Escape menutup popover, resize menghitung ulang posisi) dan `MutationObserver` untuk memulihkan badge setelah bar antrian di-render ulang via `innerHTML` (paint idempotent, di-debounce 120 ms).
 - Host diutamakan `#ext-antrian-fieldset` (dibuat `penjualanResepAntrian`/`farmasiAntrolShift`, bisa muncul belakangan); 6 tick pertama (~3 detik) hanya menempel ke section antrian, setelah itu membuat fieldset sendiri (`ownHost()`) di `td` berisi `fieldset#perhatian` → `form` → panel → fixed di body.
-- Halaman copy resep (`/all-cetak/resep/cetak-copy-resep`) adalah cabang khusus: hanya menyisipkan badge cetak, tanpa dropdown/observer (`runCopyPrint()`).
+- Halaman copy resep (`/all-cetak/resep/cetak-copy-resep`) adalah cabang khusus: hanya menyisipkan badge cetak, tanpa dropdown/observer (`runCopyPrint()`). Badge lokal dipasang sinkron, lalu diperbarui dari pusat (multi-id, timeout 3 dtk) dan ditegaskan lagi saat `beforeprint`; badge cermin yang sudah tidak ada di pusat dilepas.
 
 **`resolveResepId()`**
 
@@ -59,7 +59,8 @@ Fitur Mark Farmasi menempelkan **satu** penanda pada resep di halaman detail/edi
 
 - Hitung kehadiran efektif (lokal + pusat + tombstone, `resolveMark`), tentukan status berikutnya (`toggleExclusivePresence` → `nextActiveSlug`).
 - **Lokal dulu (sinkron):** `setMark` untuk yang dipilih + `clearUnmark`; `removeMark` untuk slug lain yang sebelumnya aktif. Lalu `paintAll()` dan `closePopover()`.
-- **Baru antrekan:** `enqueue(slug, resepId, marked, payload)` ke outbox (payload identitas best-effort: `norm`, `nama`, `user` dari `#userpanel`). Kegagalan enqueue tidak ditelan diam — status `failed` tampil di tombol/badge (`settledOutboxStatus`).
+- **Antrekan segera dari DOM:** `enqueue(slug, resepId, marked, payload)` langsung memakai `norm`/`nama`/`user` yang sudah terbaca di DOM — tanpa menunggu envelope pasien. `fetchPasienInfo` menyusul di latar (timeout 5 dtk) dan identitasnya ditulis lewat `updateInfo` tanpa mengubah intent/`tries`; bila DOM kosong, flush ditunda sampai info selesai agar baris baru tidak lahir dengan identitas kosong permanen.
+- **Status dari isi outbox:** `readEntry` per slug menentukan `pending` (entry masih ada, belum di-ACK SW) / `failed` / `null`; `outboxFailedResepId` menjaga failed enqueue tetap tampil sampai enqueue berikutnya sukses, dan `outboxStatusResepId` mencegah status resep lama menempel setelah navigasi SPA. UI diperbarui lewat `subscribeOutbox`, event `online`, dan refresh ber-sequence.
 
 **`refreshCentral(resepId)` / `applyCentralForResep(...)`**
 
@@ -80,7 +81,7 @@ Klik opsi popover
 ```
 
 - Satu key antrean per `(slug, resep_id)`; intent terbaru menang, ACK kondisional (`ackIfUnchanged`).
-- Pemicu flush: pesan `MARKS_FLUSH` dari halaman (debounce 3 detik), alarm heartbeat 1 menit, `onInstalled`/`onStartup`, dan langkah pertama daily job 09:00 (`src/background.ts`, `markOutboxFlush.ts`).
+- Pemicu flush: pesan `MARKS_FLUSH` dari halaman (debounce 1 detik), event `online`, alarm heartbeat 1 menit, `onInstalled`/`onStartup`, dan langkah pertama daily job 09:00 (`src/background.ts`, `markOutboxFlush.ts`).
 - Body toggle: `resep_id`, `marked`, `norm`, `nama`, `user` (`farmasiMarkToggleRequest`).
 
 ### Alur Baca (kontrak offline `null`)
@@ -90,8 +91,8 @@ Klik opsi popover
 
 ### Cetak
 
-- **Resep asli** (`src/features/resepAsliPrint.ts`) dan **telaah resep** (`src/features/telaahResepPrint.ts`): `farmasiMarkPrintHtml(resolveFarmasiMarkLabel(resepId))` disisipkan setelah header. Tanpa mark → string kosong, HTML cetak identik seperti sebelumnya. Bila satu resep ter-mark di beberapa slug, entri `markedAt` terbaru menang; seri → prioritas PRB > Iter 1x > Iter 2x (`farmasiPrintMark.ts`).
-- **Copy resep** (dokumen native MORBIS, bukan generate Ext): `body[data-ext-farmasi-mark="<label>"]` disetel engine dan CSS `@media print` menampilkan label merah lewat `body[...]::after`; halaman cetak copy juga menyisipkan badge ke root `.halaman`.
+- **Resep asli** (`src/features/resepAsliPrint.ts`) dan **telaah resep** (`src/features/telaahResepPrint.ts`): label lokal dibaca instan; bila lokal kosong atau semua hit hanya cermin, resolver pusat multi-id berjalan paralel sejak awal `apply()` dengan batas 3 dtk. Badge dipasang setelah header; safety-net 8 dtk menambah/menghapus badge bila jawaban pusat datang terlambat, dan `beforeprint` membaca lokal sinkron lalu memasang atau melepas badge agar cetak tidak pernah menunggu jaringan. Tanpa mark → tidak ada elemen tambahan, HTML cetak identik seperti sebelumnya. Bila satu resep ter-mark di beberapa slug, entri `markedAt` terbaru menang; seri → prioritas PRB > Iter 1x > Iter 2x (`farmasiPrintMark.ts`).
+- **Copy resep** (dokumen native MORBIS): badge merah disisipkan `farmasiPrintMark` ke root `.halaman` (fallback `body`) — lokal instan, lalu pusat multi-id 3 dtk; `beforeprint` menegaskan label lokal terbaru dan badge cermin yang sudah tidak ada di pusat dilepas.
 
 ## Opsi Konfigurasi
 
@@ -128,7 +129,7 @@ Satu kunci `farmasiMarks` di `src/background.ts` (default):
 - Eksklusivitas satu mark per resep **diurus klien** (unmark slug lama + mark slug baru). Server tidak menghapus slug lain saat toggle `true`; bila dua PC menulis slug berbeda, server bisa menyimpan >1 baris untuk satu resep dan laporan menampilkan yang terbaru (`marked_at`).
 - Mark pusat dari PC lain baru terlihat setelah refresh pusat saat halaman dibuka (tidak ada polling berkala di halaman detail).
 - Umur mark lokal di `markStorage` 30 hari (TTL dibaca saat load); tombstone unmark juga 30 hari bila tidak direkonsiliasi lebih dulu.
-- Badge/`body[data-ext-farmasi-mark]` mengikuti satu mark aktif; tidak ada ringkasan multi-mark di UI.
+- Badge mengikuti satu mark aktif; tidak ada ringkasan multi-mark di UI.
 
 ## Dependensi Server (reports-app)
 
@@ -141,28 +142,28 @@ Ekstensi hanya menyimpan sisi klien; kebenaran pusat ada di repo server reports-
 
 ## File Terkait
 
-| File | Peran |
-| --- | --- |
-| `src/features/farmasiMarks.ts` | Engine: mount dropdown, pilih eksklusif/toggle-off, badge, observer, drop cetak copy resep |
-| `src/features/shared/farmasiMarkApi.ts` | Rumah tunggal slug/label + path + `fetchFarmasiMarkBatch` + `farmasiMarkToggleRequest` |
-| `src/features/shared/farmasiPrintMark.ts` | Label mark untuk cetak resep asli/telaah (`resolveFarmasiMarkLabel`, `farmasiMarkPrintHtml`) |
-| `src/features/shared/markStorage.ts` | Storage lokal per slug + tombstone unmark + resolusi lokal/pusat |
-| `src/features/shared/markOutbox.ts` | Antrean tulis durable di `chrome.storage.local` (enqueue/ack/fail/backoff/retry) |
-| `src/features/shared/markOutboxFlush.ts` | Pengirim antrean di SW; routing endpoint farmasi-* vs casemix |
-| `src/features/resepAsliPrint.ts`, `telaahResepPrint.ts` | Cetak resep asli & telaah menyisipkan label mark |
-| `src/background.ts` | Config `farmasiMarks` (apotek/admin), handler `MARKS_FLUSH`, alarm flush |
-| `src/features/shared/featureGate.ts` | Gerbang toggle/role untuk file fitur yang di-load manifest |
+| File                                                    | Peran                                                                                        |
+| ------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `src/features/farmasiMarks.ts`                          | Engine: mount dropdown, pilih eksklusif/toggle-off, badge, observer, drop cetak copy resep   |
+| `src/features/shared/farmasiMarkApi.ts`                 | Rumah tunggal slug/label + path + `fetchFarmasiMarkBatch` + `farmasiMarkToggleRequest`       |
+| `src/features/shared/farmasiPrintMark.ts`               | Label mark untuk cetak resep asli/telaah (`resolveFarmasiMarkLabel`, `farmasiMarkPrintHtml`) |
+| `src/features/shared/markStorage.ts`                    | Storage lokal per slug + tombstone unmark + resolusi lokal/pusat                             |
+| `src/features/shared/markOutbox.ts`                     | Antrean tulis durable di `chrome.storage.local` (enqueue/ack/fail/backoff/retry)             |
+| `src/features/shared/markOutboxFlush.ts`                | Pengirim antrean di SW; routing endpoint farmasi-* vs casemix                                |
+| `src/features/resepAsliPrint.ts`, `telaahResepPrint.ts` | Cetak resep asli & telaah menyisipkan label mark                                             |
+| `src/background.ts`                                     | Config `farmasiMarks` (apotek/admin), handler `MARKS_FLUSH`, alarm flush                     |
+| `src/features/shared/featureGate.ts`                    | Gerbang toggle/role untuk file fitur yang di-load manifest                                   |
 
 ## Test Terkait
 
-| File test | Yang dipin |
-| --- | --- |
-| `tests/unit/farmasiMarks.test.ts` | Logika murni: label, eksklusivitas/toggle-off, arah dropdown, gabung pusat, status outbox, halaman copy resep, resolve ID |
-| `tests/unit/farmasiMarks.dom.test.ts` | Wiring DOM happy-dom: mount ke fieldset antrian, popover 3 opsi, pilih PRB → storage eksklusif + badge anak pertama bar, klik aktif = toggle off, pusat `null` tidak menghapus mark lokal `fromCentral` |
-| `tests/unit/farmasiMarkApi.test.ts` | Path/konstanta, `hasFarmasiMark`, kontrak `fetchFarmasiMarkBatch` (null bila ada slug gagal), bentuk body toggle |
-| `tests/unit/farmasiPrintMark.test.ts` | Pemilihan label terbaru + tie-break prioritas, HTML print kosong saat tanpa mark |
-| `tests/unit/markOutbox.test.ts`, `markStorage.test.ts` | Primitif outbox (backoff, ACK kondisional) dan storage/tombstone yang dipakai bersama |
-| reports-app `tests/Feature/FarmasiMarkTest.php` | API toggle/list/export, gate, dan kolom MARK_FARMASI laporan (baris terbaru menang) |
+| File test                                              | Yang dipin                                                                                                                                                                                              |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `tests/unit/farmasiMarks.test.ts`                      | Logika murni: label, eksklusivitas/toggle-off, arah dropdown, gabung pusat, status outbox, halaman copy resep, resolve ID                                                                               |
+| `tests/unit/farmasiMarks.dom.test.ts`                  | Wiring DOM happy-dom: mount ke fieldset antrian, popover 3 opsi, pilih PRB → storage eksklusif + badge anak pertama bar, klik aktif = toggle off, pusat `null` tidak menghapus mark lokal `fromCentral` |
+| `tests/unit/farmasiMarkApi.test.ts`                    | Path/konstanta, `hasFarmasiMark`, kontrak `fetchFarmasiMarkBatch` (null bila ada slug gagal), bentuk body toggle                                                                                        |
+| `tests/unit/farmasiPrintMark.test.ts`                  | Pemilihan label terbaru + tie-break prioritas, HTML print kosong saat tanpa mark                                                                                                                        |
+| `tests/unit/markOutbox.test.ts`, `markStorage.test.ts` | Primitif outbox (backoff, ACK kondisional) dan storage/tombstone yang dipakai bersama                                                                                                                   |
+| reports-app `tests/Feature/FarmasiMarkTest.php`        | API toggle/list/export, gate, dan kolom MARK_FARMASI laporan (baris terbaru menang)                                                                                                                     |
 
 ## Contoh Perubahan DOM
 
@@ -170,24 +171,49 @@ Ekstensi hanya menyimpan sisi klien; kebenaran pusat ada di repo server reports-
 <!-- Row fitur di section antrian -->
 <div id="ext-farmasi-mark-row" style="display:flex;...">
   <span id="ext-farmasi-mark-local-badge" class="ext-farmasi-badge" style="display:none"></span>
-  <button id="ext-farmasi-mark-btn" class="btn ext-farmasi-mark-btn active"
-          aria-haspopup="menu" aria-expanded="false">PRB ▾</button>
+  <button
+    id="ext-farmasi-mark-btn"
+    class="btn ext-farmasi-mark-btn active"
+    aria-haspopup="menu"
+    aria-expanded="false"
+  >
+    PRB ▾
+  </button>
 </div>
 
 <!-- Badge di kiri nomor antrian (anak pertama #ext-antrian-bar) -->
 <div id="ext-antrian-bar">
-  <span id="ext-farmasi-mark-badge" class="ext-farmasi-badge"
-        data-ext-farmasi-slug="farmasi-prb">PRB</span>
+  <span id="ext-farmasi-mark-badge" class="ext-farmasi-badge" data-ext-farmasi-slug="farmasi-prb"
+    >PRB</span
+  >
   <!-- nomor antrian, dsb. -->
 </div>
 
 <!-- Popover fixed -->
 <div id="ext-farmasi-mark-popover" role="menu" aria-label="Tandai Farmasi" data-direction="down">
-  <button class="ext-farmasi-pop-item active" data-ext-farmasi-slug="farmasi-prb"
-          role="menuitemradio" aria-checked="true">✓ PRB</button>
-  <button class="ext-farmasi-pop-item" data-ext-farmasi-slug="farmasi-iter1"
-          role="menuitemradio" aria-checked="false">ITER 1X</button>
-  <button class="ext-farmasi-pop-item" data-ext-farmasi-slug="farmasi-iter2"
-          role="menuitemradio" aria-checked="false">ITER 2X</button>
+  <button
+    class="ext-farmasi-pop-item active"
+    data-ext-farmasi-slug="farmasi-prb"
+    role="menuitemradio"
+    aria-checked="true"
+  >
+    ✓ PRB
+  </button>
+  <button
+    class="ext-farmasi-pop-item"
+    data-ext-farmasi-slug="farmasi-iter1"
+    role="menuitemradio"
+    aria-checked="false"
+  >
+    ITER 1X
+  </button>
+  <button
+    class="ext-farmasi-pop-item"
+    data-ext-farmasi-slug="farmasi-iter2"
+    role="menuitemradio"
+    aria-checked="false"
+  >
+    ITER 2X
+  </button>
 </div>
 ```

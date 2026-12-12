@@ -45,6 +45,16 @@ export interface FarmasiMarkListResponse {
   marks?: Record<string, unknown> | null;
 }
 
+/** Satu hit mark pusat: hanya waktu mark yang dipakai halaman cetak. */
+export interface FarmasiMarkCentralHit {
+  markedAt?: number;
+}
+
+/** Peta slug → id resep → hit pusat (hasil fetch multi-id). */
+export type FarmasiMarkCentralMap = Partial<
+  Record<FarmasiMarkSlug, Record<string, FarmasiMarkCentralHit>>
+>;
+
 export function isFarmasiMarkSlug(slug: string): slug is FarmasiMarkSlug {
   return (FARMASI_MARK_SLUGS as readonly string[]).includes(slug);
 }
@@ -56,6 +66,11 @@ export function farmasiMarkPath(slug: string, action: FarmasiMarkAction): string
 
 export function farmasiMarkListPath(slug: string, resepId: string): string {
   return farmasiMarkPath(slug, 'list') + '?ids=' + encodeURIComponent(resepId);
+}
+
+/** Path list banyak id (satu query `ids=id1,id2,...`; server membatasi 500). */
+export function farmasiMarkListPathMany(slug: string, ids: readonly string[]): string {
+  return farmasiMarkPath(slug, 'list') + '?ids=' + encodeURIComponent(ids.join(','));
 }
 
 export function farmasiMarkExportPath(
@@ -116,6 +131,68 @@ export async function fetchFarmasiMarkBatch(
   if (results.some(([, loaded]) => !loaded)) return null;
   const out: Record<string, boolean> = {};
   for (const [slug, , marked] of results) if (marked) out[slug] = true;
+  return out;
+}
+
+/** Batas id per request list multi-id (server lebih longgar: 500). */
+const FARMASI_MARK_LIST_MAX = 100;
+
+/** `marked_at` server "Y-m-d H:i:s" → epoch ms; invalid/non-object → undefined. */
+function parseCentralMarkedAt(value: unknown): number | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+  const raw = (value as { marked_at?: unknown }).marked_at;
+  if (typeof raw !== 'string') return undefined;
+  const text = raw.trim();
+  if (!text) return undefined;
+  // Date.parse tidak wajib menerima pemisah spasi (non-ISO) — ganti ke 'T'.
+  const t = Date.parse(text.includes(' ') ? text.replace(' ', 'T') : text);
+  return Number.isFinite(t) ? t : undefined;
+}
+
+/**
+ * Mark pusat untuk BANYAK resep sekaligus (dipakai halaman cetak yang hanya
+ * punya id, bukan state mark lokal). Satu request per slug (paralel).
+ *
+ * Kontrak offline sama dengan fetchFarmasiMarkBatch: map HANYA dikembalikan
+ * bila ketiga slug berhasil dimuat; ADA slug gagal → null. Id dinormalisasi
+ * (trim, unique, maks 100) dan kosong → null tanpa request. Tidak pernah throw.
+ */
+export async function fetchFarmasiMarkMapForIds(
+  ids: readonly string[],
+  fetcher: typeof fetch = fetch,
+): Promise<FarmasiMarkCentralMap | null> {
+  const list = [...new Set(ids.map((id) => String(id ?? '').trim()).filter(Boolean))].slice(
+    0,
+    FARMASI_MARK_LIST_MAX,
+  );
+  if (!list.length) return null;
+
+  const results = await Promise.all(
+    FARMASI_MARK_SLUGS.map(async (slug) => {
+      let res: FarmasiMarkListResponse | null;
+      try {
+        res = await getJson<FarmasiMarkListResponse>(farmasiMarkListPathMany(slug, list), fetcher);
+      } catch {
+        res = null; // defensif: getJson saat ini tak throw, tapi kontrak null tetap dijaga
+      }
+      const loaded = res !== null && res.ok !== false;
+      return [slug, loaded, res] as const;
+    }),
+  );
+  if (results.some(([, loaded]) => !loaded)) return null;
+
+  const out: FarmasiMarkCentralMap = {};
+  for (const [slug, , res] of results) {
+    const marks = res?.marks;
+    if (!marks || typeof marks !== 'object' || Array.isArray(marks)) continue;
+    const byId: Record<string, FarmasiMarkCentralHit> = {};
+    for (const [id, value] of Object.entries(marks)) {
+      if (!value || typeof value !== 'object' || Array.isArray(value)) continue;
+      const markedAt = parseCentralMarkedAt(value);
+      byId[id] = markedAt === undefined ? {} : { markedAt };
+    }
+    out[slug] = byId;
+  }
   return out;
 }
 

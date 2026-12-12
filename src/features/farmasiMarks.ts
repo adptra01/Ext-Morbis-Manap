@@ -15,8 +15,6 @@
  * mengirim ke pusat dengan retry. Baca pusat saat halaman dimuat lewat
  * fetchFarmasiMarkBatch (shared/farmasiMarkApi) — null/throw = offline, lokal saja.
  *
- * Drop cetak: mark terpilih menyetel `body[data-ext-farmasi-mark="<label>"]`;
- * CSS @media print menampilkan label itu (fixed, merah) di dokumen native.
  * Halaman cetak copy resep (/all-cetak/resep/cetak-copy-resep) adalah cabang
  * khusus di start(): hanya menyisipkan badge label (farmasiPrintMark) ke root
  * cetak `.halaman` — tanpa dropdown/observer (halaman itu TIDAK auto-print;
@@ -41,14 +39,27 @@ import {
   resolveMark,
   forgetMark,
 } from './shared/markStorage.js';
-import { enqueue, pendingIds } from './shared/markOutbox.js';
+import {
+  enqueue,
+  pendingIds,
+  readEntry,
+  subscribeOutbox,
+  updateInfo,
+  type MarkOutboxEntry,
+} from './shared/markOutbox.js';
 import {
   fetchFarmasiMarkBatch,
   FARMASI_MARK_SLUGS,
   FARMASI_MARK_LABELS,
   type FarmasiMarkSlug,
 } from './shared/farmasiMarkApi.js';
-import { resolveFarmasiMarkLabel, farmasiMarkPrintHtml } from './shared/farmasiPrintMark.js';
+import {
+  installFarmasiMarkPrintBadge,
+  removeFarmasiMarkPrintBadge,
+  resolveFarmasiMarkLabel,
+  resolveFarmasiMarkLabelForIds,
+  resolveFarmasiMarkLabelForPrint,
+} from './shared/farmasiPrintMark.js';
 
 /* ── Kontrak slug/label + logika murni (di-unit-test tanpa DOM) ───────────
  * Slug/label di-IMPORT dari rumah tunggal shared/farmasiMarkApi — alias di
@@ -209,14 +220,33 @@ export function decideCentralAction(args: {
 export type FarmasiOutboxStatus = 'pending' | 'failed';
 
 /**
- * Status akhir enqueue dari hasil Promise.allSettled: ADA yang rejected →
- * 'failed'; semua fulfilled (atau tidak ada job) → null (atribut status
- * dihapus). Status 'pending' hanya hidup selama enqueue berjalan.
+ * Deteksi kegagalan ENQUEUE dari hasil Promise.allSettled: ADA yang rejected
+ * → 'failed'; semua fulfilled (atau tidak ada job) → null. Ini bukan status
+ * akhir UI: status sebenarnya ('pending'/'failed'/null) diturunkan dari ISI
+ * outbox lewat outboxStatusFromEntries (+ outboxFailedResepId untuk kegagalan
+ * enqueue yang tidak boleh hilang saat pembacaan kosong).
  */
 export function settledOutboxStatus(
   results: readonly PromiseSettledResult<unknown>[],
 ): FarmasiOutboxStatus | null {
   return results.some((r) => r.status === 'rejected') ? 'failed' : null;
+}
+
+/**
+ * Status antrean yang mencerminkan ISI outbox (bukan cuma hasil sesaat
+ * enqueue): entry failed menang; selain itu pending bila masih ada entry;
+ * tidak ada entry = null (sudah ter-ACK / tidak pernah masuk antrean).
+ */
+export function outboxStatusFromEntries(
+  entries: readonly (MarkOutboxEntry | null)[],
+): FarmasiOutboxStatus | null {
+  let pending = false;
+  for (const entry of entries) {
+    if (!entry) continue;
+    if (entry.failed) return 'failed';
+    pending = true;
+  }
+  return pending ? 'pending' : null;
 }
 
 export interface PasienInfo {
@@ -249,26 +279,6 @@ export function cachedPasienInfo(
   if (!entry || entry.resepId !== resepId) return null;
   if (now - entry.at >= PASIEN_INFO_CACHE_TTL_MS) return null;
   return { norm: entry.norm, nama: entry.nama };
-}
-
-/**
- * Balapan promise asal melawan batas waktu: selesai sebelum batas → nilai
- * asal; timeout ATAU asal menolak → fallback (tidak pernah reject). Handler
- * penolak dipasang pada promise asal SEGERA, jadi rejection telat dari
- * promise yang kalah balapan tidak menjadi unhandled rejection.
- */
-export function withTimeout<T>(source: Promise<T>, ms: number, fallback: T): Promise<T> {
-  const guarded: Promise<T> = source.then(
-    (v) => v,
-    () => fallback,
-  );
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeout = new Promise<T>((resolve) => {
-    timer = setTimeout(() => resolve(fallback), ms);
-  });
-  return Promise.race([guarded, timeout]).finally(() => {
-    if (timer !== undefined) clearTimeout(timer);
-  });
 }
 
 /** Keterangan status antrean untuk title tombol (kosong bila tak ada status). */
@@ -320,10 +330,22 @@ let centralTriedAt = 0;
 const CENTRAL_RETRY_MS = 15000;
 let pasienCache: PasienInfoCacheEntry | null = null;
 let flushRequestedAt = 0;
-/** Status enqueue terakhir yang diketahui: pending selama berjalan, failed
- *  bila ada yang rejected, null bila terakhir sukses/tidak ada. Di-paint
- *  ulang oleh paintAll (paintButton/paintBadges) agar tidak menempel basi. */
+/** Status antrean terakhir yang diketahui, diturunkan dari ISI outbox:
+ *  pending selama entry masih ada (belum di-ACK SW), failed bila ada entry
+ *  failed, null bila antrean untuk resep ini kosong. Di-paint ulang oleh
+ *  paintAll (paintButton/paintBadges) agar tidak menempel basi. */
 let outboxStatus: FarmasiOutboxStatus | null = null;
+/** Resep pemilik outboxStatus. Navigasi SPA antar-resep tanpa reload tidak
+ *  boleh mewarisi status pending/failed milik resep sebelumnya. */
+let outboxStatusResepId: string | null = null;
+/** Resep yang enqueue-nya rejected: failed ini tidak boleh dihapus refresh
+ *  kosong; clear hanya saat enqueue berikutnya sukses (atau stop). */
+let outboxFailedResepId: string | null = null;
+/** Seq guard refreshOutboxStatus: hasil baca lama tidak menimpa hasil baru. */
+let outboxRefreshSeq = 0;
+let outboxUnsubscribe: (() => void) | null = null;
+/** Handler beforeprint halaman copy resep (dilepas di stop). */
+let copyPrintBeforePrint: (() => void) | null = null;
 const OUTBOX_ATTR = 'data-ext-farmasi-outbox';
 
 function el(tag: string, css?: string, text?: string): HTMLElement {
@@ -395,6 +417,20 @@ function ensureCss(): void {
     .ext-farmasi-badge[${OUTBOX_ATTR}="failed"] {
       background:#7f1d1d;border-color:#450a0a;border-style:dashed;
     }
+    /* Spinner status pending: masih menunggu SW meng-ACK (terkirim ke pusat). */
+    @keyframes ext-farmasi-spin { to { transform:rotate(360deg); } }
+    #${BTN_ID}[${OUTBOX_ATTR}="pending"]::after,
+    .ext-farmasi-badge[${OUTBOX_ATTR}="pending"]::after {
+      content:"";display:inline-block;width:9px;height:9px;margin-left:6px;
+      vertical-align:middle;border:2px solid currentColor;border-right-color:transparent;
+      border-radius:50%;animation:ext-farmasi-spin .8s linear infinite;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      #${BTN_ID}[${OUTBOX_ATTR}="pending"]::after,
+      .ext-farmasi-badge[${OUTBOX_ATTR}="pending"]::after {
+        animation:none; /* tetap ada cincin sebagai indikator, tanpa rotasi */
+      }
+    }
     .ext-farmasi-badge {
       display:inline-block;padding:2px 8px;margin-right:6px;vertical-align:middle;
       font-size:11px;font-weight:800;line-height:1.3;letter-spacing:.02em;
@@ -413,17 +449,12 @@ function ensureCss(): void {
     }
     .ext-farmasi-pop-item:hover { background:#f1f5f9; }
     .ext-farmasi-pop-item.active { background:#fee2e2;color:#b91c1c; }
-    /* Drop cetak dokumen native (copy resep): label merah mencolok. */
+    /* UI fitur tidak ikut tercetak; badge cetak memakai `.ext -
+      farmasi -
+      mark`
+       yang disisipkan farmasiPrintMark ke root dokumen. */
     @media print {
       #${ROW_ID}, #${POP_ID}, .ext-farmasi-badge { display:none !important; }
-      body[data-ext-farmasi-mark]::after {
-        content:attr(data-ext-farmasi-mark);
-        position:fixed;top:12px;right:12px;z-index:2147483600;
-        padding:6px 14px;border:3px solid #dc2626;border-radius:6px;
-        color:#dc2626;background:#fff;
-        font:800 22px/1.2 system-ui,-apple-system,sans-serif;letter-spacing:.04em;
-        -webkit-print-color-adjust:exact;print-color-adjust:exact;
-      }
     }`,
   );
 }
@@ -450,8 +481,15 @@ function syncOutboxAttr(elm: HTMLElement | null): void {
   if (!elm) return;
   if (outboxStatus) {
     if (elm.getAttribute(OUTBOX_ATTR) !== outboxStatus) elm.setAttribute(OUTBOX_ATTR, outboxStatus);
-  } else if (elm.hasAttribute(OUTBOX_ATTR)) {
-    elm.removeAttribute(OUTBOX_ATTR);
+    // Status pending juga dibaca aksesibilitas (spinner visual saja tidak cukup).
+    if (outboxStatus === 'pending') {
+      if (elm.getAttribute('aria-busy') !== 'true') elm.setAttribute('aria-busy', 'true');
+    } else if (elm.hasAttribute('aria-busy')) {
+      elm.removeAttribute('aria-busy');
+    }
+  } else {
+    if (elm.hasAttribute(OUTBOX_ATTR)) elm.removeAttribute(OUTBOX_ATTR);
+    if (elm.hasAttribute('aria-busy')) elm.removeAttribute('aria-busy');
   }
 }
 
@@ -529,12 +567,53 @@ function paintPopoverItems(active: FarmasiSlug | null): void {
 
 function paintAll(): void {
   const resepId = resolveResepId();
+  // Navigasi SPA antar-resep tanpa reload: status milik resep lama tidak boleh
+  // menempel. Reset + jadwalkan refresh. choose() men-set pasangan
+  // status/resep lebih dulu, sehingga paintAll di sana tidak memicu refresh
+  // yang membaca outbox sebelum enqueue (flicker).
+  const ownerResepId = resepId || null;
+  if (ownerResepId !== outboxStatusResepId) {
+    outboxStatusResepId = ownerResepId;
+    outboxStatus = null;
+    if (resepId) void refreshOutboxStatus(resepId);
+  }
   const active = currentActiveSlug(resepId);
   paintButton(active);
   paintPopoverItems(active);
   paintBadges(active);
   paintBodyDataset(active);
   if (resepId) void refreshCentral(resepId);
+}
+
+/**
+ * Sinkronkan status UI dengan ISI outbox untuk resep ini. entry masih ada =
+ * pending (belum ter-ACK SW); failed = failed; kosong = null. `failed` dari
+ * kegagalan enqueue (outboxFailedResepId) menang atas bacaan kosong.
+ *
+ * Guard: seq mencegah hasil baca lama menimpa hasil baru; resep aktif dicek
+ * SETELAH await agar hasil resep lama tidak ter-paint ke resep baru (SPA),
+ * dan hasil basi langsung dijadwalkan ulang untuk resep yang aktif sekarang.
+ * paintAll TIDAK memanggil fungsi ini (hanya sebaliknya) agar tidak loop.
+ */
+async function refreshOutboxStatus(resepId: string): Promise<void> {
+  if (!started || !resepId) return;
+  const seq = ++outboxRefreshSeq;
+  const entries = await Promise.all(
+    FARMASI_SLUGS.map((slug) => readEntry(slug, resepId).catch(() => null)),
+  );
+  if (!started) return;
+  if (seq !== outboxRefreshSeq) return; // sudah ada refresh yang lebih baru
+  const activeResepId = resolveResepId();
+  if (activeResepId !== resepId) {
+    // Resep berganti saat menunggu storage: buang hasil lama, kejar resep aktif.
+    if (activeResepId) void refreshOutboxStatus(activeResepId);
+    return;
+  }
+  outboxStatusResepId = resepId;
+  const next = outboxFailedResepId === resepId ? 'failed' : outboxStatusFromEntries(entries);
+  if (next === outboxStatus) return;
+  outboxStatus = next;
+  paintAll();
 }
 
 /* ── Popover (fixed, arah responsif, tutup luar/Escape, resize recalc) ─── */
@@ -681,10 +760,10 @@ function onWindowResize(): void {
   if (isPopoverOpen()) positionPopover();
 }
 
-/** Minta service worker mengirim antrean sekarang (debounce 3 dtk, pola mKlaimMarks). */
+/** Minta service worker mengirim antrean sekarang (debounce 1 dtk, pola mKlaimMarks). */
 function requestFlush(): void {
   const now = Date.now();
-  if (now - flushRequestedAt < 3000) return;
+  if (now - flushRequestedAt < 1000) return;
   flushRequestedAt = now;
   try {
     const p = chrome.runtime.sendMessage({ type: 'MARKS_FLUSH' }) as unknown;
@@ -694,6 +773,13 @@ function requestFlush(): void {
   } catch {
     /* SW tidak siap — alarm 1 menit tetap mengirim */
   }
+}
+
+/** Jaringan kembali online: kirim antrean + tegaskan status dari isi outbox. */
+function onWindowOnline(): void {
+  requestFlush();
+  const resepId = resolveResepId();
+  if (resepId) void refreshOutboxStatus(resepId);
 }
 
 /* ── Info pasien best-effort untuk payload outbox ───────────────────────── */
@@ -726,8 +812,6 @@ function pasienFromDom(): { norm: string; nama: string } {
 
 /** Timeout fetch envelope pasien (pola AbortController+setTimeout casemixApi.fetchTimeout). */
 export const PASIEN_INFO_FETCH_TIMEOUT_MS = 5000;
-/** Balapan di choose(): enqueue maksimal menunggu info pasien selama ini. */
-export const PASIEN_INFO_RACE_MS = 2500;
 
 function safePasienFromDom(): PasienInfo {
   try {
@@ -846,6 +930,9 @@ function choose(clicked: FarmasiSlug): void {
     }
     return;
   }
+  // Generasi sesi: stop()/start ulang saat alur async berjalan tidak boleh
+  // melanjutkan paint/update ke UI yang baru.
+  const gen = runGen;
 
   const presenceBefore = effectivePresence(resepId);
   const after = toggleExclusivePresence(presenceBefore, clicked);
@@ -862,42 +949,85 @@ function choose(clicked: FarmasiSlug): void {
   }
   // Status pending terlihat sejak klik (paintAll menyinkronkannya ke tombol/badge).
   outboxStatus = 'pending';
+  // Pasangan status↔resep diset lebih dulu agar paintAll tidak menganggap ini
+  // navigasi resep dan memicu refresh yang membaca outbox sebelum enqueue.
+  outboxStatusResepId = resepId;
+  // Invalidasi refresh yang mungkin masih membaca state SEBELUM klik ini.
+  outboxRefreshSeq += 1;
   paintAll();
   closePopover();
 
-  // 2) Antrekan ke outbox (payload pasien best-effort) → SW flush + retry.
-  //    Kegagalan enqueue TIDAK ditelan diam: settledOutboxStatus → failed terlihat.
+  // 2) Antrekan SEGERA dari data yang sudah ada di DOM — tanpa menunggu
+  //    envelope pasien. Info pasien menyusul di latar lewat updateInfo.
+  const domInfo = safePasienFromDom();
+  const domComplete = !!(domInfo.norm || domInfo.nama);
+  const payload = {
+    norm: domInfo.norm || undefined,
+    nama: domInfo.nama || undefined,
+    user: readPetugas(),
+  };
   void (async () => {
+    let enqueueFailed: boolean;
     try {
-      // Info pasien best-effort DIBALAPKAN 2,5 dtk: kalah/timeout → info DOM
-      // (atau kosong) dan enqueue LANGSUNG jalan — fetch envelope yang macet
-      // tidak boleh lagi menahan POST toggle. Promise asal yang kalah tetap
-      // menyelesaikan cache-nya di latar (handler diam di withTimeout).
-      const domInfo = safePasienFromDom();
-      const info = await withTimeout(
-        fetchPasienInfo(resepId).catch(() => domInfo),
-        PASIEN_INFO_RACE_MS,
-        domInfo,
-      );
-      const payload = {
-        norm: info.norm || undefined,
-        nama: info.nama || undefined,
-        user: readPetugas(),
-      };
       const jobs: Promise<unknown>[] = [];
       for (const slug of FARMASI_SLUGS) {
         if (slug === next) jobs.push(enqueue(slug, resepId, true, payload));
         else if (presenceBefore[slug]) jobs.push(enqueue(slug, resepId, false, payload));
       }
       const results = await Promise.allSettled(jobs);
-      outboxStatus = settledOutboxStatus(results);
-      if (results.some((r) => r.status === 'fulfilled')) requestFlush();
+      if (!started || gen !== runGen) return;
+      // Kegagalan enqueue TIDAK ditelan diam: settledOutboxStatus → failed terlihat.
+      enqueueFailed = settledOutboxStatus(results) === 'failed';
+      if (enqueueFailed) {
+        // failed karena enqueue rejected harus bertahan sampai enqueue sukses
+        // berikutnya — refresh kosong tidak boleh menghapusnya.
+        outboxFailedResepId = resepId;
+        outboxStatusResepId = resepId;
+        outboxStatus = 'failed';
+        paintAll();
+      } else if (outboxFailedResepId === resepId) {
+        outboxFailedResepId = null;
+      }
     } catch {
+      if (!started || gen !== runGen) return;
+      enqueueFailed = true;
+      outboxFailedResepId = resepId;
+      outboxStatusResepId = resepId;
       outboxStatus = 'failed';
+      paintAll();
     }
-    // Repaint penuh: atribut status + title tombol ikut hasil terakhir;
-    // sukses berikutnya men-set pending lalu null → failed tidak menempel basi.
-    paintAll();
+
+    if (!started || gen !== runGen) return;
+
+    // Flush bertiming: DOM lengkap → kirim sekarang tanpa menunggu jaringan.
+    // DOM kosong → tunda sampai info pasien datang, supaya row BARU di pusat
+    // tidak lahir dengan norm/nama null permanen (updateInfo setelah ACK = false).
+    if (domComplete || enqueueFailed) requestFlush();
+    // Status jujur dari isi outbox: entry masih ada = pending sampai SW meng-ACK.
+    // Bila enqueue sendiri gagal, failed di atas jangan langsung ditimpa bacaan kosong.
+    if (!enqueueFailed) await refreshOutboxStatus(resepId);
+    if (!started || gen !== runGen) return;
+
+    // Info pasien best-effort di latar: timeout 5 dtk + cache di fetchPasienInfo.
+    try {
+      const info = await fetchPasienInfo(resepId);
+      if (!started || gen !== runGen) return;
+      if (info.norm || info.nama) {
+        await Promise.allSettled(
+          FARMASI_SLUGS.map((slug) =>
+            updateInfo(slug, resepId, { norm: info.norm, nama: info.nama }),
+          ),
+        );
+        if (!started || gen !== runGen) return;
+        if (!enqueueFailed) await refreshOutboxStatus(resepId);
+        if (!started || gen !== runGen) return;
+      }
+    } catch {
+      /* info pasien opsional — antrean sudah tersimpan */
+    } finally {
+      // DOM kosong: flush SEKALI setelah info selesai (sukses maupun gagal).
+      if (!domComplete && started && gen === runGen) requestFlush();
+    }
   })();
 }
 
@@ -1003,6 +1133,8 @@ function mount(allowOwn: boolean): boolean {
     document.body?.appendChild(buildPopover());
   }
 
+  // paintAll juga menyinkronkan status antrean resep ini (termasuk entry
+  // pending dari sesi sebelumnya) saat pasangan resep↔status belum cocok.
   paintAll();
   return true;
 }
@@ -1046,35 +1178,85 @@ function retargetObserver(): void {
 }
 
 /**
- * Cabang halaman cetak copy resep: sisipkan badge label mark sebagai anak
- * pertama root cetak `.halaman` (fallback body) HANYA bila resep itu bertanda.
- * Tanpa mark → halaman persis seperti semula (tidak ada elemen kosong).
- * Halaman cetak terverifikasi tidak auto-print (cetak() hanya dari tombol),
- * jadi penyisipan saat document_idle cukup sebelum user menekan Cetak.
+ * Cabang halaman cetak copy resep: pasang badge label mark di root cetak
+ * `.halaman` (fallback body). Lokal dulu (sinkron, tanpa jaringan), lalu pusat
+ * multi-id (timeout 3 dtk) agar mark dari PC lain ikut tercetak; helper badge
+ * idempoten sehingga label pusat hanya memperbarui badge yang sudah ada.
+ * Tanpa mark → halaman persis seperti semula (tidak ada elemen kosong);
+ * badge cermin basi dilepas bila pusat otoritatif menyatakan mark sudah hilang.
+ * Halaman ini TIDAK auto-print (cetak() dari tombol); karena itu `beforeprint`
+ * menegaskan mark lokal terbaru tepat sebelum dialog cetak.
  */
 function runCopyPrint(): void {
-  const insert = (): void => {
+  const gen = runGen;
+  let resepId = '';
+  try {
+    resepId = parseCopyResepId(typeof location !== 'undefined' ? location.search : '');
+  } catch {
+    resepId = '';
+  }
+  if (!resepId) return;
+
+  // Selalu cari host saat memasang: root cetak bisa di-render ulang (referensi
+  // lama bisa terlepas) dan body bisa belum ada saat start.
+  const hostNow = (): Element | null => {
     try {
-      const resepId = parseCopyResepId(typeof location !== 'undefined' ? location.search : '');
-      if (!resepId) return;
-      const html = farmasiMarkPrintHtml(resolveFarmasiMarkLabel(resepId));
-      if (!html) return;
-      const host = document.querySelector('.halaman') || document.body;
-      if (!host) return;
-      if (host.querySelector(':scope > .ext-farmasi-mark-wrap')) return; // idempotent
-      const wrap = document.createElement('div');
-      wrap.className = 'ext-farmasi-mark-wrap';
-      wrap.innerHTML = html;
-      host.prepend(wrap);
+      return document.querySelector('.halaman') || document.body || null;
+    } catch {
+      return null;
+    }
+  };
+  const installLocal = (): void => {
+    try {
+      const label = resolveFarmasiMarkLabel(resepId);
+      if (!label) return;
+      const host = hostNow();
+      if (host) installFarmasiMarkPrintBadge(host, label);
     } catch {
       /* halaman cetak tanpa badge lebih baik daripada error */
     }
   };
+
+  // 1) Mark lokal segera (sinkron) — tidak menunggu jaringan.
   try {
-    if (document.body) insert();
-    else document.addEventListener('DOMContentLoaded', insert, { once: true });
+    if (document.body) installLocal();
+    else document.addEventListener('DOMContentLoaded', installLocal, { once: true });
   } catch {
-    insert();
+    installLocal();
+  }
+
+  // 2) Mark dari PC lain: lokal kosong → pusat multi-id, batas 3 dtk.
+  // Label '' dari resolver berarti pusat SUKSES menyatakan tidak ada mark
+  // (resolver mengembalikan label lokal user bila ada). Badge cermin basi yang
+  // terlanjur dipasang lokal (mis. di-unmark di PC lain) harus dilepas.
+  void resolveFarmasiMarkLabelForPrint([resepId], { timeoutMs: 3000 })
+    .then((label) => {
+      if (!started || gen !== runGen) return;
+      const host = hostNow();
+      if (!host) return;
+      if (label) installFarmasiMarkPrintBadge(host, label);
+      else removeFarmasiMarkPrintBadge(host);
+    })
+    .catch(() => undefined);
+
+  // 3) Mark lokal terbaru tepat sebelum cetak (mis. baru dipilih di tab lain).
+  const onBeforePrint = (): void => {
+    if (!started || gen !== runGen) return;
+    try {
+      const label = resolveFarmasiMarkLabelForIds([resepId]);
+      const host = hostNow();
+      if (!host) return;
+      if (label) installFarmasiMarkPrintBadge(host, label);
+      else removeFarmasiMarkPrintBadge(host);
+    } catch {
+      /* abaikan — badge yang sudah ada tetap terpakai */
+    }
+  };
+  try {
+    window.addEventListener('beforeprint', onBeforePrint);
+    copyPrintBeforePrint = onBeforePrint;
+  } catch {
+    /* window stub tanpa addEventListener */
   }
 }
 
@@ -1105,8 +1287,18 @@ function start(): void {
     document.addEventListener('click', onDocumentClick);
     document.addEventListener('keydown', onDocumentKeydown);
     window.addEventListener('resize', onWindowResize);
+    // Jaringan kembali: kirim antrean + segarkan status dari isi outbox.
+    window.addEventListener('online', onWindowOnline);
   } catch {
     /* DOM stub (unit test) tanpa addEventListener — logika murni tetap jalan */
+  }
+
+  // Perubahan storage dari SW (ACK/kegagalan) langsung memutakhirkan status UI.
+  if (!outboxUnsubscribe) {
+    outboxUnsubscribe = subscribeOutbox(() => {
+      const resepId = resolveResepId();
+      if (resepId) void refreshOutboxStatus(resepId);
+    });
   }
 
   // Observer: pulihkan badge setelah renderActionBar menimpa innerHTML bar.
@@ -1172,11 +1364,22 @@ function stop(): void {
   centralTriedAt = 0;
   pasienCache = null;
   outboxStatus = null;
+  outboxStatusResepId = null;
+  outboxFailedResepId = null;
+  outboxRefreshSeq += 1;
+  flushRequestedAt = 0;
+  outboxUnsubscribe?.();
+  outboxUnsubscribe = null;
   detachScrollListener();
   try {
     document.removeEventListener('click', onDocumentClick);
     document.removeEventListener('keydown', onDocumentKeydown);
     window.removeEventListener('resize', onWindowResize);
+    window.removeEventListener('online', onWindowOnline);
+    if (copyPrintBeforePrint) {
+      window.removeEventListener('beforeprint', copyPrintBeforePrint);
+      copyPrintBeforePrint = null;
+    }
   } catch {
     /* abaikan */
   }

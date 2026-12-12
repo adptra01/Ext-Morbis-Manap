@@ -25,7 +25,6 @@ var __morbis_feature = (() => {
     FARMASI_SLUGS: () => FARMASI_SLUGS,
     PASIEN_INFO_CACHE_TTL_MS: () => PASIEN_INFO_CACHE_TTL_MS,
     PASIEN_INFO_FETCH_TIMEOUT_MS: () => PASIEN_INFO_FETCH_TIMEOUT_MS,
-    PASIEN_INFO_RACE_MS: () => PASIEN_INFO_RACE_MS,
     RESEP_ID_NOT_FOUND_MESSAGE: () => RESEP_ID_NOT_FOUND_MESSAGE,
     activeSlugFromPresence: () => activeSlugFromPresence,
     cachedPasienInfo: () => cachedPasienInfo,
@@ -40,13 +39,13 @@ var __morbis_feature = (() => {
     makePasienInfoCacheEntry: () => makePasienInfoCacheEntry,
     nextActiveSlug: () => nextActiveSlug,
     nextPopoverIndex: () => nextPopoverIndex,
+    outboxStatusFromEntries: () => outboxStatusFromEntries,
     outboxStatusTitle: () => outboxStatusTitle,
     parseCopyResepId: () => parseCopyResepId,
     pickResepId: () => pickResepId,
     resolveDropdownDirection: () => resolveDropdownDirection,
     settledOutboxStatus: () => settledOutboxStatus,
-    toggleExclusivePresence: () => toggleExclusivePresence,
-    withTimeout: () => withTimeout
+    toggleExclusivePresence: () => toggleExclusivePresence
   });
 
   // src/features/shared/types.ts
@@ -299,7 +298,7 @@ var __morbis_feature = (() => {
   // src/features/shared/markStorage.ts
   var TTL_MS = 30 * 24 * 60 * 60 * 1e3;
   var TOMBSTONE_MS = TTL_MS;
-  var key = (mark) => "morbis_mark_" + mark + "_markers";
+  var key = (mark2) => "morbis_mark_" + mark2 + "_markers";
   function store() {
     try {
       return typeof window === "undefined" ? null : window.localStorage;
@@ -307,7 +306,7 @@ var __morbis_feature = (() => {
       return null;
     }
   }
-  var UNMARK_KEY = (mark) => "morbis_mark_" + mark + "_unmarks";
+  var UNMARK_KEY = (mark2) => "morbis_mark_" + mark2 + "_unmarks";
   var memoryUnmarks = {};
   function unmarkStore() {
     try {
@@ -316,17 +315,17 @@ var __morbis_feature = (() => {
       return null;
     }
   }
-  function loadUnmarks(mark) {
+  function loadUnmarks(mark2) {
     const ls = unmarkStore();
     let obj = {};
     if (ls) {
       try {
-        const raw = ls.getItem(UNMARK_KEY(mark));
+        const raw = ls.getItem(UNMARK_KEY(mark2));
         if (raw) obj = JSON.parse(raw);
       } catch {
       }
     } else {
-      obj = memoryUnmarks[mark] ?? {};
+      obj = memoryUnmarks[mark2] ?? {};
     }
     if (!obj || typeof obj !== "object" || Array.isArray(obj)) obj = {};
     const out = {};
@@ -335,40 +334,40 @@ var __morbis_feature = (() => {
     }
     return out;
   }
-  function saveUnmarks(mark, all) {
+  function saveUnmarks(mark2, all) {
     const ls = unmarkStore();
     if (ls) {
       try {
-        ls.setItem(UNMARK_KEY(mark), JSON.stringify(all));
+        ls.setItem(UNMARK_KEY(mark2), JSON.stringify(all));
       } catch {
       }
     } else {
-      memoryUnmarks[mark] = all;
+      memoryUnmarks[mark2] = all;
     }
   }
-  function markUnmarked(mark, idVisit) {
-    const all = loadUnmarks(mark);
+  function markUnmarked(mark2, idVisit) {
+    const all = loadUnmarks(mark2);
     all[idVisit] = Date.now();
-    saveUnmarks(mark, all);
+    saveUnmarks(mark2, all);
   }
-  function clearUnmark(mark, idVisit) {
-    const all = loadUnmarks(mark);
+  function clearUnmark(mark2, idVisit) {
+    const all = loadUnmarks(mark2);
     delete all[idVisit];
-    saveUnmarks(mark, all);
+    saveUnmarks(mark2, all);
   }
-  function readUnmarks(mark) {
-    return loadUnmarks(mark);
+  function readUnmarks(mark2) {
+    return loadUnmarks(mark2);
   }
-  function resolveMark(mark, idVisit, localHas, centralHas, now = Date.now(), unmarks) {
+  function resolveMark(mark2, idVisit, localHas, centralHas, now = Date.now(), unmarks) {
     if (localHas) return true;
-    const at = (unmarks ?? readUnmarks(mark))[idVisit];
+    const at = (unmarks ?? readUnmarks(mark2))[idVisit];
     if (at !== void 0 && now - at < TOMBSTONE_MS) return false;
     if (centralHas === null) return false;
     return centralHas;
   }
-  function loadMarkMap(mark, s = store(), now = Date.now()) {
+  function loadMarkMap(mark2, s = store(), now = Date.now()) {
     try {
-      const raw = s?.getItem(key(mark));
+      const raw = s?.getItem(key(mark2));
       if (!raw) return {};
       const obj = JSON.parse(raw);
       const out = {};
@@ -382,28 +381,28 @@ var __morbis_feature = (() => {
       return {};
     }
   }
-  function saveMarkMap(mark, map, s = store()) {
+  function saveMarkMap(mark2, map, s = store()) {
     try {
       const clean = {};
       for (const [id, v] of Object.entries(map)) {
         clean[id] = { idVisit: id, markedAt: v.markedAt, fromCentral: !!v.fromCentral };
       }
-      s?.setItem(key(mark), JSON.stringify(clean));
+      s?.setItem(key(mark2), JSON.stringify(clean));
     } catch {
     }
   }
-  function setMark(mark, idVisit, s = store(), now = Date.now(), fromCentral = false) {
-    const map = loadMarkMap(mark, s, now);
+  function setMark(mark2, idVisit, s = store(), now = Date.now(), fromCentral = false) {
+    const map = loadMarkMap(mark2, s, now);
     const existing = map[idVisit];
     if (fromCentral && existing && !existing.fromCentral) return;
     if (fromCentral && existing) return;
     map[idVisit] = { idVisit, markedAt: now, fromCentral };
-    saveMarkMap(mark, map, s);
+    saveMarkMap(mark2, map, s);
   }
-  function removeMark(mark, idVisit, s = store()) {
+  function removeMark(mark2, idVisit, s = store()) {
     const map = {};
     try {
-      const raw = s?.getItem(key(mark));
+      const raw = s?.getItem(key(mark2));
       if (raw) {
         const obj = JSON.parse(raw);
         for (const [id, v] of Object.entries(obj)) {
@@ -416,23 +415,30 @@ var __morbis_feature = (() => {
     }
     if (idVisit in map) {
       delete map[idVisit];
-      saveMarkMap(mark, map, s);
+      saveMarkMap(mark2, map, s);
     }
-    markUnmarked(mark, idVisit);
+    markUnmarked(mark2, idVisit);
   }
-  function forgetMark(mark, idVisit, s = store()) {
-    const map = loadMarkMap(mark, s);
+  function forgetMarkCentral(mark2, idVisit, s = store()) {
+    const map = loadMarkMap(mark2, s);
+    if (!map[idVisit]?.fromCentral) return false;
+    delete map[idVisit];
+    saveMarkMap(mark2, map, s);
+    return true;
+  }
+  function forgetMark(mark2, idVisit, s = store()) {
+    const map = loadMarkMap(mark2, s);
     if (!(idVisit in map)) return false;
     delete map[idVisit];
-    saveMarkMap(mark, map, s);
+    saveMarkMap(mark2, map, s);
     return true;
   }
 
   // src/features/shared/markOutbox.ts
   var OUTBOX_PREFIX = "morbis_outbox_";
   var MAX_BACKOFF_MS = 2 * 60 * 60 * 1e3;
-  function outboxKey(mark, idVisit) {
-    return OUTBOX_PREFIX + mark + "_" + idVisit;
+  function outboxKey(mark2, idVisit) {
+    return OUTBOX_PREFIX + mark2 + "_" + idVisit;
   }
   function cleanInfo(info) {
     const out = {};
@@ -533,13 +539,13 @@ var __morbis_feature = (() => {
     opChain = next.catch(() => void 0);
     return next;
   }
-  function enqueue(mark, idVisit, marked, info = {}, area = defaultOutboxArea(), now = Date.now()) {
+  function enqueue(mark2, idVisit, marked, info = {}, area = defaultOutboxArea(), now = Date.now()) {
     return serialized(async () => {
-      const key2 = outboxKey(mark, idVisit);
+      const key2 = outboxKey(mark2, idVisit);
       const raw = await area.get(key2);
       const existing = parseOutboxEntry(raw[key2]);
       const entry = {
-        mark,
+        mark: mark2,
         idVisit,
         marked,
         // Identitas lama dipertahankan bila klik berikutnya tidak membawa info
@@ -558,6 +564,26 @@ var __morbis_feature = (() => {
       return entry;
     });
   }
+  function updateInfo(mark2, idVisit, info = {}, area = defaultOutboxArea()) {
+    return serialized(async () => {
+      const key2 = outboxKey(mark2, idVisit);
+      const raw = await area.get(key2);
+      const entry = parseOutboxEntry(raw[key2]);
+      if (!entry) return false;
+      const merged = {
+        ...entry,
+        info: { ...entry.info, ...cleanInfo(info) }
+      };
+      await area.set({ [key2]: merged });
+      invalidateListCache(area);
+      return true;
+    });
+  }
+  async function readEntry(mark2, idVisit, area = defaultOutboxArea()) {
+    const key2 = outboxKey(mark2, idVisit);
+    const raw = await area.get(key2);
+    return parseOutboxEntry(raw[key2]);
+  }
   async function listAll(area = defaultOutboxArea()) {
     const hit = listCache.get(area);
     if (hit && Date.now() - hit.at < LIST_CACHE_TTL_MS) return cloneEntries(hit.entries);
@@ -574,12 +600,26 @@ var __morbis_feature = (() => {
     return cloneEntries(out);
   }
   var FAILED_ENTRY_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1e3;
-  async function pendingIds(mark, area = defaultOutboxArea()) {
+  async function pendingIds(mark2, area = defaultOutboxArea()) {
     const set = /* @__PURE__ */ new Set();
     for (const e of await listAll(area)) {
-      if (e.mark === mark && !e.failed) set.add(e.idVisit);
+      if (e.mark === mark2 && !e.failed) set.add(e.idVisit);
     }
     return set;
+  }
+  function subscribeOutbox(cb) {
+    try {
+      const ev = globalThis.chrome?.storage?.onChanged;
+      if (!ev) return () => void 0;
+      const handler = (changes, areaName) => {
+        if (areaName !== "local") return;
+        if (Object.keys(changes).some((k) => k.startsWith(OUTBOX_PREFIX))) cb();
+      };
+      ev.addListener(handler);
+      return () => ev.removeListener(handler);
+    } catch {
+      return () => void 0;
+    }
   }
 
   // src/features/shared/farmasiMarkApi.ts
@@ -594,6 +634,9 @@ var __morbis_feature = (() => {
   }
   function farmasiMarkListPath(slug, resepId) {
     return farmasiMarkPath(slug, "list") + "?ids=" + encodeURIComponent(resepId);
+  }
+  function farmasiMarkListPathMany(slug, ids) {
+    return farmasiMarkPath(slug, "list") + "?ids=" + encodeURIComponent(ids.join(","));
   }
   function hasFarmasiMark(res, resepId) {
     const id = String(resepId ?? "").trim();
@@ -622,9 +665,64 @@ var __morbis_feature = (() => {
     for (const [slug, , marked] of results) if (marked) out[slug] = true;
     return out;
   }
+  var FARMASI_MARK_LIST_MAX = 100;
+  function parseCentralMarkedAt(value) {
+    if (!value || typeof value !== "object" || Array.isArray(value)) return void 0;
+    const raw = value.marked_at;
+    if (typeof raw !== "string") return void 0;
+    const text = raw.trim();
+    if (!text) return void 0;
+    const t = Date.parse(text.includes(" ") ? text.replace(" ", "T") : text);
+    return Number.isFinite(t) ? t : void 0;
+  }
+  async function fetchFarmasiMarkMapForIds(ids, fetcher = fetch) {
+    const list = [...new Set(ids.map((id) => String(id ?? "").trim()).filter(Boolean))].slice(
+      0,
+      FARMASI_MARK_LIST_MAX
+    );
+    if (!list.length) return null;
+    const results = await Promise.all(
+      FARMASI_MARK_SLUGS.map(async (slug) => {
+        let res;
+        try {
+          res = await getJson(farmasiMarkListPathMany(slug, list), fetcher);
+        } catch {
+          res = null;
+        }
+        const loaded = res !== null && res.ok !== false;
+        return [slug, loaded, res];
+      })
+    );
+    if (results.some(([, loaded]) => !loaded)) return null;
+    const out = {};
+    for (const [slug, , res] of results) {
+      const marks = res?.marks;
+      if (!marks || typeof marks !== "object" || Array.isArray(marks)) continue;
+      const byId = {};
+      for (const [id, value] of Object.entries(marks)) {
+        if (!value || typeof value !== "object" || Array.isArray(value)) continue;
+        const markedAt = parseCentralMarkedAt(value);
+        byId[id] = markedAt === void 0 ? {} : { markedAt };
+      }
+      out[slug] = byId;
+    }
+    return out;
+  }
 
   // src/features/shared/farmasiPrintMark.ts
   var hitTime = (h) => typeof h.markedAt === "number" && Number.isFinite(h.markedAt) ? h.markedAt : -Infinity;
+  function normalizePrintIds(ids) {
+    const raw = typeof ids === "string" ? [ids] : ids;
+    const out = [];
+    const seen = /* @__PURE__ */ new Set();
+    for (const value of raw) {
+      const id = String(value ?? "").trim();
+      if (!id || seen.has(id)) continue;
+      seen.add(id);
+      out.push(id);
+    }
+    return out;
+  }
   function pickFarmasiMarkLabel(hits) {
     let best = null;
     for (const hit of hits) {
@@ -643,24 +741,129 @@ var __morbis_feature = (() => {
     }
     return best ? FARMASI_MARK_LABELS[best.slug] : "";
   }
-  function resolveFarmasiMarkLabelFromMaps(resepId, maps) {
-    const id = resepId.trim();
-    if (!id) return "";
-    const hits = [];
-    for (const slug of FARMASI_MARK_SLUGS) {
-      const item = maps[slug]?.[id];
-      if (item) hits.push({ slug, markedAt: item.markedAt });
-    }
-    return pickFarmasiMarkLabel(hits);
-  }
-  function resolveFarmasiMarkLabel(resepId, s) {
-    const id = resepId.trim();
-    if (!id) return "";
+  function resolveFarmasiMarkLabelForIds(ids, s) {
+    const list = normalizePrintIds(ids);
+    if (!list.length) return "";
     const maps = {};
     for (const slug of FARMASI_MARK_SLUGS) {
       maps[slug] = loadMarkMap(slug, s);
     }
-    return resolveFarmasiMarkLabelFromMaps(id, maps);
+    const hits = [];
+    for (const slug of FARMASI_MARK_SLUGS) {
+      const map = maps[slug];
+      if (!map) continue;
+      for (const id of list) {
+        const item = map[id];
+        if (item) hits.push({ slug, markedAt: item.markedAt });
+      }
+    }
+    return pickFarmasiMarkLabel(hits);
+  }
+  function resolveFarmasiMarkLabel(resepId, s) {
+    return resolveFarmasiMarkLabelForIds(resepId, s);
+  }
+  function withAbortSignal(fetcher, signal) {
+    return async (input, init) => {
+      const outer = init?.signal ?? null;
+      if (typeof AbortSignal !== "undefined" && typeof AbortSignal.any === "function") {
+        return fetcher(input, {
+          ...init,
+          signal: outer ? AbortSignal.any([signal, outer]) : signal
+        });
+      }
+      const ctrl = new AbortController();
+      const onAbort = () => ctrl.abort();
+      const signals = outer ? [signal, outer] : [signal];
+      for (const s of signals) {
+        if (s.aborted) ctrl.abort();
+        else s.addEventListener("abort", onAbort, { once: true });
+      }
+      try {
+        return await fetcher(input, { ...init, signal: ctrl.signal });
+      } finally {
+        for (const s of signals) s.removeEventListener("abort", onAbort);
+      }
+    };
+  }
+  function mirrorCentralHit(slug, id, store2, now, markedAt) {
+    if (store2 === null) return;
+    const map = loadMarkMap(slug, store2, now);
+    const existing = map[id];
+    if (existing && !existing.fromCentral) return;
+    map[id] = { idVisit: id, markedAt: markedAt ?? now, fromCentral: true };
+    saveMarkMap(slug, map, store2);
+  }
+  function collectLocalPrintHits(list, store2, now) {
+    const maps = {};
+    const hits = [];
+    for (const slug of FARMASI_MARK_SLUGS) {
+      const map = loadMarkMap(slug, store2, now);
+      maps[slug] = map;
+      for (const id of list) {
+        const item = map[id];
+        if (!item) continue;
+        hits.push({ slug, id, markedAt: item.markedAt, fromCentral: !!item.fromCentral });
+      }
+    }
+    return { hits, maps };
+  }
+  async function resolveFarmasiMarkLabelForPrint(ids, opts = {}) {
+    const list = normalizePrintIds(ids);
+    if (!list.length) return "";
+    const now = opts.now ?? Date.now();
+    const { hits: localHits, maps: localMaps } = collectLocalPrintHits(list, opts.store, now);
+    const localLabel = pickFarmasiMarkLabel(localHits);
+    if (localLabel && localHits.some((h) => !h.fromCentral)) return localLabel;
+    const timeoutMs = typeof opts.timeoutMs === "number" && Number.isFinite(opts.timeoutMs) ? Math.max(0, opts.timeoutMs) : 3e3;
+    const ctrl = new AbortController();
+    const fetcher = withAbortSignal(opts.fetcher ?? fetch, ctrl.signal);
+    let timer;
+    const timeout = new Promise((resolve) => {
+      timer = globalThis.setTimeout(() => {
+        ctrl.abort();
+        resolve(null);
+      }, timeoutMs);
+    });
+    const request = fetchFarmasiMarkMapForIds(list, fetcher).catch(() => null);
+    const map = await Promise.race([request, timeout]);
+    if (timer !== void 0) {
+      globalThis.clearTimeout(timer);
+    }
+    if (!map) return localLabel;
+    const unmarks = {};
+    for (const slug of FARMASI_MARK_SLUGS) unmarks[slug] = readUnmarks(slug);
+    const effective = {};
+    const centralHits = [];
+    for (const slug of FARMASI_MARK_SLUGS) {
+      const byId = map[slug];
+      if (!byId) continue;
+      const kept = {};
+      for (const id of list) {
+        const hit = byId[id];
+        if (!hit) continue;
+        if (!resolveMark(slug, id, false, true, now, unmarks[slug])) continue;
+        kept[id] = hit;
+        centralHits.push({ slug, markedAt: hit.markedAt });
+      }
+      if (Object.keys(kept).length > 0) effective[slug] = kept;
+    }
+    for (const slug of FARMASI_MARK_SLUGS) {
+      const byId = effective[slug];
+      if (!byId) continue;
+      for (const [id, hit] of Object.entries(byId)) {
+        mirrorCentralHit(slug, id, opts.store, now, hit.markedAt);
+      }
+    }
+    for (const slug of FARMASI_MARK_SLUGS) {
+      const localMap = localMaps[slug];
+      if (!localMap) continue;
+      for (const id of list) {
+        if (!localMap[id]?.fromCentral) continue;
+        if (effective[slug]?.[id]) continue;
+        forgetMarkCentral(slug, id, opts.store);
+      }
+    }
+    return pickFarmasiMarkLabel(centralHits);
   }
   function farmasiMarkPrintHtml(label) {
     const text = label.trim();
@@ -670,6 +873,28 @@ var __morbis_feature = (() => {
       (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]
     );
     return '<div class="ext-farmasi-mark" style="font-weight:800;color:#b91c1c;border:1.5px solid #b91c1c;background:#fff;text-align:center;font-size:15px!important;line-height:1.3;letter-spacing:.08em;padding:3px 8px;margin:0 0 6px;-webkit-print-color-adjust:exact;print-color-adjust:exact">' + safe + "</div>";
+  }
+  function installFarmasiMarkPrintBadge(host, label, before) {
+    const text = label.trim();
+    if (!text) return false;
+    const html = farmasiMarkPrintHtml(text);
+    const existing = host.querySelector(".ext-farmasi-mark");
+    if (existing) {
+      if ((existing.textContent || "").trim() !== text) existing.outerHTML = html;
+      return true;
+    }
+    const wrap = document.createElement("div");
+    wrap.className = "ext-farmasi-mark-wrap";
+    wrap.innerHTML = html;
+    if (before && before.parentElement === host) host.insertBefore(wrap, before);
+    else host.prepend(wrap);
+    return true;
+  }
+  function removeFarmasiMarkPrintBadge(host) {
+    const nodes = Array.from(host.querySelectorAll(".ext-farmasi-mark-wrap, .ext-farmasi-mark"));
+    if (nodes.length === 0) return false;
+    for (const node of nodes) node.remove();
+    return true;
   }
 
   // src/features/farmasiMarks.ts
@@ -747,6 +972,15 @@ var __morbis_feature = (() => {
   function settledOutboxStatus(results) {
     return results.some((r) => r.status === "rejected") ? "failed" : null;
   }
+  function outboxStatusFromEntries(entries) {
+    let pending = false;
+    for (const entry of entries) {
+      if (!entry) continue;
+      if (entry.failed) return "failed";
+      pending = true;
+    }
+    return pending ? "pending" : null;
+  }
   var PASIEN_INFO_CACHE_TTL_MS = 5 * 60 * 1e3;
   function makePasienInfoCacheEntry(resepId, info, now = Date.now()) {
     return { resepId, norm: info.norm, nama: info.nama, at: now };
@@ -755,19 +989,6 @@ var __morbis_feature = (() => {
     if (!entry || entry.resepId !== resepId) return null;
     if (now - entry.at >= PASIEN_INFO_CACHE_TTL_MS) return null;
     return { norm: entry.norm, nama: entry.nama };
-  }
-  function withTimeout(source, ms, fallback) {
-    const guarded = source.then(
-      (v) => v,
-      () => fallback
-    );
-    let timer;
-    const timeout = new Promise((resolve) => {
-      timer = setTimeout(() => resolve(fallback), ms);
-    });
-    return Promise.race([guarded, timeout]).finally(() => {
-      if (timer !== void 0) clearTimeout(timer);
-    });
   }
   function outboxStatusTitle(status) {
     if (status === "pending") return "Menunggu terkirim ke pusat (otomatis, tahan offline)";
@@ -807,6 +1028,11 @@ var __morbis_feature = (() => {
   var pasienCache = null;
   var flushRequestedAt = 0;
   var outboxStatus = null;
+  var outboxStatusResepId = null;
+  var outboxFailedResepId = null;
+  var outboxRefreshSeq = 0;
+  var outboxUnsubscribe = null;
+  var copyPrintBeforePrint = null;
   var OUTBOX_ATTR = "data-ext-farmasi-outbox";
   function el(tag, css, text) {
     const node = document.createElement(tag);
@@ -868,6 +1094,20 @@ var __morbis_feature = (() => {
     .ext-farmasi-badge[${OUTBOX_ATTR}="failed"] {
       background:#7f1d1d;border-color:#450a0a;border-style:dashed;
     }
+    /* Spinner status pending: masih menunggu SW meng-ACK (terkirim ke pusat). */
+    @keyframes ext-farmasi-spin { to { transform:rotate(360deg); } }
+    #${BTN_ID}[${OUTBOX_ATTR}="pending"]::after,
+    .ext-farmasi-badge[${OUTBOX_ATTR}="pending"]::after {
+      content:"";display:inline-block;width:9px;height:9px;margin-left:6px;
+      vertical-align:middle;border:2px solid currentColor;border-right-color:transparent;
+      border-radius:50%;animation:ext-farmasi-spin .8s linear infinite;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      #${BTN_ID}[${OUTBOX_ATTR}="pending"]::after,
+      .ext-farmasi-badge[${OUTBOX_ATTR}="pending"]::after {
+        animation:none; /* tetap ada cincin sebagai indikator, tanpa rotasi */
+      }
+    }
     .ext-farmasi-badge {
       display:inline-block;padding:2px 8px;margin-right:6px;vertical-align:middle;
       font-size:11px;font-weight:800;line-height:1.3;letter-spacing:.02em;
@@ -886,17 +1126,10 @@ var __morbis_feature = (() => {
     }
     .ext-farmasi-pop-item:hover { background:#f1f5f9; }
     .ext-farmasi-pop-item.active { background:#fee2e2;color:#b91c1c; }
-    /* Drop cetak dokumen native (copy resep): label merah mencolok. */
+    /* UI fitur tidak ikut tercetak; badge cetak memakai `.ext - farmasi - mark`
+       yang disisipkan farmasiPrintMark ke root dokumen. */
     @media print {
       #${ROW_ID}, #${POP_ID}, .ext-farmasi-badge { display:none !important; }
-      body[data-ext-farmasi-mark]::after {
-        content:attr(data-ext-farmasi-mark);
-        position:fixed;top:12px;right:12px;z-index:2147483600;
-        padding:6px 14px;border:3px solid #dc2626;border-radius:6px;
-        color:#dc2626;background:#fff;
-        font:800 22px/1.2 system-ui,-apple-system,sans-serif;letter-spacing:.04em;
-        -webkit-print-color-adjust:exact;print-color-adjust:exact;
-      }
     }`
     );
   }
@@ -917,8 +1150,14 @@ var __morbis_feature = (() => {
     if (!elm) return;
     if (outboxStatus) {
       if (elm.getAttribute(OUTBOX_ATTR) !== outboxStatus) elm.setAttribute(OUTBOX_ATTR, outboxStatus);
-    } else if (elm.hasAttribute(OUTBOX_ATTR)) {
-      elm.removeAttribute(OUTBOX_ATTR);
+      if (outboxStatus === "pending") {
+        if (elm.getAttribute("aria-busy") !== "true") elm.setAttribute("aria-busy", "true");
+      } else if (elm.hasAttribute("aria-busy")) {
+        elm.removeAttribute("aria-busy");
+      }
+    } else {
+      if (elm.hasAttribute(OUTBOX_ATTR)) elm.removeAttribute(OUTBOX_ATTR);
+      if (elm.hasAttribute("aria-busy")) elm.removeAttribute("aria-busy");
     }
   }
   function ensureBadgeEl(id) {
@@ -984,12 +1223,37 @@ var __morbis_feature = (() => {
   }
   function paintAll() {
     const resepId = resolveResepId();
+    const ownerResepId = resepId || null;
+    if (ownerResepId !== outboxStatusResepId) {
+      outboxStatusResepId = ownerResepId;
+      outboxStatus = null;
+      if (resepId) void refreshOutboxStatus(resepId);
+    }
     const active = currentActiveSlug(resepId);
     paintButton(active);
     paintPopoverItems(active);
     paintBadges(active);
     paintBodyDataset(active);
     if (resepId) void refreshCentral(resepId);
+  }
+  async function refreshOutboxStatus(resepId) {
+    if (!started || !resepId) return;
+    const seq = ++outboxRefreshSeq;
+    const entries = await Promise.all(
+      FARMASI_SLUGS.map((slug) => readEntry(slug, resepId).catch(() => null))
+    );
+    if (!started) return;
+    if (seq !== outboxRefreshSeq) return;
+    const activeResepId = resolveResepId();
+    if (activeResepId !== resepId) {
+      if (activeResepId) void refreshOutboxStatus(activeResepId);
+      return;
+    }
+    outboxStatusResepId = resepId;
+    const next = outboxFailedResepId === resepId ? "failed" : outboxStatusFromEntries(entries);
+    if (next === outboxStatus) return;
+    outboxStatus = next;
+    paintAll();
   }
   function isPopoverOpen() {
     const pop = document.getElementById(POP_ID);
@@ -1106,7 +1370,7 @@ var __morbis_feature = (() => {
   }
   function requestFlush() {
     const now = Date.now();
-    if (now - flushRequestedAt < 3e3) return;
+    if (now - flushRequestedAt < 1e3) return;
     flushRequestedAt = now;
     try {
       const p = chrome.runtime.sendMessage({ type: "MARKS_FLUSH" });
@@ -1115,6 +1379,11 @@ var __morbis_feature = (() => {
       }
     } catch {
     }
+  }
+  function onWindowOnline() {
+    requestFlush();
+    const resepId = resolveResepId();
+    if (resepId) void refreshOutboxStatus(resepId);
   }
   function pickStr(env, ...keys) {
     for (const k of keys) {
@@ -1139,7 +1408,6 @@ var __morbis_feature = (() => {
     };
   }
   var PASIEN_INFO_FETCH_TIMEOUT_MS = 5e3;
-  var PASIEN_INFO_RACE_MS = 2500;
   function safePasienFromDom() {
     try {
       return pasienFromDom();
@@ -1228,6 +1496,7 @@ var __morbis_feature = (() => {
       }
       return;
     }
+    const gen = runGen;
     const presenceBefore = effectivePresence(resepId);
     const after = toggleExclusivePresence(presenceBefore, clicked);
     const next = activeSlugFromPresence(after);
@@ -1240,33 +1509,65 @@ var __morbis_feature = (() => {
       }
     }
     outboxStatus = "pending";
+    outboxStatusResepId = resepId;
+    outboxRefreshSeq += 1;
     paintAll();
     closePopover();
+    const domInfo = safePasienFromDom();
+    const domComplete = !!(domInfo.norm || domInfo.nama);
+    const payload = {
+      norm: domInfo.norm || void 0,
+      nama: domInfo.nama || void 0,
+      user: readPetugas()
+    };
     void (async () => {
+      let enqueueFailed;
       try {
-        const domInfo = safePasienFromDom();
-        const info = await withTimeout(
-          fetchPasienInfo(resepId).catch(() => domInfo),
-          PASIEN_INFO_RACE_MS,
-          domInfo
-        );
-        const payload = {
-          norm: info.norm || void 0,
-          nama: info.nama || void 0,
-          user: readPetugas()
-        };
         const jobs = [];
         for (const slug of FARMASI_SLUGS) {
           if (slug === next) jobs.push(enqueue(slug, resepId, true, payload));
           else if (presenceBefore[slug]) jobs.push(enqueue(slug, resepId, false, payload));
         }
         const results = await Promise.allSettled(jobs);
-        outboxStatus = settledOutboxStatus(results);
-        if (results.some((r) => r.status === "fulfilled")) requestFlush();
+        if (!started || gen !== runGen) return;
+        enqueueFailed = settledOutboxStatus(results) === "failed";
+        if (enqueueFailed) {
+          outboxFailedResepId = resepId;
+          outboxStatusResepId = resepId;
+          outboxStatus = "failed";
+          paintAll();
+        } else if (outboxFailedResepId === resepId) {
+          outboxFailedResepId = null;
+        }
       } catch {
+        if (!started || gen !== runGen) return;
+        enqueueFailed = true;
+        outboxFailedResepId = resepId;
+        outboxStatusResepId = resepId;
         outboxStatus = "failed";
+        paintAll();
       }
-      paintAll();
+      if (!started || gen !== runGen) return;
+      if (domComplete || enqueueFailed) requestFlush();
+      if (!enqueueFailed) await refreshOutboxStatus(resepId);
+      if (!started || gen !== runGen) return;
+      try {
+        const info = await fetchPasienInfo(resepId);
+        if (!started || gen !== runGen) return;
+        if (info.norm || info.nama) {
+          await Promise.allSettled(
+            FARMASI_SLUGS.map(
+              (slug) => updateInfo(slug, resepId, { norm: info.norm, nama: info.nama })
+            )
+          );
+          if (!started || gen !== runGen) return;
+          if (!enqueueFailed) await refreshOutboxStatus(resepId);
+          if (!started || gen !== runGen) return;
+        }
+      } catch {
+      } finally {
+        if (!domComplete && started && gen === runGen) requestFlush();
+      }
     })();
   }
   function ownHost() {
@@ -1381,27 +1682,58 @@ var __morbis_feature = (() => {
     }
   }
   function runCopyPrint() {
-    const insert = () => {
+    const gen = runGen;
+    let resepId = "";
+    try {
+      resepId = parseCopyResepId(typeof location !== "undefined" ? location.search : "");
+    } catch {
+      resepId = "";
+    }
+    if (!resepId) return;
+    const hostNow = () => {
       try {
-        const resepId = parseCopyResepId(typeof location !== "undefined" ? location.search : "");
-        if (!resepId) return;
-        const html = farmasiMarkPrintHtml(resolveFarmasiMarkLabel(resepId));
-        if (!html) return;
-        const host = document.querySelector(".halaman") || document.body;
-        if (!host) return;
-        if (host.querySelector(":scope > .ext-farmasi-mark-wrap")) return;
-        const wrap = document.createElement("div");
-        wrap.className = "ext-farmasi-mark-wrap";
-        wrap.innerHTML = html;
-        host.prepend(wrap);
+        return document.querySelector(".halaman") || document.body || null;
+      } catch {
+        return null;
+      }
+    };
+    const installLocal = () => {
+      try {
+        const label = resolveFarmasiMarkLabel(resepId);
+        if (!label) return;
+        const host = hostNow();
+        if (host) installFarmasiMarkPrintBadge(host, label);
       } catch {
       }
     };
     try {
-      if (document.body) insert();
-      else document.addEventListener("DOMContentLoaded", insert, { once: true });
+      if (document.body) installLocal();
+      else document.addEventListener("DOMContentLoaded", installLocal, { once: true });
     } catch {
-      insert();
+      installLocal();
+    }
+    void resolveFarmasiMarkLabelForPrint([resepId], { timeoutMs: 3e3 }).then((label) => {
+      if (!started || gen !== runGen) return;
+      const host = hostNow();
+      if (!host) return;
+      if (label) installFarmasiMarkPrintBadge(host, label);
+      else removeFarmasiMarkPrintBadge(host);
+    }).catch(() => void 0);
+    const onBeforePrint = () => {
+      if (!started || gen !== runGen) return;
+      try {
+        const label = resolveFarmasiMarkLabelForIds([resepId]);
+        const host = hostNow();
+        if (!host) return;
+        if (label) installFarmasiMarkPrintBadge(host, label);
+        else removeFarmasiMarkPrintBadge(host);
+      } catch {
+      }
+    };
+    try {
+      window.addEventListener("beforeprint", onBeforePrint);
+      copyPrintBeforePrint = onBeforePrint;
+    } catch {
     }
   }
   function start() {
@@ -1424,7 +1756,14 @@ var __morbis_feature = (() => {
       document.addEventListener("click", onDocumentClick);
       document.addEventListener("keydown", onDocumentKeydown);
       window.addEventListener("resize", onWindowResize);
+      window.addEventListener("online", onWindowOnline);
     } catch {
+    }
+    if (!outboxUnsubscribe) {
+      outboxUnsubscribe = subscribeOutbox(() => {
+        const resepId = resolveResepId();
+        if (resepId) void refreshOutboxStatus(resepId);
+      });
     }
     try {
       if (typeof MutationObserver !== "undefined" && document.body) {
@@ -1480,11 +1819,22 @@ var __morbis_feature = (() => {
     centralTriedAt = 0;
     pasienCache = null;
     outboxStatus = null;
+    outboxStatusResepId = null;
+    outboxFailedResepId = null;
+    outboxRefreshSeq += 1;
+    flushRequestedAt = 0;
+    outboxUnsubscribe?.();
+    outboxUnsubscribe = null;
     detachScrollListener();
     try {
       document.removeEventListener("click", onDocumentClick);
       document.removeEventListener("keydown", onDocumentKeydown);
       window.removeEventListener("resize", onWindowResize);
+      window.removeEventListener("online", onWindowOnline);
+      if (copyPrintBeforePrint) {
+        window.removeEventListener("beforeprint", copyPrintBeforePrint);
+        copyPrintBeforePrint = null;
+      }
     } catch {
     }
     document.getElementById(ROW_ID)?.remove();

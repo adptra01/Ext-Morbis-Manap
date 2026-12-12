@@ -264,6 +264,35 @@ export function enqueue(
   });
 }
 
+/**
+ * Perbarui info identitas entry yang MASIH ada TANPA menyentuh intent.
+ * Dipakai setelah enqueue langsung: info pasien menyusul di latar, sehingga
+ * `at`/`marked`/`tries`/`nextAt`/`failed`/`failedAt`/`lastStatus` harus tetap
+ * agar `ackIfUnchanged`/`failIfUnchanged` untuk POST yang sedang berjalan
+ * tidak menolak responsnya. Entry yang sudah ter-ACK/dibuang → false.
+ */
+export function updateInfo(
+  mark: string,
+  idVisit: string,
+  info: MarkOutboxInfo = {},
+  area: OutboxArea = defaultOutboxArea(),
+): Promise<boolean> {
+  return serialized(async () => {
+    const key = outboxKey(mark, idVisit);
+    const raw = await area.get(key);
+    const entry = parseOutboxEntry(raw[key]);
+    if (!entry) return false;
+    // Field lama dipertahankan bila info baru kosong (cleanInfo membuang kosong).
+    const merged: MarkOutboxEntry = {
+      ...entry,
+      info: { ...entry.info, ...cleanInfo(info) },
+    };
+    await area.set({ [key]: merged });
+    invalidateListCache(area);
+    return true;
+  });
+}
+
 export async function readEntry(
   mark: string,
   idVisit: string,

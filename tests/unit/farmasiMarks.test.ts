@@ -27,6 +27,7 @@ import {
   labelForSlug,
   isCopyResepPrintPage,
   nextActiveSlug,
+  outboxStatusFromEntries,
   outboxStatusTitle,
   parseCopyResepId,
   pickResepId,
@@ -40,9 +41,22 @@ import {
   nextPopoverIndex,
   PASIEN_INFO_CACHE_TTL_MS,
   RESEP_ID_NOT_FOUND_MESSAGE,
-  withTimeout,
   type FarmasiSlug,
 } from '../../src/features/farmasiMarks.js';
+import type { MarkOutboxEntry } from '../../src/features/shared/markOutbox.js';
+
+const outboxEntry = (over: Partial<MarkOutboxEntry> = {}): MarkOutboxEntry => ({
+  mark: 'farmasi-prb',
+  idVisit: 'R1',
+  marked: true,
+  info: {},
+  at: 0,
+  tries: 0,
+  nextAt: 0,
+  lastStatus: null,
+  failed: false,
+  ...over,
+});
 
 const hanyaAktif = (p: Record<FarmasiSlug, boolean>, slug: FarmasiSlug): void => {
   for (const s of FARMASI_SLUGS) expect(p[s]).toBe(s === slug);
@@ -89,43 +103,6 @@ describe('farmasiMarks — navigasi keyboard popover', () => {
     expect(nextPopoverIndex(1, 'Enter', 3)).toBeNull();
     expect(nextPopoverIndex(1, 'a', 3)).toBeNull();
     expect(nextPopoverIndex(0, 'ArrowDown', 0)).toBeNull();
-  });
-});
-
-describe('farmasiMarks — withTimeout (enqueue tidak boleh terblokir fetch pasien)', () => {
-  it('promise selesai sebelum batas → nilai asal', async () => {
-    await expect(withTimeout(Promise.resolve(42), 1000, -1)).resolves.toBe(42);
-    await expect(
-      withTimeout(new Promise<number>((r) => setTimeout(() => r(7), 5)), 1000, -1),
-    ).resolves.toBe(7);
-  });
-
-  it('promise lambat → fallback setelah batas', async () => {
-    const slow = new Promise<number>((r) => setTimeout(() => r(42), 80));
-    await expect(withTimeout(slow, 5, -1)).resolves.toBe(-1);
-  });
-
-  it('promise menolak sebelum batas → fallback (tidak reject)', async () => {
-    await expect(withTimeout(Promise.reject(new Error('boom')), 1000, 'fb')).resolves.toBe('fb');
-  });
-
-  it('promise asal menolak SETELAH timeout tidak menjadi unhandled rejection', async () => {
-    let unhandled = false;
-    const onUnhandled = (): void => {
-      unhandled = true;
-    };
-    process.on('unhandledRejection', onUnhandled);
-    try {
-      const lateReject = new Promise<string>((_resolve, reject) =>
-        setTimeout(() => reject(new Error('telat')), 30),
-      );
-      await expect(withTimeout(lateReject, 5, 'fb')).resolves.toBe('fb');
-      // Beri waktu rejection telat benar-benar terjadi & event unhandled bila ada.
-      await new Promise((r) => setTimeout(r, 90));
-      expect(unhandled).toBe(false);
-    } finally {
-      process.off('unhandledRejection', onUnhandled);
-    }
   });
 });
 
@@ -283,6 +260,30 @@ describe('farmasiMarks — status antrean kirim (enqueue)', () => {
     expect(outboxStatusTitle('failed')).toContain('Gagal');
     expect(outboxStatusTitle('failed')).toContain('coba ulang');
     expect(outboxStatusTitle(null)).toBe('');
+  });
+});
+
+describe('farmasiMarks — status antrean dari ISI outbox', () => {
+  it('tidak ada entry / semua null → null (antrean kosong, sudah ter-ACK)', () => {
+    expect(outboxStatusFromEntries([])).toBeNull();
+    expect(outboxStatusFromEntries([null, null, null])).toBeNull();
+  });
+
+  it('salah satu entry masih ada → pending', () => {
+    expect(outboxStatusFromEntries([outboxEntry()])).toBe('pending');
+    expect(outboxStatusFromEntries([null, outboxEntry({ mark: 'farmasi-iter1' }), null])).toBe(
+      'pending',
+    );
+  });
+
+  it('failed menang meski ada entry pending lain', () => {
+    expect(
+      outboxStatusFromEntries([
+        outboxEntry(),
+        outboxEntry({ mark: 'farmasi-iter2', failed: true }),
+      ]),
+    ).toBe('failed');
+    expect(outboxStatusFromEntries([outboxEntry({ failed: true })])).toBe('failed');
   });
 });
 

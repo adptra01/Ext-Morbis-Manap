@@ -1,6 +1,13 @@
 import { whenFeatureEnabled } from './shared/featureGate.js';
 import { isResepAsliAllowed } from './shared/unitGate.js';
-import { farmasiMarkPrintHtml, resolveFarmasiMarkLabel } from './shared/farmasiPrintMark.js';
+import {
+  farmasiMarkPrintHtml,
+  installFarmasiMarkPrintBadge,
+  normalizePrintIds,
+  removeFarmasiMarkPrintBadge,
+  resolveFarmasiMarkLabelForIds,
+  resolveFarmasiMarkLabelForPrint,
+} from './shared/farmasiPrintMark.js';
 import { getConfig } from '../shared/storage.js';
 whenFeatureEnabled('resepAsli', function () {
   'use strict';
@@ -63,8 +70,13 @@ whenFeatureEnabled('resepAsli', function () {
     // halaman cetak ini (rantai yg sama dipakai fetch detail/envelope/antrian
     // di bawah); input #id_resep hanya cadangan bila query kosong.
     const idResepInput = page.querySelector<HTMLInputElement>('#id_resep, input[name="id_resep"]');
-    const resepId =
-      params.get('id') || params.get('id_resep') || idResepInput?.value?.trim() || '';
+    const resepId = params.get('id') || params.get('id_resep') || idResepInput?.value?.trim() || '';
+
+    // Kandidat id mark farmasi (query + input cadangan). Promise dimulai di
+    // sini — SEBELUM fetch envelope/detail — supaya jaringan pusat berjalan
+    // paralel dengan pengumpulan data cetak.
+    const markIds = normalizePrintIds([resepId, idResepInput?.value?.trim() ?? '']);
+    const markLabelPromise = resolveFarmasiMarkLabelForPrint(markIds, { timeoutMs: 3000 });
 
     let noSep = '';
     let catatan = '';
@@ -588,8 +600,9 @@ whenFeatureEnabled('resepAsli', function () {
     // Mark farmasi terpilih (PRB/ITER 1X/ITER 2X) utk resep ini — '' bila tak
     // ada mark, sehingga HTML cetak identik seperti sebelumnya. Badge ditaruh
     // sesudah header (bukan di dalam .t-antrian: nomor antrian async menimpa
-    // textContent elemen itu).
-    const farmasiMarkHtml = farmasiMarkPrintHtml(resolveFarmasiMarkLabel(resepId));
+    // textContent elemen itu). Label bisa berasal dari lokal atau pusat
+    // (mark buatan PC lain); promise-nya sudah berjalan sejak awal apply().
+    const farmasiMarkHtml = farmasiMarkPrintHtml(await markLabelPromise);
 
     // --- HTML ---
     const html =
@@ -796,6 +809,20 @@ whenFeatureEnabled('resepAsli', function () {
         }),
       );
     }
+
+    // Jaring pengaman: label pusat yang datang terlambat (mis. mark dibuat di
+    // PC lain, jaringan lambat) tetap dipasang setelah render. Render awal
+    // hanya menunggu maks 3 dtk; kesempatan kedua 8 dtk. beforeprint memakai
+    // pembacaan lokal sinkron agar cetak tidak pernah menunggu jaringan.
+    void resolveFarmasiMarkLabelForPrint(markIds, { timeoutMs: 8000 }).then((label) => {
+      if (label) installFarmasiMarkPrintBadge(page, label, page.querySelector('.t-main'));
+      else removeFarmasiMarkPrintBadge(page);
+    });
+    window.addEventListener('beforeprint', () => {
+      const label = resolveFarmasiMarkLabelForIds(markIds);
+      if (label) installFarmasiMarkPrintBadge(page, label, page.querySelector('.t-main'));
+      else removeFarmasiMarkPrintBadge(page);
+    });
   }
 
   // --- register ---

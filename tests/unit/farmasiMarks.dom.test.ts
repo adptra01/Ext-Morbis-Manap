@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { loadMarkMap, setMark } from '../../src/features/shared/markStorage.js';
 
 /**
@@ -22,6 +22,17 @@ vi.mock('../../src/features/shared/farmasiMarkApi.js', async (importOriginal) =>
 
 const RESEP = '242941';
 const SLUGS = ['farmasi-prb', 'farmasi-iter1', 'farmasi-iter2'] as const;
+const DETAIL_URL = 'http://localhost/inventory/resep/penerimaan/detail';
+
+/** happy-dom: ganti URL agar cabang copy-resep / query id teruji tanpa reload. */
+function setUrl(url: string): void {
+  (window as unknown as { happyDOM: { setURL: (u: string) => void } }).happyDOM.setURL(url);
+}
+
+/** Mock fetch offline default; test bisa mengganti via vi.stubGlobal. */
+let offlineFetch: ReturnType<typeof vi.fn>;
+/** Pemulih chrome palsu (ACK test) agar tidak bocor ke test berikutnya. */
+let restoreChrome: (() => void) | null = null;
 
 /** Muat modul segar (state `started` per instance) lalu tunggu mount-nya. */
 async function bootFeature(): Promise<HTMLButtonElement> {
@@ -39,23 +50,98 @@ function popoverItems(): HTMLButtonElement[] {
   );
 }
 
+type StorageChangeLike = { oldValue?: unknown; newValue?: unknown };
+type ChangeListener = (changes: Record<string, StorageChangeLike>, area: string) => void;
+
+/**
+ * Ganti chrome.storage dengan area lokal in-memory + event onChanged yang bisa
+ * di-dispatch manual — meniru SW meng-ACK entry outbox dari konteks lain.
+ */
+function installFakeChromeStorage(): {
+  store: Map<string, unknown>;
+  emit: (changes: Record<string, StorageChangeLike>) => void;
+  restore: () => void;
+} {
+  const originalChrome = globalThis.chrome;
+  const store = new Map<string, unknown>();
+  const listeners = new Set<ChangeListener>();
+  const original = originalChrome as unknown as Record<string, unknown>;
+  const originalStorage = (original?.storage ?? {}) as Record<string, unknown>;
+  const local = {
+    get: async (keys: string | string[] | Record<string, unknown> | null) => {
+      const out: Record<string, unknown> = {};
+      if (keys === null) {
+        for (const [k, v] of store) out[k] = v;
+      } else if (typeof keys === 'string') {
+        if (store.has(keys)) out[keys] = store.get(keys);
+      } else if (Array.isArray(keys)) {
+        for (const k of keys) if (store.has(k)) out[k] = store.get(k);
+      } else {
+        for (const [k, v] of Object.entries(keys)) out[k] = store.has(k) ? store.get(k) : v;
+      }
+      return out;
+    },
+    set: async (items: Record<string, unknown>) => {
+      for (const [k, v] of Object.entries(items)) store.set(k, v);
+    },
+    remove: async (keys: string | string[]) => {
+      for (const k of Array.isArray(keys) ? keys : [keys]) store.delete(k);
+    },
+  };
+  globalThis.chrome = {
+    ...original,
+    storage: {
+      ...originalStorage,
+      local,
+      onChanged: {
+        addListener: (fn: ChangeListener) => listeners.add(fn),
+        removeListener: (fn: ChangeListener) => listeners.delete(fn),
+      },
+    },
+  } as unknown as typeof chrome;
+  return {
+    store,
+    emit: (changes) => {
+      for (const fn of [...listeners]) {
+        try {
+          fn(changes, 'local');
+        } catch {
+          /* listener modul lama dari test sebelumnya — abaikan */
+        }
+      }
+    },
+    restore: () => {
+      globalThis.chrome = originalChrome;
+    },
+  };
+}
+
 beforeEach(() => {
   vi.resetModules();
+  setUrl(DETAIL_URL);
   window.localStorage.clear();
   api.fetchFarmasiMarkBatch.mockReset();
   api.fetchFarmasiMarkBatch.mockResolvedValue(null);
   // Info pasien best-effort memakai fetch halaman; offline = payload kosong.
-  vi.stubGlobal(
-    'fetch',
-    vi.fn(async () => {
-      throw new Error('offline');
-    }),
-  );
+  offlineFetch = vi.fn(async () => {
+    throw new Error('offline');
+  });
+  vi.stubGlobal('fetch', offlineFetch);
   document.body.innerHTML =
     `<input id="id_resep" value="${RESEP}">` +
     '<fieldset id="ext-antrian-fieldset"></fieldset>' +
     '<div id="ext-antrian-bar"></div>';
   (window as unknown as { featureModules: Record<string, unknown> }).featureModules = {};
+});
+
+afterEach(() => {
+  // JANGAN unstub semua global: alur async modul lama (refresh status, fetch
+  // info pasien) bisa selesai SETELAH test berakhir. Mengembalikan fetch asli
+  // membuat happy-dom mencoba koneksi jaringan nyata → noise ECONNREFUSED.
+  // Offline stub dipasang ulang supaya sisa alur tetap gagal dengan tenang.
+  vi.stubGlobal('fetch', offlineFetch);
+  restoreChrome?.();
+  restoreChrome = null;
 });
 
 describe('farmasiMarks DOM — mount & dropdown', () => {
@@ -94,6 +180,28 @@ describe('farmasiMarks DOM — tandai eksklusif & toggle off', () => {
     expect(badge?.getAttribute('data-ext-farmasi-slug')).toBe('farmasi-prb');
   });
 
+  it('pilih PRB: entry outbox masih ada → tombol & badge pending, aria-busy true', async () => {
+    const btn = await bootFeature();
+    btn.click();
+    popoverItems()[0].click();
+
+    // Instance markOutbox yang sama dengan yang dipakai fitur (modul di-reset
+    // di bootFeature): entry harus benar-benar tersimpan di antrean.
+    const outbox = await import('../../src/features/shared/markOutbox.js');
+    await vi.waitFor(async () => {
+      expect(await outbox.readEntry('farmasi-prb', RESEP)).toBeTruthy();
+    });
+    await vi.waitFor(() => {
+      expect(btn.getAttribute('data-ext-farmasi-outbox')).toBe('pending');
+      expect(btn.getAttribute('aria-busy')).toBe('true');
+    });
+
+    const badge = document.getElementById('ext-farmasi-mark-badge');
+    expect(badge).toBeTruthy();
+    expect(badge?.getAttribute('data-ext-farmasi-outbox')).toBe('pending');
+    expect(badge?.getAttribute('aria-busy')).toBe('true');
+  });
+
   it('klik opsi aktif yang sama = toggle off: storage bersih & badge hilang', async () => {
     const btn = await bootFeature();
     btn.click();
@@ -105,6 +213,111 @@ describe('farmasiMarks DOM — tandai eksklusif & toggle off', () => {
 
     for (const slug of SLUGS) expect(loadMarkMap(slug)[RESEP]).toBeUndefined();
     expect(document.getElementById('ext-farmasi-mark-badge')).toBeNull();
+  });
+
+  it('enqueue SEGERA walau fetch info pasien menggantung (DOM tanpa norm/nama)', async () => {
+    // fetch yang tak pernah selesai: jalur kritis tidak boleh menunggunya.
+    const hangingFetch = vi.fn(
+      () =>
+        new Promise<Response>(() => {
+          /* selamanya pending */
+        }),
+    );
+    vi.stubGlobal('fetch', hangingFetch);
+
+    const btn = await bootFeature();
+    btn.click();
+    popoverItems()[0].click();
+
+    const outbox = await import('../../src/features/shared/markOutbox.js');
+    await vi.waitFor(async () => {
+      expect(await outbox.readEntry('farmasi-prb', RESEP)).toBeTruthy();
+    });
+    await vi.waitFor(() => {
+      expect(btn.getAttribute('data-ext-farmasi-outbox')).toBe('pending');
+      expect(btn.getAttribute('aria-busy')).toBe('true');
+    });
+    // fetch pasien memang sudah dimulai di latar, tetapi tidak ditunggu enqueue.
+    expect(hangingFetch).toHaveBeenCalled();
+  });
+
+  it('toggle off meng-enqueue entry marked=false untuk slug yang sebelumnya aktif', async () => {
+    const btn = await bootFeature();
+    btn.click();
+    popoverItems()[0].click();
+
+    const outbox = await import('../../src/features/shared/markOutbox.js');
+    await vi.waitFor(async () => {
+      expect((await outbox.readEntry('farmasi-prb', RESEP))?.marked).toBe(true);
+    });
+
+    btn.click(); // buka lagi
+    popoverItems()[0].click(); // klik opsi aktif yang sama = batal
+
+    await vi.waitFor(async () => {
+      const entry = await outbox.readEntry('farmasi-prb', RESEP);
+      expect(entry).toBeTruthy();
+      expect(entry?.marked).toBe(false);
+    });
+  });
+
+  it('resep berganti (SPA) tidak mewarisi status pending resep lama', async () => {
+    const btn = await bootFeature();
+    btn.click();
+    popoverItems()[0].click();
+    await vi.waitFor(() => {
+      expect(btn.getAttribute('data-ext-farmasi-outbox')).toBe('pending');
+    });
+
+    // Navigasi SPA: ID resep berubah tanpa reload. Mutasi fieldset memicu
+    // observer → paintAll → status resep lama harus di-reset & di-refresh.
+    (document.getElementById('id_resep') as HTMLInputElement).value = '999888';
+    document.getElementById('ext-antrian-fieldset')?.appendChild(document.createElement('span'));
+
+    await vi.waitFor(
+      () => {
+        expect(btn.getAttribute('data-ext-farmasi-outbox')).toBeNull();
+        expect(btn.getAttribute('aria-busy')).toBeNull();
+      },
+      { timeout: 2500 },
+    );
+  });
+});
+
+describe('farmasiMarks DOM — ACK dari service worker', () => {
+  it('entry outbox dihapus + storage change → pending/aria-busy hilang dari tombol & badge', async () => {
+    const fake = installFakeChromeStorage();
+    restoreChrome = fake.restore;
+    const btn = await bootFeature();
+    btn.click();
+    popoverItems()[0].click();
+
+    const outbox = await import('../../src/features/shared/markOutbox.js');
+    await vi.waitFor(async () => {
+      expect(await outbox.readEntry('farmasi-prb', RESEP)).toBeTruthy();
+    });
+    await vi.waitFor(() => {
+      expect(btn.getAttribute('data-ext-farmasi-outbox')).toBe('pending');
+      expect(btn.getAttribute('aria-busy')).toBe('true');
+    });
+    const badge = document.getElementById('ext-farmasi-mark-badge');
+    expect(badge?.getAttribute('data-ext-farmasi-outbox')).toBe('pending');
+
+    // SW meng-ACK: entry hilang + onChanged local (seperti chrome.storage).
+    const key = outbox.outboxKey('farmasi-prb', RESEP);
+    expect(fake.store.has(key)).toBe(true);
+    fake.store.delete(key);
+    fake.emit({ [key]: { oldValue: { mark: 'farmasi-prb', idVisit: RESEP } } });
+
+    await vi.waitFor(
+      () => {
+        expect(btn.getAttribute('data-ext-farmasi-outbox')).toBeNull();
+        expect(btn.getAttribute('aria-busy')).toBeNull();
+        expect(badge?.getAttribute('data-ext-farmasi-outbox')).toBeNull();
+        expect(badge?.getAttribute('aria-busy')).toBeNull();
+      },
+      { timeout: 2500 },
+    );
   });
 });
 
@@ -121,5 +334,114 @@ describe('farmasiMarks DOM — pusat offline', () => {
     const item = loadMarkMap('farmasi-prb')[RESEP];
     expect(item).toBeTruthy();
     expect(item?.fromCentral).toBe(true);
+  });
+});
+
+describe('farmasiMarks DOM — Copy Resep', () => {
+  const COPY = '777001';
+
+  /** Stempel pusat "Y-m-d H:i:s" recent — TTL loadMarkMap hanya 30 hari. */
+  function recentCentralStamp(msAgo = 60_000): string {
+    const d = new Date(Date.now() - msAgo);
+    const p = (n: number): string => String(n).padStart(2, '0');
+    return (
+      `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ` +
+      `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`
+    );
+  }
+
+  function copyBadgeText(): string {
+    return document.querySelector('.halaman > .ext-farmasi-mark-wrap')?.textContent?.trim() ?? '';
+  }
+
+  async function bootCopyPrint(): Promise<void> {
+    setUrl(`http://localhost/all-cetak/resep/cetak-copy-resep?id=${COPY}`);
+    vi.resetModules();
+    await import('../../src/features/farmasiMarks.js');
+  }
+
+  beforeEach(() => {
+    document.body.innerHTML = '<div class="halaman"><h1>Salinan Resep</h1></div>';
+  });
+
+  it('mark lokal → badge langsung dipasang di .halaman', async () => {
+    setMark('farmasi-prb', COPY, window.localStorage, Date.now(), false);
+    await bootCopyPrint();
+
+    await vi.waitFor(() => expect(copyBadgeText()).toBe('PRB'));
+    const host = document.querySelector('.halaman');
+    expect(host?.firstElementChild?.classList.contains('ext-farmasi-mark-wrap')).toBe(true);
+  });
+
+  it('tanpa mark lokal → label pusat (mark PC lain) dipasang + dicerminkan lokal', async () => {
+    const centralFetch = vi.fn(async (url: unknown) => {
+      const u = String(url);
+      const marks = u.includes('/farmasi-prb/')
+        ? { [COPY]: { marked_at: recentCentralStamp() } }
+        : {};
+      return { ok: true, status: 200, json: async () => ({ ok: true, marks }) };
+    });
+    vi.stubGlobal('fetch', centralFetch);
+
+    await bootCopyPrint();
+    await vi.waitFor(() => expect(copyBadgeText()).toBe('PRB'));
+    expect(
+      centralFetch.mock.calls.some(([u]) =>
+        String(u).includes('/api/farmasi/mark/farmasi-prb/list'),
+      ),
+    ).toBe(true);
+    expect(loadMarkMap('farmasi-prb')[COPY]?.fromCentral).toBe(true);
+  });
+
+  it('cermin basi: pusat menyatakan mark tidak ada → badge cermin lokal dilepas', async () => {
+    // Cermin lokal (sisa fetch pusat sebelumnya) sudah terpasang di halaman.
+    setMark('farmasi-prb', COPY, window.localStorage, Date.now(), true);
+    // Tahan respons pusat agar urutan "badge ada dulu → pusat menjawab kosong"
+    // deterministik (bukan balapan microtask saat import).
+    let releaseCentral!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      releaseCentral = resolve;
+    });
+    // Mock fetch untuk path multi-id: 3 slug → fetchFarmasiMarkMapForIds.
+    // Mulai "pending" sampai gate dilepas, lalu respons { marks: {} } agar badge hilang.
+    const centralFetch = vi.fn(async (url: unknown) => {
+      const u = String(url);
+      // Bila url path multi-id → tunggu gate, lalu return marks kosong.
+      if (u.includes('/farmasi/mark/') && u.includes('/list')) {
+        await gate;
+        return { ok: true, status: 200, json: async () => ({ ok: true, marks: {} }) };
+      }
+      // Fallback: respons biasa untuk path lain (bisa dipanggil mockFarmasiMarkBatch).
+      return { ok: true, status: 200, json: async () => ({ ok: true }) };
+    });
+    vi.stubGlobal('fetch', centralFetch);
+
+    await bootCopyPrint();
+    await vi.waitFor(() => expect(copyBadgeText()).toBe('PRB'));
+
+    // Pusat otoritatif: ketiga slug sukses tanpa mark → cermin basi harus hilang.
+    releaseCentral();
+    await vi.waitFor(() => expect(document.querySelector('.ext-farmasi-mark-wrap')).toBeNull());
+    // 3 kali: bootCopyPrint + awal resolve + setelah releaseCentral.
+    expect(centralFetch).toHaveBeenCalledTimes(3);
+  });
+
+  it('beforeprint memasang mark lokal yang baru ditambahkan', async () => {
+    await bootCopyPrint();
+    // Resolver pusat (offline) selesai = modul benar-benar sudah start.
+    await vi.waitFor(() => expect(offlineFetch.mock.calls.length).toBeGreaterThanOrEqual(3));
+    expect(copyBadgeText()).toBe('');
+
+    setMark('farmasi-iter1', COPY, window.localStorage, Date.now(), false);
+    window.dispatchEvent(new Event('beforeprint'));
+
+    await vi.waitFor(() => expect(copyBadgeText()).toBe('ITER 1X'));
+  });
+
+  it('tanpa mark lokal maupun pusat → tidak ada badge (halaman identik)', async () => {
+    await bootCopyPrint();
+    await vi.waitFor(() => expect(offlineFetch.mock.calls.length).toBeGreaterThanOrEqual(3));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(document.querySelector('.ext-farmasi-mark-wrap')).toBeNull();
   });
 });

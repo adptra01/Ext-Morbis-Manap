@@ -1,5 +1,12 @@
 import { whenFeatureEnabled } from './shared/featureGate.js';
-import { farmasiMarkPrintHtml, resolveFarmasiMarkLabel } from './shared/farmasiPrintMark.js';
+import {
+  farmasiMarkPrintHtml,
+  installFarmasiMarkPrintBadge,
+  normalizePrintIds,
+  removeFarmasiMarkPrintBadge,
+  resolveFarmasiMarkLabelForIds,
+  resolveFarmasiMarkLabelForPrint,
+} from './shared/farmasiPrintMark.js';
 whenFeatureEnabled('telaahResep', function () {
   'use strict';
 
@@ -345,6 +352,12 @@ whenFeatureEnabled('telaahResep', function () {
       idResepInput?.value?.trim() ||
       '';
 
+    // Kandidat id mark farmasi (query + input cadangan). Promise dimulai di
+    // sini — SEBELUM fetchRacikanDetails/fetchResepItems — supaya request
+    // pusat berjalan paralel dengan pengumpulan data cetak.
+    const markIds = normalizePrintIds([resepIdForQueue, idResepInput?.value?.trim() ?? '']);
+    const markLabelPromise = resolveFarmasiMarkLabelForPrint(markIds, { timeoutMs: 3000 });
+
     await fetchRacikanDetails(); // fetch diagnosa from detail page
 
     // Sumber data obat: tabel_penjualan_lama (halaman edit) bila tersedia;
@@ -666,8 +679,9 @@ whenFeatureEnabled('telaahResep', function () {
     // Mark farmasi terpilih (PRB/ITER 1X/ITER 2X) utk resep ini — '' bila tak
     // ada mark, sehingga HTML cetak identik seperti sebelumnya. Badge ditaruh
     // sesudah header (bukan di dalam .t-antrian: nomor antrian async menimpa
-    // textContent elemen itu).
-    const farmasiMarkHtml = farmasiMarkPrintHtml(resolveFarmasiMarkLabel(resepIdForQueue));
+    // textContent elemen itu). Label bisa berasal dari lokal atau pusat
+    // (mark buatan PC lain); promise-nya sudah berjalan sejak awal apply().
+    const farmasiMarkHtml = farmasiMarkPrintHtml(await markLabelPromise);
 
     const html =
       // HEADER 3 kolom: logo | brand & alamat | no antrian
@@ -870,6 +884,20 @@ whenFeatureEnabled('telaahResep', function () {
       `;
       document.head.appendChild(s);
     }
+
+    // Jaring pengaman: label pusat yang datang terlambat (mis. mark dibuat di
+    // PC lain, jaringan lambat) tetap dipasang setelah render. Render awal
+    // hanya menunggu maks 3 dtk; kesempatan kedua 8 dtk. beforeprint memakai
+    // pembacaan lokal sinkron agar cetak tidak pernah menunggu jaringan.
+    void resolveFarmasiMarkLabelForPrint(markIds, { timeoutMs: 8000 }).then((label) => {
+      if (label) installFarmasiMarkPrintBadge(page, label, page.querySelector('.t-main'));
+      else removeFarmasiMarkPrintBadge(page);
+    });
+    window.addEventListener('beforeprint', () => {
+      const label = resolveFarmasiMarkLabelForIds(markIds);
+      if (label) installFarmasiMarkPrintBadge(page, label, page.querySelector('.t-main'));
+      else removeFarmasiMarkPrintBadge(page);
+    });
   }
 
   // Jalankan segera jika tanda sudah ada; jika belum, polling sebentar.

@@ -73,6 +73,7 @@ var __morbis_feature = (() => {
 
   // src/features/shared/markStorage.ts
   var TTL_MS = 30 * 24 * 60 * 60 * 1e3;
+  var TOMBSTONE_MS = TTL_MS;
   var key = (mark) => "morbis_mark_" + mark + "_markers";
   function store() {
     try {
@@ -80,6 +81,44 @@ var __morbis_feature = (() => {
     } catch {
       return null;
     }
+  }
+  var UNMARK_KEY = (mark) => "morbis_mark_" + mark + "_unmarks";
+  var memoryUnmarks = {};
+  function unmarkStore() {
+    try {
+      return typeof window !== "undefined" ? window.localStorage : null;
+    } catch {
+      return null;
+    }
+  }
+  function loadUnmarks(mark) {
+    const ls = unmarkStore();
+    let obj = {};
+    if (ls) {
+      try {
+        const raw = ls.getItem(UNMARK_KEY(mark));
+        if (raw) obj = JSON.parse(raw);
+      } catch {
+      }
+    } else {
+      obj = memoryUnmarks[mark] ?? {};
+    }
+    if (!obj || typeof obj !== "object" || Array.isArray(obj)) obj = {};
+    const out = {};
+    for (const [id, at] of Object.entries(obj)) {
+      if (typeof at === "number" && Date.now() - at < TOMBSTONE_MS) out[id] = at;
+    }
+    return out;
+  }
+  function readUnmarks(mark) {
+    return loadUnmarks(mark);
+  }
+  function resolveMark(mark, idVisit, localHas, centralHas, now = Date.now(), unmarks) {
+    if (localHas) return true;
+    const at = (unmarks ?? readUnmarks(mark))[idVisit];
+    if (at !== void 0 && now - at < TOMBSTONE_MS) return false;
+    if (centralHas === null) return false;
+    return centralHas;
   }
   function loadMarkMap(mark, s = store(), now = Date.now()) {
     try {
@@ -97,6 +136,170 @@ var __morbis_feature = (() => {
       return {};
     }
   }
+  function saveMarkMap(mark, map, s = store()) {
+    try {
+      const clean = {};
+      for (const [id, v] of Object.entries(map)) {
+        clean[id] = { idVisit: id, markedAt: v.markedAt, fromCentral: !!v.fromCentral };
+      }
+      s?.setItem(key(mark), JSON.stringify(clean));
+    } catch {
+    }
+  }
+  function forgetMarkCentral(mark, idVisit, s = store()) {
+    const map = loadMarkMap(mark, s);
+    if (!map[idVisit]?.fromCentral) return false;
+    delete map[idVisit];
+    saveMarkMap(mark, map, s);
+    return true;
+  }
+
+  // src/features/shared/casemixApi.ts
+  var CASEMIX_BASE_FALLBACK = "http://dev.rsudkotajambi.id/rs";
+  var BASE_OVERRIDE_KEY = "ext-farmasi-app-base";
+  var CENTRAL_TIMEOUT_MS = 25e3;
+  var CASEMIX_ALLOWED_HOSTS = ["dev.rsudkotajambi.id", "103.147.236.138", "localhost", "127.0.0.1"];
+  var CASEMIX_ALLOWED_SUFFIX = ".rsudkotajambi.id";
+  var CASEMIX_HTTPS_REQUIRED = true;
+  var CASEMIX_HTTP_ALLOWED_HOSTS = [
+    "dev.rsudkotajambi.id",
+    "103.147.236.138",
+    "localhost",
+    "127.0.0.1"
+  ];
+  var CASEMIX_HTTPS_LOCK_REASON = "Fitur nonaktif: server Reports menggunakan HTTP (belum mendukung HTTPS)";
+  function casemixTransportBlockReason(baseUrl) {
+    if (!CASEMIX_HTTPS_REQUIRED) return null;
+    try {
+      const u = new URL(baseUrl ?? resolveCasemixBase());
+      if (u.protocol === "https:") return null;
+      const h = u.hostname.toLowerCase();
+      if (CASEMIX_HTTP_ALLOWED_HOSTS.includes(h)) return null;
+      return CASEMIX_HTTPS_LOCK_REASON;
+    } catch {
+      return CASEMIX_HTTPS_LOCK_REASON;
+    }
+  }
+  function isAllowedCasemixBase(url) {
+    try {
+      const u = new URL(url);
+      if (u.protocol !== "http:" && u.protocol !== "https:") return false;
+      const h = u.hostname.toLowerCase();
+      if (CASEMIX_ALLOWED_HOSTS.includes(h)) return true;
+      return h.endsWith(CASEMIX_ALLOWED_SUFFIX);
+    } catch {
+      return false;
+    }
+  }
+  function resolveCasemixBase() {
+    try {
+      const ov = localStorage.getItem(BASE_OVERRIDE_KEY);
+      if (ov && isAllowedCasemixBase(ov)) {
+        const clean = ov.replace(/\/+$/, "");
+        mirrorBaseOverride(clean);
+        return clean;
+      }
+    } catch {
+    }
+    return CASEMIX_BASE_FALLBACK;
+  }
+  function mirrorBaseOverride(value) {
+    try {
+      const local = globalThis.chrome?.storage?.local;
+      if (local) void local.set({ [BASE_OVERRIDE_KEY]: value });
+    } catch {
+    }
+  }
+  function readOverrideBase() {
+    try {
+      const ov = localStorage.getItem(BASE_OVERRIDE_KEY);
+      if (ov && isAllowedCasemixBase(ov)) {
+        const b = ov.replace(/\/+$/, "");
+        return b === CASEMIX_BASE_FALLBACK ? null : b;
+      }
+    } catch {
+    }
+    return null;
+  }
+  function effectiveCasemixBase() {
+    if (pinnedFallbackBase) return CASEMIX_BASE_FALLBACK;
+    return resolveCasemixBase();
+  }
+  var pinnedFallbackBase = false;
+  async function isCasemixBaseAlive(base, fetcher = fetch, timeoutMs = 8e3) {
+    if (casemixTransportBlockReason(base)) return false;
+    try {
+      const ctrl = new AbortController();
+      const t = globalThis.setTimeout(() => ctrl.abort(), timeoutMs);
+      try {
+        const res = await fetcher(base + "/api/casemix/pre-op/list?ids=", {
+          cache: "no-store",
+          credentials: "omit",
+          headers: { Accept: "application/json" },
+          signal: ctrl.signal
+        });
+        if (!res.ok) return false;
+        const j = await res.json();
+        return j?.ok === true;
+      } finally {
+        globalThis.clearTimeout(t);
+      }
+    } catch {
+      return false;
+    }
+  }
+  async function requestCentral(path, init, fetcher = fetch) {
+    const first = effectiveCasemixBase();
+    const locked = casemixTransportBlockReason(first);
+    if (locked) {
+      console.warn("[casemixApi]", locked, "\u2014 request dilewati:", path);
+      return null;
+    }
+    let res;
+    try {
+      res = await fetchTimeout(first + path, init, fetcher);
+    } catch {
+      res = null;
+    }
+    if (res && res.ok) return res;
+    const looksBroken = !res || res.status === 404;
+    if (!looksBroken) return res;
+    const ov = readOverrideBase();
+    if (!ov || pinnedFallbackBase) return res ?? null;
+    if (casemixTransportBlockReason(CASEMIX_BASE_FALLBACK)) return res ?? null;
+    if (!await isCasemixBaseAlive(CASEMIX_BASE_FALLBACK, fetcher)) return res ?? null;
+    pinnedFallbackBase = true;
+    console.warn("[casemixApi] base override tak terjangkau, pakai fallback sesi ini:", ov);
+    try {
+      const { signal: _dropped, ...retryInit } = init;
+      void _dropped;
+      return await fetchTimeout(CASEMIX_BASE_FALLBACK + path, retryInit, fetcher);
+    } catch {
+      return null;
+    }
+  }
+  async function fetchTimeout(url, init, fetcher = fetch) {
+    const ctrl = new AbortController();
+    const t = globalThis.setTimeout(() => ctrl.abort(), CENTRAL_TIMEOUT_MS);
+    try {
+      return await fetcher(url, { ...init, signal: ctrl.signal });
+    } finally {
+      globalThis.clearTimeout(t);
+    }
+  }
+  async function getJson(path, fetcher = fetch) {
+    try {
+      const res = await requestCentral(
+        path,
+        { cache: "no-store", credentials: "omit", headers: { Accept: "application/json" } },
+        fetcher
+      );
+      if (!res || !res.ok) return null;
+      return await res.json();
+    } catch {
+      return null;
+    }
+  }
 
   // src/features/shared/farmasiMarkApi.ts
   var FARMASI_MARK_SLUGS = ["farmasi-prb", "farmasi-iter1", "farmasi-iter2"];
@@ -105,9 +308,70 @@ var __morbis_feature = (() => {
     "farmasi-iter1": "ITER 1X",
     "farmasi-iter2": "ITER 2X"
   };
+  function farmasiMarkPath(slug, action) {
+    return "/api/farmasi/mark/" + encodeURIComponent(slug) + "/" + action;
+  }
+  function farmasiMarkListPathMany(slug, ids) {
+    return farmasiMarkPath(slug, "list") + "?ids=" + encodeURIComponent(ids.join(","));
+  }
+  var FARMASI_MARK_LIST_MAX = 100;
+  function parseCentralMarkedAt(value) {
+    if (!value || typeof value !== "object" || Array.isArray(value)) return void 0;
+    const raw = value.marked_at;
+    if (typeof raw !== "string") return void 0;
+    const text = raw.trim();
+    if (!text) return void 0;
+    const t = Date.parse(text.includes(" ") ? text.replace(" ", "T") : text);
+    return Number.isFinite(t) ? t : void 0;
+  }
+  async function fetchFarmasiMarkMapForIds(ids, fetcher = fetch) {
+    const list = [...new Set(ids.map((id) => String(id ?? "").trim()).filter(Boolean))].slice(
+      0,
+      FARMASI_MARK_LIST_MAX
+    );
+    if (!list.length) return null;
+    const results = await Promise.all(
+      FARMASI_MARK_SLUGS.map(async (slug) => {
+        let res;
+        try {
+          res = await getJson(farmasiMarkListPathMany(slug, list), fetcher);
+        } catch {
+          res = null;
+        }
+        const loaded = res !== null && res.ok !== false;
+        return [slug, loaded, res];
+      })
+    );
+    if (results.some(([, loaded]) => !loaded)) return null;
+    const out = {};
+    for (const [slug, , res] of results) {
+      const marks = res?.marks;
+      if (!marks || typeof marks !== "object" || Array.isArray(marks)) continue;
+      const byId = {};
+      for (const [id, value] of Object.entries(marks)) {
+        if (!value || typeof value !== "object" || Array.isArray(value)) continue;
+        const markedAt = parseCentralMarkedAt(value);
+        byId[id] = markedAt === void 0 ? {} : { markedAt };
+      }
+      out[slug] = byId;
+    }
+    return out;
+  }
 
   // src/features/shared/farmasiPrintMark.ts
   var hitTime = (h) => typeof h.markedAt === "number" && Number.isFinite(h.markedAt) ? h.markedAt : -Infinity;
+  function normalizePrintIds(ids) {
+    const raw = typeof ids === "string" ? [ids] : ids;
+    const out = [];
+    const seen = /* @__PURE__ */ new Set();
+    for (const value of raw) {
+      const id = String(value ?? "").trim();
+      if (!id || seen.has(id)) continue;
+      seen.add(id);
+      out.push(id);
+    }
+    return out;
+  }
   function pickFarmasiMarkLabel(hits) {
     let best = null;
     for (const hit of hits) {
@@ -126,24 +390,126 @@ var __morbis_feature = (() => {
     }
     return best ? FARMASI_MARK_LABELS[best.slug] : "";
   }
-  function resolveFarmasiMarkLabelFromMaps(resepId, maps) {
-    const id = resepId.trim();
-    if (!id) return "";
-    const hits = [];
-    for (const slug of FARMASI_MARK_SLUGS) {
-      const item = maps[slug]?.[id];
-      if (item) hits.push({ slug, markedAt: item.markedAt });
-    }
-    return pickFarmasiMarkLabel(hits);
-  }
-  function resolveFarmasiMarkLabel(resepId, s) {
-    const id = resepId.trim();
-    if (!id) return "";
+  function resolveFarmasiMarkLabelForIds(ids, s) {
+    const list = normalizePrintIds(ids);
+    if (!list.length) return "";
     const maps = {};
     for (const slug of FARMASI_MARK_SLUGS) {
       maps[slug] = loadMarkMap(slug, s);
     }
-    return resolveFarmasiMarkLabelFromMaps(id, maps);
+    const hits = [];
+    for (const slug of FARMASI_MARK_SLUGS) {
+      const map = maps[slug];
+      if (!map) continue;
+      for (const id of list) {
+        const item = map[id];
+        if (item) hits.push({ slug, markedAt: item.markedAt });
+      }
+    }
+    return pickFarmasiMarkLabel(hits);
+  }
+  function withAbortSignal(fetcher, signal) {
+    return async (input, init) => {
+      const outer = init?.signal ?? null;
+      if (typeof AbortSignal !== "undefined" && typeof AbortSignal.any === "function") {
+        return fetcher(input, {
+          ...init,
+          signal: outer ? AbortSignal.any([signal, outer]) : signal
+        });
+      }
+      const ctrl = new AbortController();
+      const onAbort = () => ctrl.abort();
+      const signals = outer ? [signal, outer] : [signal];
+      for (const s of signals) {
+        if (s.aborted) ctrl.abort();
+        else s.addEventListener("abort", onAbort, { once: true });
+      }
+      try {
+        return await fetcher(input, { ...init, signal: ctrl.signal });
+      } finally {
+        for (const s of signals) s.removeEventListener("abort", onAbort);
+      }
+    };
+  }
+  function mirrorCentralHit(slug, id, store2, now, markedAt) {
+    if (store2 === null) return;
+    const map = loadMarkMap(slug, store2, now);
+    const existing = map[id];
+    if (existing && !existing.fromCentral) return;
+    map[id] = { idVisit: id, markedAt: markedAt ?? now, fromCentral: true };
+    saveMarkMap(slug, map, store2);
+  }
+  function collectLocalPrintHits(list, store2, now) {
+    const maps = {};
+    const hits = [];
+    for (const slug of FARMASI_MARK_SLUGS) {
+      const map = loadMarkMap(slug, store2, now);
+      maps[slug] = map;
+      for (const id of list) {
+        const item = map[id];
+        if (!item) continue;
+        hits.push({ slug, id, markedAt: item.markedAt, fromCentral: !!item.fromCentral });
+      }
+    }
+    return { hits, maps };
+  }
+  async function resolveFarmasiMarkLabelForPrint(ids, opts = {}) {
+    const list = normalizePrintIds(ids);
+    if (!list.length) return "";
+    const now = opts.now ?? Date.now();
+    const { hits: localHits, maps: localMaps } = collectLocalPrintHits(list, opts.store, now);
+    const localLabel = pickFarmasiMarkLabel(localHits);
+    if (localLabel && localHits.some((h) => !h.fromCentral)) return localLabel;
+    const timeoutMs = typeof opts.timeoutMs === "number" && Number.isFinite(opts.timeoutMs) ? Math.max(0, opts.timeoutMs) : 3e3;
+    const ctrl = new AbortController();
+    const fetcher = withAbortSignal(opts.fetcher ?? fetch, ctrl.signal);
+    let timer;
+    const timeout = new Promise((resolve) => {
+      timer = globalThis.setTimeout(() => {
+        ctrl.abort();
+        resolve(null);
+      }, timeoutMs);
+    });
+    const request = fetchFarmasiMarkMapForIds(list, fetcher).catch(() => null);
+    const map = await Promise.race([request, timeout]);
+    if (timer !== void 0) {
+      globalThis.clearTimeout(timer);
+    }
+    if (!map) return localLabel;
+    const unmarks = {};
+    for (const slug of FARMASI_MARK_SLUGS) unmarks[slug] = readUnmarks(slug);
+    const effective = {};
+    const centralHits = [];
+    for (const slug of FARMASI_MARK_SLUGS) {
+      const byId = map[slug];
+      if (!byId) continue;
+      const kept = {};
+      for (const id of list) {
+        const hit = byId[id];
+        if (!hit) continue;
+        if (!resolveMark(slug, id, false, true, now, unmarks[slug])) continue;
+        kept[id] = hit;
+        centralHits.push({ slug, markedAt: hit.markedAt });
+      }
+      if (Object.keys(kept).length > 0) effective[slug] = kept;
+    }
+    for (const slug of FARMASI_MARK_SLUGS) {
+      const byId = effective[slug];
+      if (!byId) continue;
+      for (const [id, hit] of Object.entries(byId)) {
+        mirrorCentralHit(slug, id, opts.store, now, hit.markedAt);
+      }
+    }
+    for (const slug of FARMASI_MARK_SLUGS) {
+      const localMap = localMaps[slug];
+      if (!localMap) continue;
+      for (const id of list) {
+        if (!localMap[id]?.fromCentral) continue;
+        if (effective[slug]?.[id]) continue;
+        forgetMarkCentral(slug, id, opts.store);
+      }
+    }
+    return pickFarmasiMarkLabel(centralHits);
   }
   function farmasiMarkPrintHtml(label) {
     const text = label.trim();
@@ -153,6 +519,28 @@ var __morbis_feature = (() => {
       (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]
     );
     return '<div class="ext-farmasi-mark" style="font-weight:800;color:#b91c1c;border:1.5px solid #b91c1c;background:#fff;text-align:center;font-size:15px!important;line-height:1.3;letter-spacing:.08em;padding:3px 8px;margin:0 0 6px;-webkit-print-color-adjust:exact;print-color-adjust:exact">' + safe + "</div>";
+  }
+  function installFarmasiMarkPrintBadge(host, label, before) {
+    const text = label.trim();
+    if (!text) return false;
+    const html = farmasiMarkPrintHtml(text);
+    const existing = host.querySelector(".ext-farmasi-mark");
+    if (existing) {
+      if ((existing.textContent || "").trim() !== text) existing.outerHTML = html;
+      return true;
+    }
+    const wrap = document.createElement("div");
+    wrap.className = "ext-farmasi-mark-wrap";
+    wrap.innerHTML = html;
+    if (before && before.parentElement === host) host.insertBefore(wrap, before);
+    else host.prepend(wrap);
+    return true;
+  }
+  function removeFarmasiMarkPrintBadge(host) {
+    const nodes = Array.from(host.querySelectorAll(".ext-farmasi-mark-wrap, .ext-farmasi-mark"));
+    if (nodes.length === 0) return false;
+    for (const node of nodes) node.remove();
+    return true;
   }
 
   // src/shared/storage.ts
@@ -197,6 +585,8 @@ var __morbis_feature = (() => {
       const params = new URLSearchParams(window.location.search);
       const idResepInput = page.querySelector('#id_resep, input[name="id_resep"]');
       const resepId = params.get("id") || params.get("id_resep") || idResepInput?.value?.trim() || "";
+      const markIds = normalizePrintIds([resepId, idResepInput?.value?.trim() ?? ""]);
+      const markLabelPromise = resolveFarmasiMarkLabelForPrint(markIds, { timeoutMs: 3e3 });
       let noSep = "";
       let catatan = "";
       let bed = "";
@@ -499,7 +889,7 @@ var __morbis_feature = (() => {
       const adminCols = adminHeads.length;
       const adminHtml = '<table class="t-admin"><thead><tr>' + adminHeads.map((h) => '<th class="c">' + esc(h) + "</th>").join("") + "</tr></thead><tbody><tr>" + Array.from({ length: adminCols }).map(() => '<td class="blk"></td>').join("") + "</tr></tbody></table>";
       const bawahHtml = '<table class="t-check"><thead><tr><th class="c" colspan="2">Perubahan resep</th></tr><tr><th class="c half">Tertulis</th><th class="c half">Menjadi</th></tr></thead><tbody><tr><td class="blk4"></td><td class="blk4"></td></tr><tr><td class="c">Apoteker</td><td class="c">Disetujui Dokter</td></tr><tr><td class="blk4"></td><td class="blk4"></td></tr><tr><td class="c" colspan="2">Waktu Tunggu</td></tr><tr><td class="third">Masuk</td><td></td></tr><tr><td>Diserahkan</td><td></td></tr><tr><td class="twothird">Paraf Pasien/Keluarga</td><td class="blk3"></td></tr></tbody></table>';
-      const farmasiMarkHtml = farmasiMarkPrintHtml(resolveFarmasiMarkLabel(resepId));
+      const farmasiMarkHtml = farmasiMarkPrintHtml(await markLabelPromise);
       const html = '<header class="t-head"><img class="t-logo" alt="Logo" src="' + esc("/assets/images/logo/Kota Jambi.png") + '"/><div class="t-bhead"><h1 class="t-hname">RSUD H. ABDUL MANAP</h1><div class="t-hsub">Jl. Sk. Rd. Syahbudin, Mayang Mangurai, Alam Barajo, Kota Jambi<br/>Telp: (0741) 5910190</div></div><div class="t-antrian">' + formatAntrian("") + "</div></header>" + farmasiMarkHtml + '<main class="t-main"><section class="t-left">' + patientMetaHtml + '<div class="t-meds">' + medListHtml + "</div>" + (catatan.trim() !== "" ? '<div class="t-catatan"><div class="t-catatan-title">Catatan</div><div class="t-catatan-body">' + esc(catatan).split("\n").map((l) => l.trim()).filter(Boolean).join("<br/>") + "</div></div>" : "") + adminHtml + '</section><section class="t-right">' + doctorMetaHtml + (telaahResep.length ? checkTable("Telaah Resep", telaahResep) : "") + (telaahObat.length ? checkTable("Telaah Obat", telaahObat) : "") + bawahHtml + '</section></main><footer class="t-footer">' + esc(footerText) + '</footer><div class="t-print no-print"><button type="button" class="t-btn" onclick="window.print()">Cetak</button></div>';
       page.innerHTML = html;
       if (resepId) {
@@ -652,6 +1042,15 @@ var __morbis_feature = (() => {
           })
         );
       }
+      void resolveFarmasiMarkLabelForPrint(markIds, { timeoutMs: 8e3 }).then((label) => {
+        if (label) installFarmasiMarkPrintBadge(page, label, page.querySelector(".t-main"));
+        else removeFarmasiMarkPrintBadge(page);
+      });
+      window.addEventListener("beforeprint", () => {
+        const label = resolveFarmasiMarkLabelForIds(markIds);
+        if (label) installFarmasiMarkPrintBadge(page, label, page.querySelector(".t-main"));
+        else removeFarmasiMarkPrintBadge(page);
+      });
     }
     apply();
   });
