@@ -7,6 +7,12 @@
 
 ---
 
+## 2026-12-12
+
+### 🐛 fix
+
+- **farmasi** — dahulukan mark lokal dan pastikan badge cetak lintas-PC (`2bce763`)
+
 ## 2026-12-11
 
 ### ✨ feat
@@ -27,6 +33,7 @@
 
 ### 📝 docs
 
+- update changelog (`78a562c`)
 - update changelog (`bd6c972`)
 - update changelog (`f56629c`)
 - **mark** — dokumentasikan kendala login MORBIS dari client HTTP (`9fa508c`)
@@ -2540,4 +2547,4 @@
 
 - first commit (`a943d05`)
 
-<!-- changelog-upto: 05a890f53184ea9f02424e12fd6a23a6d515498a -->
+<!-- changelog-upto: 2bce7633c31a1a58bf7954e3aa942684cc248886 -->
