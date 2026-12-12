@@ -142,28 +142,28 @@ Ekstensi hanya menyimpan sisi klien; kebenaran pusat ada di repo server reports-
 
 ## File Terkait
 
-| File                                                    | Peran                                                                                        |
-| ------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| `src/features/farmasiMarks.ts`                          | Engine: mount dropdown, pilih eksklusif/toggle-off, badge, observer, drop cetak copy resep   |
-| `src/features/shared/farmasiMarkApi.ts`                 | Rumah tunggal slug/label + path + `fetchFarmasiMarkBatch` + `farmasiMarkToggleRequest`       |
-| `src/features/shared/farmasiPrintMark.ts`               | Label mark untuk cetak resep asli/telaah (`resolveFarmasiMarkLabel`, `farmasiMarkPrintHtml`) |
-| `src/features/shared/markStorage.ts`                    | Storage lokal per slug + tombstone unmark + resolusi lokal/pusat                             |
-| `src/features/shared/markOutbox.ts`                     | Antrean tulis durable di `chrome.storage.local` (enqueue/ack/fail/backoff/retry)             |
-| `src/features/shared/markOutboxFlush.ts`                | Pengirim antrean di SW; routing endpoint farmasi-* vs casemix                                |
-| `src/features/resepAsliPrint.ts`, `telaahResepPrint.ts` | Cetak resep asli & telaah menyisipkan label mark                                             |
-| `src/background.ts`                                     | Config `farmasiMarks` (apotek/admin), handler `MARKS_FLUSH`, alarm flush                     |
-| `src/features/shared/featureGate.ts`                    | Gerbang toggle/role untuk file fitur yang di-load manifest                                   |
+| File                                                    | Peran                                                                                                                                                                             |
+| ------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/features/farmasiMarks.ts`                          | Engine: mount dropdown, pilih eksklusif/toggle-off, badge, observer, drop cetak copy resep                                                                                        |
+| `src/features/shared/farmasiMarkApi.ts`                 | Rumah tunggal slug/label + path + `fetchFarmasiMarkBatch` + `fetchFarmasiMarkMapForIds` + `farmasiMarkToggleRequest`                                                              |
+| `src/features/shared/farmasiPrintMark.ts`               | Resolver label cetak lokal/pusat (`resolveFarmasiMarkLabelForPrint`) + pasang/lepas badge (`installFarmasiMarkPrintBadge`/`removeFarmasiMarkPrintBadge`) + `farmasiMarkPrintHtml` |
+| `src/features/shared/markStorage.ts`                    | Storage lokal per slug + tombstone unmark + resolusi lokal/pusat                                                                                                                  |
+| `src/features/shared/markOutbox.ts`                     | Antrean tulis durable di `chrome.storage.local` (enqueue/ack/fail/backoff/retry/updateInfo)                                                                                       |
+| `src/features/shared/markOutboxFlush.ts`                | Pengirim antrean di SW; routing endpoint farmasi-* vs casemix                                                                                                                     |
+| `src/features/resepAsliPrint.ts`, `telaahResepPrint.ts` | Cetak resep asli & telaah: label lokal instan, pusat multi-id, safety-net & `beforeprint`                                                                                         |
+| `src/background.ts`                                     | Config `farmasiMarks` (apotek/admin), handler `MARKS_FLUSH`, alarm flush                                                                                                          |
+| `src/features/shared/featureGate.ts`                    | Gerbang toggle/role untuk file fitur yang di-load manifest                                                                                                                        |
 
 ## Test Terkait
 
-| File test                                              | Yang dipin                                                                                                                                                                                              |
-| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `tests/unit/farmasiMarks.test.ts`                      | Logika murni: label, eksklusivitas/toggle-off, arah dropdown, gabung pusat, status outbox, halaman copy resep, resolve ID                                                                               |
-| `tests/unit/farmasiMarks.dom.test.ts`                  | Wiring DOM happy-dom: mount ke fieldset antrian, popover 3 opsi, pilih PRB → storage eksklusif + badge anak pertama bar, klik aktif = toggle off, pusat `null` tidak menghapus mark lokal `fromCentral` |
-| `tests/unit/farmasiMarkApi.test.ts`                    | Path/konstanta, `hasFarmasiMark`, kontrak `fetchFarmasiMarkBatch` (null bila ada slug gagal), bentuk body toggle                                                                                        |
-| `tests/unit/farmasiPrintMark.test.ts`                  | Pemilihan label terbaru + tie-break prioritas, HTML print kosong saat tanpa mark                                                                                                                        |
-| `tests/unit/markOutbox.test.ts`, `markStorage.test.ts` | Primitif outbox (backoff, ACK kondisional) dan storage/tombstone yang dipakai bersama                                                                                                                   |
-| reports-app `tests/Feature/FarmasiMarkTest.php`        | API toggle/list/export, gate, dan kolom MARK_FARMASI laporan (baris terbaru menang)                                                                                                                     |
+| File test                                              | Yang dipin                                                                                                                                                                                                                       |
+| ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `tests/unit/farmasiMarks.test.ts`                      | Logika murni: label, eksklusivitas/toggle-off, arah dropdown, gabung pusat, status outbox dari entry, resolve ID                                                                                                                 |
+| `tests/unit/farmasiMarks.dom.test.ts`                  | Wiring DOM happy-dom: mount ke fieldset antrian, popover 3 opsi, pilih PRB → storage eksklusif + badge anak pertama bar, klik aktif = toggle off, alur ACK/SPA/Copy Resep, pusat `null` tidak menghapus mark lokal `fromCentral` |
+| `tests/unit/farmasiMarkApi.test.ts`                    | Path/konstanta, `hasFarmasiMark`, kontrak `fetchFarmasiMarkBatch` (null bila ada slug gagal), `fetchFarmasiMarkMapForIds` multi-id + parser `marked_at`, bentuk body toggle                                                      |
+| `tests/unit/farmasiPrintMark.test.ts`                  | Pemilihan label terbaru + tie-break prioritas, tombstone unmark, cermin memakai `marked_at` server, timeout/abort, badge idempoten & aman-escape                                                                                 |
+| `tests/unit/markOutbox.test.ts`, `markStorage.test.ts` | Primitif outbox (backoff, ACK kondisional, `updateInfo` tanpa mengubah intent) dan storage/tombstone yang dipakai bersama                                                                                                        |
+| reports-app `tests/Feature/FarmasiMarkTest.php`        | API toggle/list/export, gate, dan kolom MARK_FARMASI laporan (baris terbaru menang)                                                                                                                                              |
 
 ## Contoh Perubahan DOM
 
