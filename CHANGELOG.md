@@ -11,7 +11,11 @@
 
 ### 🐛 fix
 
-- **farmasi** — dahulukan mark lokal dan pastikan badge cetak lintas-PC (`2bce763`)
+- **farmasi** — dahulukan mark lokal dan pastikan badge cetak lintas-PC (`3c02a0d`)
+
+### 📝 docs
+
+- update changelog (`f705488`)
 
 ## 2026-12-11
 
@@ -2547,4 +2551,4 @@
 
 - first commit (`a943d05`)
 
-<!-- changelog-upto: 2bce7633c31a1a58bf7954e3aa942684cc248886 -->
+<!-- changelog-upto: f70548839490f3469a2bea861380af545ebfd39a -->
