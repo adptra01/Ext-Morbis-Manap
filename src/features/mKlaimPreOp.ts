@@ -977,11 +977,14 @@ export function initPreOpMarker(): void {
     injectSyncButton(); // tombol "Sinkron" manual (push + pull eksplisit)
     if (_scanIntervalId !== null) clearInterval(_scanIntervalId);
     _scanIntervalId = window.setInterval(() => {
+      // Tab tersembunyi: jangan kerjakan apa pun (sebelumnya tidak ada guard
+      // di sini). Observer debounced tetap menangkap perubahan saat kembali.
+      if (document.hidden) return;
       scanAndInjectPreOpButtons();
       refreshCentral();
       injectSyncButton(); // pasang ulang bila SPA render ulang form
       updateSyncBadge(); // angka "belum terkirim" ikut segar
-    }, 1500);
+    }, 3000);
   });
 
   // Berhenti total saat halaman dibongkar (hemat CPU + cegah kerja hantu di bfcache).

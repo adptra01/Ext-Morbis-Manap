@@ -38,10 +38,25 @@ var __morbis_feature = (() => {
       state.seen = true;
       const ctrl = new AbortController();
       const timer = window.setTimeout(() => ctrl.abort(), REQUEST_TIMEOUT_MS);
-      const signal = init?.signal && typeof AbortSignal.any === "function" ? AbortSignal.any([ctrl.signal, init.signal]) : ctrl.signal;
+      const theirSignal = init?.signal ?? (input instanceof Request ? input.signal : void 0);
+      let signal = ctrl.signal;
+      let onTheirAbort = null;
+      if (theirSignal) {
+        if (typeof AbortSignal.any === "function") {
+          signal = AbortSignal.any([ctrl.signal, theirSignal]);
+        } else if (theirSignal.aborted) {
+          ctrl.abort();
+        } else {
+          onTheirAbort = () => ctrl.abort();
+          theirSignal.addEventListener("abort", onTheirAbort, { once: true });
+        }
+      }
       const finalInit = { ...init ?? {}, signal };
       return origFetch.call(this, input, finalInit).finally(() => {
         window.clearTimeout(timer);
+        if (onTheirAbort && theirSignal) {
+          theirSignal.removeEventListener("abort", onTheirAbort);
+        }
         state.active -= 1;
         maybeSettle();
       });

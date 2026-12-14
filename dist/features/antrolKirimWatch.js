@@ -620,19 +620,19 @@ var __morbis_feature = (() => {
     dead = true;
     started = false;
     if (timer !== null) {
-      clearInterval(timer);
+      clearTimeout(timer);
       timer = null;
     }
     console.info(LOG_PREFIX, "berhenti:", reason, "\u2014 muat ulang halaman untuk menjalankan lagi.");
   }
   var polling = false;
   async function pollOnce() {
-    if (dead || polling) return;
+    if (dead || polling) return true;
     polling = true;
     try {
       if (isExtensionContextDead()) {
         stopWatchDead("konteks extension mati");
-        return;
+        return true;
       }
       await refreshDayIfNeeded();
       const base = farmasiAppBase();
@@ -643,24 +643,24 @@ var __morbis_feature = (() => {
       } catch (e) {
         if (isContextInvalidatedError(e) || isExtensionContextDead()) {
           stopWatchDead("konteks extension mati (extension diperbarui/dimuat ulang?)");
-          return;
+          return true;
         }
         const msg = e?.message || "";
-        if (/message channel closed|Extension context invalidated/i.test(msg)) return;
+        if (/message channel closed|Extension context invalidated/i.test(msg)) return true;
         logPollErrorToReports(msg);
-        return;
+        return false;
       }
-      if (!res.ok || res.status === 304) return;
-      if (res.status !== 200) return;
+      if (!res.ok || res.status === 304) return res.status === 304;
+      if (res.status !== 200) return false;
       const data = res.data;
-      if (!data || typeof data !== "object" || !Array.isArray(data.queues)) return;
+      if (!data || typeof data !== "object" || !Array.isArray(data.queues)) return false;
       const rows = extractDisplayRows(data);
-      if (data.queues.length > 0 && rows.length === 0) return;
+      if (data.queues.length > 0 && rows.length === 0) return false;
       if (data.signal != null) lastSig = String(data.signal);
       const current = buildStatusMap(rows);
       if (snapshot === null) {
         snapshot = current;
-        return;
+        return true;
       }
       const done = detectDoneTransitions(current, snapshot);
       snapshot = current;
@@ -680,8 +680,38 @@ var __morbis_feature = (() => {
           if (terminal && started && !dead) freshDone.delete(qn);
         });
       }
+      return true;
     } finally {
       polling = false;
+    }
+  }
+  var pollFailures = 0;
+  function schedulePoll(delayMs) {
+    if (timer !== null) window.clearTimeout(timer);
+    timer = window.setTimeout(() => {
+      void tickPoll();
+    }, delayMs);
+  }
+  async function tickPoll() {
+    if (dead || !started) return;
+    if (document.hidden) {
+      schedulePoll(ANTLR_POLL_INTERVAL_MS);
+      return;
+    }
+    let ok;
+    try {
+      ok = await pollOnce();
+    } catch {
+      ok = false;
+    }
+    if (dead || !started) return;
+    if (ok) {
+      pollFailures = 0;
+      schedulePoll(ANTLR_POLL_INTERVAL_MS);
+    } else {
+      pollFailures++;
+      const base = Math.min(6e4, ANTLR_POLL_INTERVAL_MS * 2 ** pollFailures);
+      schedulePoll(base + Math.floor(Math.random() * 1e3));
     }
   }
   async function ensureWatch(shouldRun) {
@@ -697,8 +727,8 @@ var __morbis_feature = (() => {
       ]);
       sentToday = s;
       blacklistResep = b;
-      void pollOnce();
-      timer = window.setInterval(() => void pollOnce(), ANTRL_POLL_INTERVAL_MS);
+      pollFailures = 0;
+      schedulePoll(0);
       console.log(
         LOG_PREFIX,
         "watch berjalan di belakang layar (poll",
@@ -707,20 +737,26 @@ var __morbis_feature = (() => {
     } else if (!shouldRun && started) {
       started = false;
       if (timer !== null) {
-        clearInterval(timer);
+        clearTimeout(timer);
         timer = null;
       }
       console.log(LOG_PREFIX, "watch dihentikan (toggle/role)");
     }
   }
   function pageAllowsWatch() {
-    if (location.pathname.startsWith("/rs")) return false;
     const p = location.pathname.toLowerCase();
+    const isFarmasiDetail = p.includes("/inventory/penjualan-resep-edit/detail") || p.includes("/inventory/resep/penerimaan/detail");
+    if (!isFarmasiDetail) return false;
+    if (location.pathname.startsWith("/rs")) return false;
     if (p.includes("login") || p.includes("/auth/") || p.includes("/logout")) return false;
     if (document.querySelector('input[type="password"]')) return false;
     return true;
   }
   async function decideAndRun() {
+    if (!pageAllowsWatch()) {
+      await ensureWatch(false);
+      return;
+    }
     const ok = await isFeatureEnabled(ANTRL_FEATURE_KEY);
     await ensureWatch(ok);
   }

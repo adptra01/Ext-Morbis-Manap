@@ -64,14 +64,29 @@
     state.seen = true;
     const ctrl = new AbortController();
     const timer = window.setTimeout(() => ctrl.abort(), REQUEST_TIMEOUT_MS);
-    const signal =
-      init?.signal && typeof AbortSignal.any === 'function'
-        ? AbortSignal.any([ctrl.signal, init.signal])
-        : ctrl.signal;
+    // Signal pemanggil bisa datang dari init MAUPUN dari objek Request itu
+    // sendiri. Gabungkan agar timeout kita benar-benar meng-abort fetch apa
+    // pun sumber signal-nya (tanpa AbortSignal.any, teruskan abort manual).
+    const theirSignal = init?.signal ?? (input instanceof Request ? input.signal : undefined);
+    let signal = ctrl.signal;
+    let onTheirAbort: (() => void) | null = null;
+    if (theirSignal) {
+      if (typeof AbortSignal.any === 'function') {
+        signal = AbortSignal.any([ctrl.signal, theirSignal]);
+      } else if (theirSignal.aborted) {
+        ctrl.abort();
+      } else {
+        onTheirAbort = () => ctrl.abort();
+        theirSignal.addEventListener('abort', onTheirAbort, { once: true });
+      }
+    }
     const finalInit = { ...(init ?? {}), signal };
 
     return origFetch.call(this, input, finalInit).finally(() => {
       window.clearTimeout(timer);
+      if (onTheirAbort && theirSignal) {
+        theirSignal.removeEventListener('abort', onTheirAbort);
+      }
       state.active -= 1;
       maybeSettle();
     });

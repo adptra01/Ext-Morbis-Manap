@@ -2131,11 +2131,12 @@ var __morbis_feature = (() => {
       injectSyncButton();
       if (_scanIntervalId !== null) clearInterval(_scanIntervalId);
       _scanIntervalId = window.setInterval(() => {
+        if (document.hidden) return;
         scanAndInjectPreOpButtons();
         refreshCentral();
         injectSyncButton();
         updateSyncBadge();
-      }, 1500);
+      }, 3e3);
     });
     window.addEventListener("pagehide", () => {
       try {
@@ -4512,7 +4513,7 @@ body.ext-detail-marks button.ext-preop-btn.ext-preop-large { display:none !impor
       rt.centralAt = Date.now();
       rt.central = mergeCentral(rt.central, marks, batch);
       await applyCentral(rt, marks, batch, complete, seq);
-      scanList(rt);
+      runScan(rt, false);
     }).catch(() => {
     });
   }
@@ -4593,20 +4594,34 @@ body.ext-detail-marks button.ext-preop-btn.ext-preop-large { display:none !impor
     } catch {
     }
   }
+  function runScan(rt, detail) {
+    rt.observer?.disconnect();
+    try {
+      if (detail) scanDetail(rt);
+      else scanList(rt);
+    } finally {
+      if (!rt.stopped) {
+        rt.observer?.observe(document.body, { childList: true, subtree: true });
+      }
+    }
+  }
   function start(rt) {
     if (rt.observer) return;
     ensureCss();
     bindRetryEvent();
     const detail = (window.location.pathname || "").includes("/detail");
     rt.observer = new MutationObserver(() => {
-      window.setTimeout(() => detail ? scanDetail(rt) : scanList(rt), 100);
+      if (rt.scanTimer !== null) return;
+      rt.scanTimer = window.setTimeout(() => {
+        rt.scanTimer = null;
+        runScan(rt, detail);
+      }, 100);
     });
     rt.observer.observe(document.body, { childList: true, subtree: true });
     const unsubscribeOutbox = subscribeOutbox(() => {
       void statesByMark(rt.cfg.mark).then((states) => {
         rt.outbox = states;
-        if (detail) scanDetail(rt);
-        else scanList(rt);
+        runScan(rt, detail);
       });
     });
     document.addEventListener("visibilitychange", () => {
@@ -4617,30 +4632,31 @@ body.ext-detail-marks button.ext-preop-btn.ext-preop-large { display:none !impor
       if (detail) {
         void statesByMark(rt.cfg.mark).then((states) => {
           rt.outbox = states;
-          scanDetail(rt);
+          runScan(rt, true);
         });
       } else {
         void seedFromCache(rt).then(() => statesByMark(rt.cfg.mark)).then((states) => {
           rt.outbox = states;
-          scanList(rt);
+          runScan(rt, false);
           refreshCentral2(rt, true);
         }).catch(() => {
-          scanList(rt);
+          runScan(rt, false);
           refreshCentral2(rt, true);
         });
       }
       rt.interval = window.setInterval(() => {
-        if (detail) scanDetail(rt);
-        else {
-          scanList(rt);
-          refreshCentral2(rt);
-        }
-      }, 1500);
+        runScan(rt, detail);
+        if (!detail) refreshCentral2(rt);
+      }, 3e3);
     });
     window.addEventListener("pagehide", () => {
       unsubscribeOutbox();
+      rt.stopped = true;
       rt.observer?.disconnect();
+      if (rt.scanTimer !== null) window.clearTimeout(rt.scanTimer);
+      rt.scanTimer = null;
       if (rt.interval !== null) window.clearInterval(rt.interval);
+      rt.interval = null;
     });
   }
   for (const cfg of CONFIGS) {
@@ -4653,6 +4669,8 @@ body.ext-detail-marks button.ext-preop-btn.ext-preop-large { display:none !impor
       centralSeq: 0,
       outbox: {},
       observer: null,
+      scanTimer: null,
+      stopped: false,
       interval: null,
       booted: false,
       scanning: false,

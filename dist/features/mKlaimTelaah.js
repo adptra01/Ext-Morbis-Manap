@@ -2250,11 +2250,12 @@ var __morbis_feature = (() => {
       injectSyncButton();
       if (_scanIntervalId !== null) clearInterval(_scanIntervalId);
       _scanIntervalId = window.setInterval(() => {
+        if (document.hidden) return;
         scanAndInjectPreOpButtons();
         refreshCentral();
         injectSyncButton();
         updateSyncBadge();
-      }, 1500);
+      }, 3e3);
     });
     window.addEventListener("pagehide", () => {
       try {

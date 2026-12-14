@@ -15,7 +15,12 @@
 
 ### 📝 docs
 
+- lengkapi tabel file dan test mark farmasi (`6dc2a5e`)
 - update changelog (`f705488`)
+
+### 🧹 chore
+
+- rebuild dist untuk versi 1.5.367 (`cbb200d`)
 
 ## 2026-12-11
 
@@ -2551,4 +2556,4 @@
 
 - first commit (`a943d05`)
 
-<!-- changelog-upto: f70548839490f3469a2bea861380af545ebfd39a -->
+<!-- changelog-upto: 0f43a69f5db80d0db4aba99f42d85576885a1d04 -->

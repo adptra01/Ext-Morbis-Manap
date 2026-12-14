@@ -209,6 +209,10 @@ interface Runtime {
   /** Status antrean per id_visit untuk chip/popover. */
   outbox: Record<string, OutboxState>;
   observer: MutationObserver | null;
+  /** Timeout scan tertunda dari observer (coalesce: hanya satu yang menunggu). */
+  scanTimer: number | null;
+  /** True setelah pagehide — runScan tidak boleh menyambung observer lagi. */
+  stopped: boolean;
   interval: number | null;
   booted: boolean;
   scanning: boolean;
@@ -744,7 +748,7 @@ function refreshCentral(rt: Runtime, force = false): void {
       rt.centralAt = Date.now();
       rt.central = mergeCentral(rt.central, marks, batch);
       await applyCentral(rt, marks, batch, complete, seq);
-      scanList(rt);
+      runScan(rt, false);
     })
     .catch(() => {
       /* jaringan — tetap pakai state lokal, coba lagi nanti */
@@ -841,6 +845,31 @@ async function seedFromCache(rt: Runtime): Promise<void> {
   }
 }
 
+/**
+ * Jalankan satu scan dengan observer dimatikan sementara.
+ *
+ * Scan menulis badge/tombol ekstensi ke baris tabel — mutasi itu sendiri
+ * berada di subtree yang diobservasi dan akan memicu scan berikutnya
+ * (self-trigger berantai, terutama saat MORBIS merender ulang tabel).
+ * Disconnect selama scan + reconnect setelahnya memutus rantai itu;
+ * record yang hilang selama disconnect tidak masalah karena scan yang
+ * sedang jalan membaca DOM terkini secara utuh.
+ */
+function runScan(rt: Runtime, detail: boolean): void {
+  rt.observer?.disconnect();
+  try {
+    if (detail) scanDetail(rt);
+    else scanList(rt);
+  } finally {
+    // Jangan sambung ulang setelah pagehide (halaman sedang dibongkar /
+    // masuk bfcache) — penyelesaian async yang telat tidak boleh
+    // menghidupkan observer yang sudah dimatikan handler pagehide.
+    if (!rt.stopped) {
+      rt.observer?.observe(document.body, { childList: true, subtree: true });
+    }
+  }
+}
+
 function start(rt: Runtime): void {
   // Catatan RA#1 (shared scan driver): SATU observer+interval bersama untuk
   // semua runtime sengaja TIDAK diterapkan — urutan hint readmisi/pulang,
@@ -857,14 +886,19 @@ function start(rt: Runtime): void {
   bindRetryEvent();
   const detail = (window.location.pathname || '').includes('/detail');
   rt.observer = new MutationObserver(() => {
-    window.setTimeout(() => (detail ? scanDetail(rt) : scanList(rt)), 100);
+    // Coalesce: rentetan mutasi DOM (render ulang tabel MORBIS) menjadi
+    // SATU scan tertunda, bukan satu timeout per mutasi.
+    if (rt.scanTimer !== null) return;
+    rt.scanTimer = window.setTimeout(() => {
+      rt.scanTimer = null;
+      runScan(rt, detail);
+    }, 100);
   });
   rt.observer.observe(document.body, { childList: true, subtree: true });
   const unsubscribeOutbox = subscribeOutbox(() => {
     void statesByMark(rt.cfg.mark).then((states) => {
       rt.outbox = states;
-      if (detail) scanDetail(rt);
-      else scanList(rt);
+      runScan(rt, detail);
     });
   });
   document.addEventListener('visibilitychange', () => {
@@ -875,33 +909,38 @@ function start(rt: Runtime): void {
     if (detail) {
       void statesByMark(rt.cfg.mark).then((states) => {
         rt.outbox = states;
-        scanDetail(rt);
+        runScan(rt, true);
       });
     } else {
       void seedFromCache(rt)
         .then(() => statesByMark(rt.cfg.mark))
         .then((states) => {
           rt.outbox = states;
-          scanList(rt);
+          runScan(rt, false);
           refreshCentral(rt, true);
         })
         .catch(() => {
-          scanList(rt);
+          runScan(rt, false);
           refreshCentral(rt, true);
         });
     }
+    // Fallback scan berkala 3 dtk (sebelumnya 1,5 dtk): deteksi baris baru
+    // tetap segera via observer; interval ini hanya jaring pengaman bila
+    // mutasi terlewat. Scan & refresh server adalah dua jadwal terpisah —
+    // refreshCentral sudah signature-gated di dalamnya.
     rt.interval = window.setInterval(() => {
-      if (detail) scanDetail(rt);
-      else {
-        scanList(rt);
-        refreshCentral(rt);
-      }
-    }, 1500);
+      runScan(rt, detail);
+      if (!detail) refreshCentral(rt);
+    }, 3000);
   });
   window.addEventListener('pagehide', () => {
     unsubscribeOutbox();
+    rt.stopped = true;
     rt.observer?.disconnect();
+    if (rt.scanTimer !== null) window.clearTimeout(rt.scanTimer);
+    rt.scanTimer = null;
     if (rt.interval !== null) window.clearInterval(rt.interval);
+    rt.interval = null;
   });
 }
 
@@ -915,6 +954,8 @@ for (const cfg of CONFIGS) {
     centralSeq: 0,
     outbox: {},
     observer: null,
+    scanTimer: null,
+    stopped: false,
     interval: null,
     booted: false,
     scanning: false,

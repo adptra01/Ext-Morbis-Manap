@@ -456,7 +456,9 @@ function runOpenDetailInNewTabFeature(): void {
       installListeners();
       overrideDetailButtons();
       _textScanTimeoutId = window.setTimeout(() => overrideButtonsByText(), 500);
-      _scanIntervalId = window.setInterval(() => overrideDetailButtons(), 2000);
+      _scanIntervalId = window.setInterval(() => {
+        if (!document.hidden) overrideDetailButtons();
+      }, 2000);
     } else {
       console.log('[OpenDetail] Feature DISABLED');
       document.documentElement.removeAttribute(MODE_ATTR);

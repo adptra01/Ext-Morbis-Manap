@@ -388,7 +388,7 @@ function stopWatchDead(reason: string): void {
   dead = true;
   started = false;
   if (timer !== null) {
-    clearInterval(timer);
+    clearTimeout(timer);
     timer = null;
   }
   console.info(LOG_PREFIX, 'berhenti:', reason, '— muat ulang halaman untuk menjalankan lagi.');
@@ -396,15 +396,20 @@ function stopWatchDead(reason: string): void {
 
 let polling = false;
 
-async function pollOnce(): Promise<void> {
-  // Guard anti-overlap: fetch bisa 15s, poll interval 5s — tanpa ini dua
-  // poll bisa deteksi transisi DONE yang sama & kirim update_bulk ganda.
-  if (dead || polling) return;
+/**
+ * Satu siklus poll. Mengembalikan true bila siklus sehat (termasuk 304
+ * tidak berubah dan jalur berhenti yang disengaja), false bila gagal
+ * jaringan/server — dipakai scheduler untuk backoff.
+ */
+async function pollOnce(): Promise<boolean> {
+  // Guard anti-overlap (dipertahankan): chained timeout di bawah membuat
+  // overlap praktis mustahil, guard ini lapis kedua bila poll lambat.
+  if (dead || polling) return true;
   polling = true;
   try {
     if (isExtensionContextDead()) {
       stopWatchDead('konteks extension mati');
-      return;
+      return true;
     }
     await refreshDayIfNeeded();
     const base = farmasiAppBase();
@@ -416,26 +421,26 @@ async function pollOnce(): Promise<void> {
     } catch (e) {
       if (isContextInvalidatedError(e) || isExtensionContextDead()) {
         stopWatchDead('konteks extension mati (extension diperbarui/dimuat ulang?)');
-        return;
+        return true;
       }
       const msg = (e as Error)?.message || '';
       // Service worker MV3 kadang idle/terminated sebelum merespons — channel
       // tertutup. Bukan error nyata; retry otomatis di poll berikutnya, jadi
-      // tidak perlu di-log (menghindari spam console).
-      if (/message channel closed|Extension context invalidated/i.test(msg)) return;
+      // tidak perlu di-log (menghindari spam console) dan tidak di-backoff.
+      if (/message channel closed|Extension context invalidated/i.test(msg)) return true;
       logPollErrorToReports(msg);
-      return;
+      return false;
     }
-    if (!res.ok || res.status === 304) return; // sinyal sama → tidak ada perubahan
-    if (res.status !== 200) return;
+    if (!res.ok || res.status === 304) return res.status === 304; // 304 = sinyal sama, sehat
+    if (res.status !== 200) return false;
 
     const data = res.data as AntrolDisplayData | undefined;
-    if (!data || typeof data !== 'object' || !Array.isArray(data.queues)) return;
+    if (!data || typeof data !== 'object' || !Array.isArray(data.queues)) return false;
 
     const rows = extractDisplayRows(data);
     // Payload berisi array queues tapi tak ada baris valid → jangan reset
     // baseline (hindari snapshot kosong → kirim massal antrian lama).
-    if (data.queues.length > 0 && rows.length === 0) return;
+    if (data.queues.length > 0 && rows.length === 0) return false;
     // Daftar benar-benar kosong (hari belum ada antrian) → baseline kosong valid.
 
     if (data.signal != null) lastSig = String(data.signal);
@@ -443,7 +448,7 @@ async function pollOnce(): Promise<void> {
     const current = buildStatusMap(rows);
     if (snapshot === null) {
       snapshot = current; // poll pertama = baseline, TIDAK mengirim apa pun
-      return;
+      return true;
     }
 
     const done = detectDoneTransitions(current, snapshot);
@@ -469,8 +474,49 @@ async function pollOnce(): Promise<void> {
         if (terminal && started && !dead) freshDone.delete(qn);
       });
     }
+    return true;
   } finally {
     polling = false;
+  }
+}
+
+/** Kegagalan poll beruntun saat ini — untuk backoff eksponensial. */
+let pollFailures = 0;
+
+/** Jadwalkan poll berikutnya sekali (chained timeout, bukan setInterval). */
+function schedulePoll(delayMs: number): void {
+  if (timer !== null) window.clearTimeout(timer);
+  timer = window.setTimeout(() => {
+    void tickPoll();
+  }, delayMs);
+}
+
+/**
+ * Siklus terjadwal: poll setelah poll sebelumnya selesai (tidak pernah
+ * overlap), berhenti bekerja saat tab tersembunyi (dicek ulang berkala),
+ * dan backoff eksponensial + jitter sesudah kegagalan jaringan/server.
+ * Sukses mereset backoff ke interval normal.
+ */
+async function tickPoll(): Promise<void> {
+  if (dead || !started) return;
+  if (document.hidden) {
+    schedulePoll(ANTLR_POLL_INTERVAL_MS);
+    return;
+  }
+  let ok: boolean;
+  try {
+    ok = await pollOnce();
+  } catch {
+    ok = false;
+  }
+  if (dead || !started) return;
+  if (ok) {
+    pollFailures = 0;
+    schedulePoll(ANTLR_POLL_INTERVAL_MS);
+  } else {
+    pollFailures++;
+    const base = Math.min(60000, ANTLR_POLL_INTERVAL_MS * 2 ** pollFailures);
+    schedulePoll(base + Math.floor(Math.random() * 1000));
   }
 }
 
@@ -488,8 +534,8 @@ async function ensureWatch(shouldRun: boolean): Promise<void> {
     ]);
     sentToday = s;
     blacklistResep = b;
-    void pollOnce();
-    timer = window.setInterval(() => void pollOnce(), ANTRL_POLL_INTERVAL_MS);
+    pollFailures = 0;
+    schedulePoll(0);
     console.log(
       LOG_PREFIX,
       'watch berjalan di belakang layar (poll',
@@ -498,7 +544,7 @@ async function ensureWatch(shouldRun: boolean): Promise<void> {
   } else if (!shouldRun && started) {
     started = false;
     if (timer !== null) {
-      clearInterval(timer);
+      clearTimeout(timer);
       timer = null;
     }
     console.log(LOG_PREFIX, 'watch dihentikan (toggle/role)');
@@ -506,16 +552,30 @@ async function ensureWatch(shouldRun: boolean): Promise<void> {
 }
 
 function pageAllowsWatch(): boolean {
+  // Hanya halaman detail farmasi: polling 5 detik tidak boleh berjalan di
+  // halaman lain (dulu semua halaman non-login — termasuk M-Klaim casemix,
+  // yang memperberat browser di ruangan lambat).
+  const p = location.pathname.toLowerCase();
+  const isFarmasiDetail =
+    p.includes('/inventory/penjualan-resep-edit/detail') ||
+    p.includes('/inventory/resep/penerimaan/detail');
+  if (!isFarmasiDetail) return false;
   // Jangan jalan di app Reports itu sendiri (dev/138 serve /rs di host sama).
   if (location.pathname.startsWith('/rs')) return false;
   // Jangan jalan di halaman login MORBIS.
-  const p = location.pathname.toLowerCase();
   if (p.includes('login') || p.includes('/auth/') || p.includes('/logout')) return false;
   if (document.querySelector('input[type="password"]')) return false;
   return true;
 }
 
 async function decideAndRun(): Promise<void> {
+  // Gerbang rute ditegakkan di titik masuk tunggal ini — termasuk jalur
+  // toggle storage (SPA pindah halaman tanpa reload tidak boleh menghidupkan
+  // watch di luar halaman farmasi).
+  if (!pageAllowsWatch()) {
+    await ensureWatch(false);
+    return;
+  }
   const ok = await isFeatureEnabled(ANTRL_FEATURE_KEY);
   await ensureWatch(ok);
 }

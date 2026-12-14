@@ -330,7 +330,9 @@ var __morbis_feature = (() => {
         installListeners();
         overrideDetailButtons();
         _textScanTimeoutId = window.setTimeout(() => overrideButtonsByText(), 500);
-        _scanIntervalId = window.setInterval(() => overrideDetailButtons(), 2e3);
+        _scanIntervalId = window.setInterval(() => {
+          if (!document.hidden) overrideDetailButtons();
+        }, 2e3);
       } else {
         console.log("[OpenDetail] Feature DISABLED");
         document.documentElement.removeAttribute(MODE_ATTR);
