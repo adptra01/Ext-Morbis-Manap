@@ -9,9 +9,17 @@
 
 ## 2026-12-14
 
+### ✨ feat
+
+- **farmasi** — opsi UMUM pada mark farmasi (`e8f4001`)
+
 ### ⚡ perf
 
 - **mklaim** — Tingkat 1 revisi — anti self-trigger, guard hidden, backoff antrol, rute farmasi saja (`1c17080`)
+
+### 📝 docs
+
+- **pages** — tombol download langsung Install_Morbis_Ext.bat di GitHub Pages (`6bb467c`)
 
 ## 2026-12-12
 
@@ -2562,4 +2570,4 @@
 
 - first commit (`a943d05`)
 
-<!-- changelog-upto: e0fd9eec26ddbdd846da61cbf0f5025ace9e5926 -->
+<!-- changelog-upto: a39b5236e2fcaf7e2b3463a2d16baf7bf19bd54d -->

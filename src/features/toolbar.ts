@@ -716,7 +716,12 @@ async function refreshBillingPanel(
       () => void batalVerifFromPanel(panel, group, infoEl),
     );
   } else if (info.editable) {
-    button('✏️ Edit Billing', 'ext-bt-edit', () => void openEditFromPanel(panel));
+    // Edit Billing langsung ke halaman edit native MORBIS di tab yang sama
+    // (permintaan user 2026-12-14) — modal editor kustom tidak dibuka lagi.
+    button('✏️ Edit Billing', 'ext-bt-edit', () => {
+      const current = billingPanelState;
+      if (current) window.location.assign(billingEditUrl(current));
+    });
     button('✅ Verif Billing', 'ext-bt-verif', () => void verifFromPanel(panel));
   } else {
     billingStatus(panel, 'Billing sudah dibayar / tidak bisa diedit.');
@@ -767,6 +772,7 @@ function closeBillingEdit(): void {
   if (billingSourceFrame) billingSourceFrame.src = 'about:blank';
 }
 
+// eslint-disable-next-line @typescript-eslint/no-unused-vars -- modal editor tidak lagi dibuka sejak Edit Billing dialihkan ke halaman native; sengaja dibiarkan sampai user memutuskan.
 async function openEditFromPanel(panel: HTMLElement): Promise<void> {
   const info = billingPanelState;
   const overlay = document.querySelector<HTMLElement>('.ext-bt-overlay');

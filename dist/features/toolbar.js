@@ -1643,34 +1643,6 @@ var __morbis_feature = (() => {
   function billingNum(v) {
     return Number(String(v).replace(/[^\d.-]/g, "")) || 0;
   }
-  function renderBillingRows(doc, tbody) {
-    tbody.textContent = "";
-    const fields = Array.from(
-      doc.querySelectorAll('input[name^="billing["][name*="]["]')
-    );
-    const rows = /* @__PURE__ */ new Map();
-    fields.forEach((input) => {
-      const m = /^billing\[(\d+)\]\[(\w+)\]$/.exec(input.name);
-      if (!m) return;
-      if (!rows.has(m[1])) rows.set(m[1], /* @__PURE__ */ new Map());
-      rows.get(m[1]).set(m[2], input);
-    });
-    for (const [idx, f] of rows) {
-      const tr = buildBillingRow(idx, Object.fromEntries([...f].map(([k, v]) => [k, v.value])));
-      const cari = tr.querySelector(".ext-bt-cari");
-      cari?.addEventListener("click", () => selectTarifTarget(idx));
-      tr.dataset.extBtSource = "1";
-      tbody.appendChild(tr);
-    }
-    if (!rows.size) {
-      const tr = document.createElement("tr");
-      const td = document.createElement("td");
-      td.colSpan = 7;
-      td.textContent = 'Belum ada baris tindakan \u2014 gunakan "Cari tindakan / tarif" di atas.';
-      tr.appendChild(td);
-      tbody.appendChild(tr);
-    }
-  }
   function buildBillingRow(idx, values) {
     const tr = document.createElement("tr");
     tr.dataset.btIdx = idx;
@@ -1825,7 +1797,10 @@ var __morbis_feature = (() => {
         () => void batalVerifFromPanel(panel, group, infoEl)
       );
     } else if (info.editable) {
-      button("\u270F\uFE0F Edit Billing", "ext-bt-edit", () => void openEditFromPanel(panel));
+      button("\u270F\uFE0F Edit Billing", "ext-bt-edit", () => {
+        const current = billingPanelState;
+        if (current) window.location.assign(billingEditUrl(current));
+      });
       button("\u2705 Verif Billing", "ext-bt-verif", () => void verifFromPanel(panel));
     } else {
       billingStatus(panel, "Billing sudah dibayar / tidak bisa diedit.");
@@ -1867,22 +1842,6 @@ var __morbis_feature = (() => {
     if (overlay) overlay.style.display = "none";
     billingEditCtx = null;
     if (billingSourceFrame) billingSourceFrame.src = "about:blank";
-  }
-  async function openEditFromPanel(panel) {
-    const info = billingPanelState;
-    const overlay = document.querySelector(".ext-bt-overlay");
-    const tbody = document.querySelector(".ext-bt-rows");
-    if (!info || !overlay || !tbody) return;
-    billingEditCtx = { panel };
-    billingStatus(panel, "Memuat form billing\u2026");
-    const doc = await loadSourceDoc(billingEditUrl(info));
-    if (!doc) {
-      billingStatus(panel, "Form billing gagal dimuat.");
-      return;
-    }
-    renderBillingRows(doc, tbody);
-    overlay.style.display = "flex";
-    billingStatus(panel, "");
   }
   function serializeSourceForm(doc) {
     const form = doc.getElementById("form_billing");
