@@ -18,8 +18,13 @@ afterEach(() => {
 });
 
 describe('farmasiMarkApi — routing slug/path', () => {
-  it('hanya tiga slug farmasi yang dikenali', () => {
-    expect(FARMASI_MARK_SLUGS).toEqual(['farmasi-prb', 'farmasi-iter1', 'farmasi-iter2']);
+  it('hanya empat slug farmasi yang dikenali', () => {
+    expect(FARMASI_MARK_SLUGS).toEqual([
+      'farmasi-prb',
+      'farmasi-iter1',
+      'farmasi-iter2',
+      'farmasi-umum',
+    ]);
     for (const slug of FARMASI_MARK_SLUGS) expect(isFarmasiMarkSlug(slug)).toBe(true);
     expect(isFarmasiMarkSlug('labor')).toBe(false);
     expect(isFarmasiMarkSlug('farmasi-prb-x')).toBe(false);
@@ -32,6 +37,7 @@ describe('farmasiMarkApi — routing slug/path', () => {
       'farmasi-prb': 'PRB',
       'farmasi-iter1': 'ITER 1X',
       'farmasi-iter2': 'ITER 2X',
+      'farmasi-umum': 'UMUM',
     });
   });
 
@@ -84,7 +90,7 @@ describe('farmasiMarkApi — parsing list', () => {
 });
 
 describe('farmasiMarkApi — fetchFarmasiMarkBatch', () => {
-  it('paralel ke tiga slug dan hanya mengembalikan yang bertanda', async () => {
+  it('paralel ke empat slug dan hanya mengembalikan yang bertanda', async () => {
     const urls: string[] = [];
     vi.stubGlobal('fetch', async (url: string) => {
       urls.push(String(url));
@@ -97,7 +103,7 @@ describe('farmasiMarkApi — fetchFarmasiMarkBatch', () => {
     });
     const res = await fetchFarmasiMarkBatch('R1');
     expect(res).toEqual({ 'farmasi-prb': true, 'farmasi-iter2': true });
-    expect(urls).toHaveLength(3);
+    expect(urls).toHaveLength(4);
     for (const slug of FARMASI_MARK_SLUGS) {
       expect(urls.some((u) => u.endsWith(`/api/farmasi/mark/${slug}/list?ids=R1`))).toBe(true);
     }
@@ -158,7 +164,7 @@ describe('farmasiMarkApi — fetchFarmasiMarkMapForIds (batch cetak)', () => {
     );
   });
 
-  it('tiga slug sukses → map per slug, marked_at diparse ke epoch ms', async () => {
+  it('empat slug sukses → map per slug, marked_at diparse ke epoch ms', async () => {
     const urls: string[] = [];
     vi.stubGlobal('fetch', async (url: string) => {
       urls.push(String(url));
@@ -175,8 +181,9 @@ describe('farmasiMarkApi — fetchFarmasiMarkMapForIds (batch cetak)', () => {
       'farmasi-prb': { R1: { markedAt: Date.parse('2026-01-02T03:04:05') } },
       'farmasi-iter1': {},
       'farmasi-iter2': { R2: { markedAt: Date.parse('2026-01-03T04:05:06') } },
+      'farmasi-umum': {},
     });
-    expect(urls).toHaveLength(3);
+    expect(urls).toHaveLength(4);
     for (const slug of FARMASI_MARK_SLUGS) {
       expect(urls.some((u) => u.endsWith(`/api/farmasi/mark/${slug}/list?ids=R1%2CR2`))).toBe(true);
     }
@@ -220,7 +227,7 @@ describe('farmasiMarkApi — fetchFarmasiMarkMapForIds (batch cetak)', () => {
       return { ok: true, status: 200, json: async () => ({ ok: true, marks: {} }) };
     });
     await fetchFarmasiMarkMapForIds([' R1 ', 'R1', '', 'R2']);
-    expect(urls).toHaveLength(3);
+    expect(urls).toHaveLength(4);
     for (const u of urls) {
       expect(new URL(u, 'http://localhost').searchParams.get('ids')).toBe('R1,R2');
     }

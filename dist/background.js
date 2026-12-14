@@ -470,7 +470,12 @@ var __morbis_bg = (() => {
   }
 
   // src/features/shared/farmasiMarkApi.ts
-  var FARMASI_MARK_SLUGS = ["farmasi-prb", "farmasi-iter1", "farmasi-iter2"];
+  var FARMASI_MARK_SLUGS = [
+    "farmasi-prb",
+    "farmasi-iter1",
+    "farmasi-iter2",
+    "farmasi-umum"
+  ];
   function isFarmasiMarkSlug(slug) {
     return FARMASI_MARK_SLUGS.includes(slug);
   }
@@ -1020,8 +1025,8 @@ var __morbis_bg = (() => {
       farmasiMarks: {
         enabled: true,
         allowedRoles: ["apotek", "admin"],
-        name: "Mark Farmasi (PRB/Iter)",
-        description: "Tandai resep PRB / Iter 1x / Iter 2x di detail/edit resep: badge merah di nomor antrian + label merah di cetakan, sinkron lintas-PC"
+        name: "Mark Farmasi (PRB/Iter/Umum)",
+        description: "Tandai resep PRB / Iter 1x / Iter 2x / Umum di detail/edit resep: badge merah di nomor antrian + label merah di cetakan, sinkron lintas-PC"
       },
       detailKunjungan: {
         enabled: true,

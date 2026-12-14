@@ -2125,7 +2125,7 @@ var FALLBACK_FEATURES = [
 	{
 		key: "farmasiMarks",
 		name: "Mark Farmasi (PRB/Iter)",
-		desc: "Tandai resep PRB / Iter 1x / Iter 2x di detail/edit resep (badge merah + drop cetak)",
+		desc: "Tandai resep PRB / Iter 1x / Iter 2x / Umum di detail/edit resep (badge merah + drop cetak)",
 		roles: ["apotek", "admin"]
 	},
 	{

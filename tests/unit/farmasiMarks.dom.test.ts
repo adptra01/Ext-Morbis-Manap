@@ -21,7 +21,7 @@ vi.mock('../../src/features/shared/farmasiMarkApi.js', async (importOriginal) =>
 });
 
 const RESEP = '242941';
-const SLUGS = ['farmasi-prb', 'farmasi-iter1', 'farmasi-iter2'] as const;
+const SLUGS = ['farmasi-prb', 'farmasi-iter1', 'farmasi-iter2', 'farmasi-umum'] as const;
 const DETAIL_URL = 'http://localhost/inventory/resep/penerimaan/detail';
 
 /** happy-dom: ganti URL agar cabang copy-resep / query id teruji tanpa reload. */
@@ -152,7 +152,7 @@ describe('farmasiMarks DOM — mount & dropdown', () => {
     expect(btn.getAttribute('aria-haspopup')).toBe('menu');
   });
 
-  it('klik tombol membuka popover berisi 3 opsi', async () => {
+  it('klik tombol membuka popover berisi 4 opsi', async () => {
     const btn = await bootFeature();
     btn.click();
     const pop = document.getElementById('ext-farmasi-mark-popover') as HTMLElement;
@@ -419,11 +419,11 @@ describe('farmasiMarks DOM — Copy Resep', () => {
     await bootCopyPrint();
     await vi.waitFor(() => expect(copyBadgeText()).toBe('PRB'));
 
-    // Pusat otoritatif: ketiga slug sukses tanpa mark → cermin basi harus hilang.
+    // Pusat otoritatif: keempat slug sukses tanpa mark → cermin basi harus hilang.
     releaseCentral();
     await vi.waitFor(() => expect(document.querySelector('.ext-farmasi-mark-wrap')).toBeNull());
-    // 3 kali: bootCopyPrint + awal resolve + setelah releaseCentral.
-    expect(centralFetch).toHaveBeenCalledTimes(3);
+    // 4 kali: satu per slug pada resolusi pusat setelah releaseCentral.
+    expect(centralFetch).toHaveBeenCalledTimes(4);
   });
 
   it('beforeprint memasang mark lokal yang baru ditambahkan', async () => {

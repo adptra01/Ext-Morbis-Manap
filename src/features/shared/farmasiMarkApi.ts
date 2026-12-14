@@ -2,7 +2,8 @@
  * farmasiMarkApi — klien mark farmasi (resep) ke DB pusat Reports SIMRS.
  *
  * Kontrak dengan markOutbox/markOutboxFlush:
- * - Slug mark farmasi: 'farmasi-prb' | 'farmasi-iter1' | 'farmasi-iter2'.
+ * - Slug mark farmasi: 'farmasi-prb' | 'farmasi-iter1' | 'farmasi-iter2' |
+ *   'farmasi-umum'.
  * - id entry outbox = resep_id.
  * - Bentuk request toggle SAMA dengan markToggleRequest di markApi.ts
  *   (`{ path, body }` sinkron) supaya flush cukup memilih endpoint tanpa
@@ -15,7 +16,14 @@
  */
 import { getJson } from './casemixApi.js';
 
-export const FARMASI_MARK_SLUGS = ['farmasi-prb', 'farmasi-iter1', 'farmasi-iter2'] as const;
+// Urutan = prioritas tie-break label cetak bila markedAt sama: PRB tertinggi,
+// UMUM terendah. Server (FarmasiMark::JENIS) memakai urutan yang sama.
+export const FARMASI_MARK_SLUGS = [
+  'farmasi-prb',
+  'farmasi-iter1',
+  'farmasi-iter2',
+  'farmasi-umum',
+] as const;
 
 export type FarmasiMarkSlug = (typeof FARMASI_MARK_SLUGS)[number];
 
@@ -28,6 +36,7 @@ export const FARMASI_MARK_LABELS: Record<FarmasiMarkSlug, string> = {
   'farmasi-prb': 'PRB',
   'farmasi-iter1': 'ITER 1X',
   'farmasi-iter2': 'ITER 2X',
+  'farmasi-umum': 'UMUM',
 };
 
 export type FarmasiMarkAction = 'toggle' | 'list' | 'export';

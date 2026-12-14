@@ -357,7 +357,7 @@ describe('farmasiPrintMark — label dari pusat', () => {
     await expect(
       resolveFarmasiMarkLabelForPrint(['', ' R2 '], { store: s, fetcher }),
     ).resolves.toBe('PRB');
-    expect(urls).toHaveLength(3);
+    expect(urls).toHaveLength(4);
     for (const u of urls) {
       expect(new URL(u).searchParams.get('ids')).toBe('R2');
     }

@@ -623,11 +623,17 @@ var __morbis_feature = (() => {
   }
 
   // src/features/shared/farmasiMarkApi.ts
-  var FARMASI_MARK_SLUGS = ["farmasi-prb", "farmasi-iter1", "farmasi-iter2"];
+  var FARMASI_MARK_SLUGS = [
+    "farmasi-prb",
+    "farmasi-iter1",
+    "farmasi-iter2",
+    "farmasi-umum"
+  ];
   var FARMASI_MARK_LABELS = {
     "farmasi-prb": "PRB",
     "farmasi-iter1": "ITER 1X",
-    "farmasi-iter2": "ITER 2X"
+    "farmasi-iter2": "ITER 2X",
+    "farmasi-umum": "UMUM"
   };
   function farmasiMarkPath(slug, action) {
     return "/api/farmasi/mark/" + encodeURIComponent(slug) + "/" + action;
@@ -1203,7 +1209,7 @@ var __morbis_feature = (() => {
     if (btn.className !== wantClass) btn.className = wantClass;
     btn.setAttribute("aria-expanded", isPopoverOpen() ? "true" : "false");
     syncOutboxAttr(btn);
-    const baseTitle = active ? `Ditandai ${FARMASI_LABELS[active]} \u2014 klik untuk mengganti/batalkan` : "Tandai farmasi: PRB / Iter 1x / Iter 2x";
+    const baseTitle = active ? `Ditandai ${FARMASI_LABELS[active]} \u2014 klik untuk mengganti/batalkan` : "Tandai farmasi: PRB / Iter 1x / Iter 2x / Umum";
     const extraTitle = outboxStatusTitle(outboxStatus);
     const title = extraTitle ? `${baseTitle} \u2014 ${extraTitle}` : baseTitle;
     if (btn.title !== title) btn.title = title;

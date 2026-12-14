@@ -302,11 +302,17 @@ var __morbis_feature = (() => {
   }
 
   // src/features/shared/farmasiMarkApi.ts
-  var FARMASI_MARK_SLUGS = ["farmasi-prb", "farmasi-iter1", "farmasi-iter2"];
+  var FARMASI_MARK_SLUGS = [
+    "farmasi-prb",
+    "farmasi-iter1",
+    "farmasi-iter2",
+    "farmasi-umum"
+  ];
   var FARMASI_MARK_LABELS = {
     "farmasi-prb": "PRB",
     "farmasi-iter1": "ITER 1X",
-    "farmasi-iter2": "ITER 2X"
+    "farmasi-iter2": "ITER 2X",
+    "farmasi-umum": "UMUM"
   };
   function farmasiMarkPath(slug, action) {
     return "/api/farmasi/mark/" + encodeURIComponent(slug) + "/" + action;

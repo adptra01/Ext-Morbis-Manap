@@ -2,7 +2,7 @@
  * farmasiMarks — "Tandai Farmasi" di halaman detail/edit resep
  * (/inventory/resep/penerimaan/detail & /inventory/penjualan-resep-edit/detail).
  *
- * Satu tombol dropdown (PRB / Iter 1x / Iter 2x) yang eksklusif: memilih satu
+ * Satu tombol dropdown (PRB / Iter 1x / Iter 2x / Umum) yang eksklusif: memilih satu
  * menghapus dua lainnya, klik opsi aktif = batal tandai. Terpilih tampil
  * sebagai badge merah di anak pertama #ext-antrian-bar (bar penjualanResepAntrian
  * di-render ulang via innerHTML, jadi badge dipulihkan MutationObserver yang
@@ -545,7 +545,7 @@ function paintButton(active: FarmasiSlug | null): void {
   syncOutboxAttr(btn);
   const baseTitle = active
     ? `Ditandai ${FARMASI_LABELS[active]} — klik untuk mengganti/batalkan`
-    : 'Tandai farmasi: PRB / Iter 1x / Iter 2x';
+    : 'Tandai farmasi: PRB / Iter 1x / Iter 2x / Umum';
   const extraTitle = outboxStatusTitle(outboxStatus);
   const title = extraTitle ? `${baseTitle} — ${extraTitle}` : baseTitle;
   if (btn.title !== title) btn.title = title;
