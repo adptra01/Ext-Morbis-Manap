@@ -7,6 +7,12 @@
 
 ---
 
+## 2026-12-14
+
+### ⚡ perf
+
+- **mklaim** — Tingkat 1 revisi — anti self-trigger, guard hidden, backoff antrol, rute farmasi saja (`1c17080`)
+
 ## 2026-12-12
 
 ### 🐛 fix
@@ -2556,4 +2562,4 @@
 
 - first commit (`a943d05`)
 
-<!-- changelog-upto: 0f43a69f5db80d0db4aba99f42d85576885a1d04 -->
+<!-- changelog-upto: e0fd9eec26ddbdd846da61cbf0f5025ace9e5926 -->

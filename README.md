@@ -32,6 +32,14 @@ unpacked → pilih `dist/`). Branch `main` yang punya file extension di root
 
 ## Cara Pasang
 
+### Method 0: Download Installer (.bat) — Paling Mudah
+
+Unduh langsung dari GitHub Pages (tanpa masuk folder repo):
+**<https://adptra01.github.io/Ext-Morbis-Manap/Install_Morbis_Ext.bat>**
+
+Lalu klik kanan → **Run as administrator** → pilih menu **[1] PASANG / PERBARUI**.
+Ekstensi akan terpasang lewat policy resmi Chrome enterprise dan **ter-update otomatis** setiap ada versi baru.
+
 ### Method 1: Download ZIP (Recommended)
 
 1. Buka halaman [Releases](https://github.com/adptra01/Ext-Morbis-Manap/releases) atau [main branch](https://github.com/adptra01/Ext-Morbis-Manap/tree/main)
@@ -43,7 +51,8 @@ unpacked → pilih `dist/`). Branch `main` yang punya file extension di root
 
 ### Method 2: Auto Install via Registry (Enterprise)
 
-Buka halaman [GitHub Repo → deploy](https://github.com/adptra01/Ext-Morbis-Manap/tree/main/deploy), lalu download file **`Install_Morbis_Ext.reg`**:
+Cara tercepat: unduh langsung **[Install_Morbis_Ext.bat](https://adptra01.github.io/Ext-Morbis-Manap/Install_Morbis_Ext.bat)**
+dari GitHub Pages (Method 0 di atas), atau buka halaman [GitHub Repo → deploy](https://github.com/adptra01/Ext-Morbis-Manap/tree/main/deploy), lalu download file **`Install_Morbis_Ext.reg`**:
 
 ![Download Install_Morbis_Ext.reg dari folder deploy](screenshots/02-deploy-folder.png)
 

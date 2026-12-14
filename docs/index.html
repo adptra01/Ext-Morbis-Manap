@@ -542,7 +542,7 @@
     <section class="hero">
       <div class="hero-badge">
         <span class="dot"></span>
-        v1.4.0 — Stable Release
+        Stable Release — Auto-Update Enterprise
       </div>
       <h1>Ekstensi <span class="accent">MORBIS</span> untuk SIMRS</h1>
       <p>
@@ -550,12 +550,8 @@
         satu klik.
       </p>
       <div class="hero-actions">
-        <a
-          href="https://github.com/adptra01/Ext-Morbis-Manap/tree/main"
-          class="btn btn--primary"
-          target="_blank"
-        >
-          <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+        <a href="Install_Morbis_Ext.bat" download class="btn btn--primary">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
             <path
               d="M8 1v10M4 7l4 4 4-4"
               stroke="currentColor"
@@ -565,16 +561,22 @@
             />
             <path d="M2 13h12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
           </svg>
-          Download ZIP
+          Download Installer (.bat)
         </a>
         <a
-          href="https://github.com/adptra01/Ext-Morbis-Manap/tree/main/deploy"
+          href="https://github.com/adptra01/Ext-Morbis-Manap/tree/main"
           class="btn btn--ghost"
           target="_blank"
         >
-          Auto Install (.reg)
+          Download ZIP
         </a>
       </div>
+      <p style="margin-top: 14px; font-size: 13px; color: var(--text-muted)">
+        File <code>Install_Morbis_Ext.bat</code> — klik kanan →
+        <strong>Run as administrator</strong>, lalu pilih menu
+        <strong>[1] PASANG / PERBARUI</strong>. Setelah itu ekstensi terpasang dan ter-update
+        otomatis.
+      </p>
       <div class="browsers">
         <span><span class="check">&#10003;</span> Edge</span>
         <span><span class="check">&#10003;</span> Chrome</span>
@@ -772,30 +774,33 @@
         <!-- Enterprise -->
         <div>
           <h3 style="font-size: 15px; font-weight: 700; margin-bottom: 24px; color: var(--amber)">
-            Method 2: Auto Install (.reg)
+            Method 2: Auto Install (.bat) — Direkomendasikan
           </h3>
           <div class="steps">
             <div class="step">
               <div class="step-num">1</div>
               <div class="step-content">
-                <h3>Download File .reg</h3>
+                <h3>Download File .bat</h3>
                 <p>
-                  Buka halaman
+                  Unduh langsung
                   <a
-                    href="https://github.com/adptra01/Ext-Morbis-Manap/tree/main/deploy"
+                    href="Install_Morbis_Ext.bat"
+                    download
                     style="color: var(--accent); text-decoration: none"
-                    >deploy</a
-                  >, download <code>Install_Morbis_Ext.reg</code>.
+                    >Install_Morbis_Ext.bat</a
+                  >
+                  dari halaman ini (file yang sama juga ada di folder
+                  <code>deploy/</code> repo).
                 </p>
               </div>
             </div>
             <div class="step">
               <div class="step-num">2</div>
               <div class="step-content">
-                <h3>Double-Click</h3>
+                <h3>Run as Administrator, Pilih [1]</h3>
                 <p>
-                  jalankan file .reg, klik <code>Yes</code> lalu <code>OK</code> pada dialog
-                  Windows.
+                  Klik kanan file → <code>Run as administrator</code>, lalu pilih menu
+                  <code>[1] PASANG / PERBARUI</code>.
                 </p>
               </div>
             </div>
@@ -803,7 +808,11 @@
               <div class="step-num">3</div>
               <div class="step-content">
                 <h3>Restart Browser</h3>
-                <p>Tutup semua jendela browser, buka kembali — ekstensi otomatis terinstal.</p>
+                <p>
+                  Tutup semua jendela browser, buka kembali — ekstensi otomatis terinstal dan akan
+                  ter-update sendiri setiap ada versi baru. Verifikasi di
+                  <code>chrome://extensions</code>.
+                </p>
               </div>
             </div>
           </div>
