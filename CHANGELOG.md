@@ -7,10 +7,17 @@
 
 ---
 
+## 2026-12-15
+
+### 🐛 fix
+
+- **farmasi** — perbaiki template CSS rusak yang melempar ReferenceError saat mount (`d33edc4`)
+
 ## 2026-12-14
 
 ### ✨ feat
 
+- **billing** — Edit Billing langsung ke halaman edit native MORBIS (`69550af`)
 - **farmasi** — opsi UMUM pada mark farmasi (`e8f4001`)
 
 ### ⚡ perf
@@ -2570,4 +2577,4 @@
 
 - first commit (`a943d05`)
 
-<!-- changelog-upto: a39b5236e2fcaf7e2b3463a2d16baf7bf19bd54d -->
+<!-- changelog-upto: d33edc4b2891cd0b9f461ad5a810c706b14c02e5 -->

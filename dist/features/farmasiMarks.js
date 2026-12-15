@@ -627,13 +627,17 @@ var __morbis_feature = (() => {
     "farmasi-prb",
     "farmasi-iter1",
     "farmasi-iter2",
-    "farmasi-umum"
+    "farmasi-umum",
+    "farmasi-preop",
+    "farmasi-postop"
   ];
   var FARMASI_MARK_LABELS = {
     "farmasi-prb": "PRB",
     "farmasi-iter1": "ITER 1X",
     "farmasi-iter2": "ITER 2X",
-    "farmasi-umum": "UMUM"
+    "farmasi-umum": "UMUM",
+    "farmasi-preop": "PRE-OP",
+    "farmasi-postop": "POST OP"
   };
   function farmasiMarkPath(slug, action) {
     return "/api/farmasi/mark/" + encodeURIComponent(slug) + "/" + action;
@@ -1209,7 +1213,7 @@ var __morbis_feature = (() => {
     if (btn.className !== wantClass) btn.className = wantClass;
     btn.setAttribute("aria-expanded", isPopoverOpen() ? "true" : "false");
     syncOutboxAttr(btn);
-    const baseTitle = active ? `Ditandai ${FARMASI_LABELS[active]} \u2014 klik untuk mengganti/batalkan` : "Tandai farmasi: PRB / Iter 1x / Iter 2x / Umum";
+    const baseTitle = active ? `Ditandai ${FARMASI_LABELS[active]} \u2014 klik untuk mengganti/batalkan` : "Tandai farmasi: PRB / Iter 1x / Iter 2x / Umum / Pre-Op / Post Op";
     const extraTitle = outboxStatusTitle(outboxStatus);
     const title = extraTitle ? `${baseTitle} \u2014 ${extraTitle}` : baseTitle;
     if (btn.title !== title) btn.title = title;
@@ -1854,8 +1858,8 @@ var __morbis_feature = (() => {
   if (typeof g.featureModules !== "undefined") {
     g.featureModules["farmasiMarks"] = {
       id: "farmasiMarks",
-      name: "Mark Farmasi (PRB/Iter)",
-      description: "Tandai resep PRB / Iter 1x / Iter 2x di detail/edit resep (badge merah + drop cetak), sinkron lintas-PC",
+      name: "Mark Farmasi (PRB/Iter/Umum/Pre-Op/Post Op)",
+      description: "Tandai resep PRB / Iter 1x / Iter 2x / Umum / Pre-Op / Post Op di detail/edit resep (badge merah + drop cetak), sinkron lintas-PC",
       match: {
         oneOf: [
           { pathname: "/inventory/resep/penerimaan/detail" },

@@ -276,13 +276,17 @@ var __morbis_feature = (() => {
     "farmasi-prb",
     "farmasi-iter1",
     "farmasi-iter2",
-    "farmasi-umum"
+    "farmasi-umum",
+    "farmasi-preop",
+    "farmasi-postop"
   ];
   var FARMASI_MARK_LABELS = {
     "farmasi-prb": "PRB",
     "farmasi-iter1": "ITER 1X",
     "farmasi-iter2": "ITER 2X",
-    "farmasi-umum": "UMUM"
+    "farmasi-umum": "UMUM",
+    "farmasi-preop": "PRE-OP",
+    "farmasi-postop": "POST OP"
   };
   function farmasiMarkPath(slug, action) {
     return "/api/farmasi/mark/" + encodeURIComponent(slug) + "/" + action;

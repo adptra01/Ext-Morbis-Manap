@@ -8,11 +8,21 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 vi.mock('../../src/features/shared/farmasiMarkApi.js', () => ({
   // Konstanta bersama harus ada di mock karena farmasiMarks/farmasiPrintMark
   // mengimpornya (rumah tunggal: farmasiMarkApi — RC#6).
-  FARMASI_MARK_SLUGS: ['farmasi-prb', 'farmasi-iter1', 'farmasi-iter2'],
+  FARMASI_MARK_SLUGS: [
+    'farmasi-prb',
+    'farmasi-iter1',
+    'farmasi-iter2',
+    'farmasi-umum',
+    'farmasi-preop',
+    'farmasi-postop',
+  ],
   FARMASI_MARK_LABELS: {
     'farmasi-prb': 'PRB',
     'farmasi-iter1': 'ITER 1X',
     'farmasi-iter2': 'ITER 2X',
+    'farmasi-umum': 'UMUM',
+    'farmasi-preop': 'PRE-OP',
+    'farmasi-postop': 'POST OP',
   },
   fetchFarmasiMarkBatch: async (_resepId: string): Promise<Record<string, boolean> | null> => null,
 }));
@@ -107,15 +117,20 @@ describe('farmasiMarks — navigasi keyboard popover', () => {
 });
 
 describe('farmasiMarks — label mapping', () => {
-  it('ketiga slug dipetakan ke label tampilnya', () => {
+  it('semua slug dipetakan ke label tampilnya', () => {
     expect(FARMASI_LABELS).toEqual({
       'farmasi-prb': 'PRB',
       'farmasi-iter1': 'ITER 1X',
       'farmasi-iter2': 'ITER 2X',
+      'farmasi-umum': 'UMUM',
+      'farmasi-preop': 'PRE-OP',
+      'farmasi-postop': 'POST OP',
     });
     expect(labelForSlug('farmasi-prb')).toBe('PRB');
     expect(labelForSlug('farmasi-iter1')).toBe('ITER 1X');
     expect(labelForSlug('farmasi-iter2')).toBe('ITER 2X');
+    expect(labelForSlug('farmasi-preop')).toBe('PRE-OP');
+    expect(labelForSlug('farmasi-postop')).toBe('POST OP');
     expect(labelForSlug('slug-asing')).toBe('');
   });
 
@@ -124,6 +139,8 @@ describe('farmasiMarks — label mapping', () => {
     expect(farmasiTriggerLabel('farmasi-prb')).toBe('PRB');
     expect(farmasiTriggerLabel('farmasi-iter1')).toBe('ITER 1X');
     expect(farmasiTriggerLabel('farmasi-iter2')).toBe('ITER 2X');
+    expect(farmasiTriggerLabel('farmasi-preop')).toBe('PRE-OP');
+    expect(farmasiTriggerLabel('farmasi-postop')).toBe('POST OP');
   });
 });
 
@@ -151,6 +168,9 @@ describe('farmasiMarks — eksklusivitas satu tandai', () => {
       'farmasi-prb': false,
       'farmasi-iter1': false,
       'farmasi-iter2': false,
+      'farmasi-umum': false,
+      'farmasi-preop': false,
+      'farmasi-postop': false,
     });
     expect(activeSlugFromPresence(batal)).toBeNull();
   });
@@ -158,6 +178,12 @@ describe('farmasiMarks — eksklusivitas satu tandai', () => {
   it('presence basi multi-slug tetap deterministik (prioritas urutan slug)', () => {
     expect(activeSlugFromPresence({ 'farmasi-iter2': true, 'farmasi-prb': true })).toBe(
       'farmasi-prb',
+    );
+    expect(activeSlugFromPresence({ 'farmasi-postop': true, 'farmasi-preop': true })).toBe(
+      'farmasi-preop',
+    );
+    expect(activeSlugFromPresence({ 'farmasi-preop': true, 'farmasi-umum': true })).toBe(
+      'farmasi-umum',
     );
     expect(activeSlugFromPresence({ 'farmasi-iter2': true })).toBe('farmasi-iter2');
     expect(activeSlugFromPresence({})).toBeNull();

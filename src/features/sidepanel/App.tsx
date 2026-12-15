@@ -223,8 +223,8 @@ const FALLBACK_FEATURES: FeatureConfig[] = [
   },
   {
     key: 'farmasiMarks',
-    name: 'Mark Farmasi (PRB/Iter)',
-    desc: 'Tandai resep PRB / Iter 1x / Iter 2x / Umum di detail/edit resep (badge merah + drop cetak)',
+    name: 'Mark Farmasi (PRB/Iter/Umum/Pre-Op/Post Op)',
+    desc: 'Tandai resep PRB / Iter 1x / Iter 2x / Umum / Pre-Op / Post Op di detail/edit resep (badge merah + drop cetak)',
     roles: ['apotek', 'admin'],
   },
   {

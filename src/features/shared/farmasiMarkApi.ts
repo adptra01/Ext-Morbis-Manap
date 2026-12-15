@@ -3,7 +3,7 @@
  *
  * Kontrak dengan markOutbox/markOutboxFlush:
  * - Slug mark farmasi: 'farmasi-prb' | 'farmasi-iter1' | 'farmasi-iter2' |
- *   'farmasi-umum'.
+ *   'farmasi-umum' | 'farmasi-preop' | 'farmasi-postop'.
  * - id entry outbox = resep_id.
  * - Bentuk request toggle SAMA dengan markToggleRequest di markApi.ts
  *   (`{ path, body }` sinkron) supaya flush cukup memilih endpoint tanpa
@@ -17,12 +17,14 @@
 import { getJson } from './casemixApi.js';
 
 // Urutan = prioritas tie-break label cetak bila markedAt sama: PRB tertinggi,
-// UMUM terendah. Server (FarmasiMark::JENIS) memakai urutan yang sama.
+// POST OP terendah. Server (FarmasiMark::JENIS) memakai urutan yang sama.
 export const FARMASI_MARK_SLUGS = [
   'farmasi-prb',
   'farmasi-iter1',
   'farmasi-iter2',
   'farmasi-umum',
+  'farmasi-preop',
+  'farmasi-postop',
 ] as const;
 
 export type FarmasiMarkSlug = (typeof FARMASI_MARK_SLUGS)[number];
@@ -37,6 +39,8 @@ export const FARMASI_MARK_LABELS: Record<FarmasiMarkSlug, string> = {
   'farmasi-iter1': 'ITER 1X',
   'farmasi-iter2': 'ITER 2X',
   'farmasi-umum': 'UMUM',
+  'farmasi-preop': 'PRE-OP',
+  'farmasi-postop': 'POST OP',
 };
 
 export type FarmasiMarkAction = 'toggle' | 'list' | 'export';
@@ -109,12 +113,12 @@ export function hasFarmasiMark(res: FarmasiMarkListResponse | null, resepId: str
 }
 
 /**
- * Status mark ketiga jenis farmasi untuk SATU resep (dipanggil saat halaman
+ * Status mark semua jenis farmasi untuk SATU resep (dipanggil saat halaman
  * resep dibuka) → `{ <slug>: true }` hanya untuk yang bertanda.
  *
  * Kontrak offline (samakan dengan fetchMarkBatch casemix di markApi.ts):
  * `Promise<Record<string, boolean> | null>` — Record (boleh `{}` = tidak ada
- * yang bertanda) HANYA bila ketiga slug berhasil dimuat (getJson non-null dan
+ * yang bertanda) HANYA bila semua slug berhasil dimuat (getJson non-null dan
  * `ok !== false`). Bila ADA slug yang gagal (getJson null / `ok === false` /
  * throw) atau resepId kosong → `null` (= offline / tidak tahu): pemanggil
  * WAJIB memperlakukannya sebagai "belum fetched" — jangan menandai fetched,
@@ -163,7 +167,7 @@ function parseCentralMarkedAt(value: unknown): number | undefined {
  * punya id, bukan state mark lokal). Satu request per slug (paralel).
  *
  * Kontrak offline sama dengan fetchFarmasiMarkBatch: map HANYA dikembalikan
- * bila ketiga slug berhasil dimuat; ADA slug gagal → null. Id dinormalisasi
+ * bila semua slug berhasil dimuat; ADA slug gagal → null. Id dinormalisasi
  * (trim, unique, maks 100) dan kosong → null tanpa request. Tidak pernah throw.
  */
 export async function fetchFarmasiMarkMapForIds(

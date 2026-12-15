@@ -1,5 +1,5 @@
 /**
- * farmasiPrintMark — label mark farmasi (PRB / ITER 1X / ITER 2X / UMUM) untuk
+ * farmasiPrintMark — label mark farmasi (PRB / ITER 1X / ITER 2X / UMUM / PRE-OP / POST OP) untuk
  * dokumen cetak yang digenerate Ext (Cetak Resep Asli & Telaah Resep).
  *
  * Kontrak data (Unit U1 `farmasiMarks`): mark disimpan via helper generik
@@ -62,7 +62,8 @@ export function normalizePrintIds(ids: string | readonly string[]): string[] {
 
 /**
  * Logika murni (tanpa storage): pilih label dari daftar hit.
- * Terbaru menang; seri / waktu tak tersedia → prioritas prb > iter1 > iter2.
+ * Terbaru menang; seri / waktu tak tersedia → prioritas urutan FARMASI_MARK_SLUGS
+ * (prb > iter1 > iter2 > umum > pre-op > post op).
  */
 export function pickFarmasiMarkLabel(hits: readonly FarmasiMarkHit[]): string {
   let best: FarmasiMarkHit | null = null;
@@ -106,7 +107,7 @@ export function resolveFarmasiMarkLabelFromMaps(
 }
 
 /**
- * Baca ketiga slug dari storage SEKALI per slug (sinkron, default
+ * Baca semua slug dari storage SEKALI per slug (sinkron, default
  * localStorage), kumpulkan hit untuk SEMUA kandidat id, lalu pilih label
  * dengan aturan yang sama (markedAt terbaru menang). Dipakai juga oleh
  * `beforeprint` agar badge lokal langsung terpasang tanpa jaringan.
@@ -134,7 +135,7 @@ export function resolveFarmasiMarkLabelForIds(
 }
 
 /**
- * Baca ketiga slug dari storage (sinkron, default localStorage) lalu pilih
+ * Baca semua slug dari storage (sinkron, default localStorage) lalu pilih
  * label untuk `resepId`. `s` diteruskan ke loadMarkMap — hanya untuk test
  * dengan storage palsu; pemanggil produksi mengabaikannya.
  */
@@ -237,7 +238,7 @@ function mirrorCentralHit(
   saveMarkMap(slug, map, store);
 }
 
-/** Baca ketiga slug sekali, kumpulkan hit lokal (id + status cermin). */
+/** Baca semua slug sekali, kumpulkan hit lokal (id + status cermin). */
 function collectLocalPrintHits(
   list: readonly string[],
   store: PrintStore,

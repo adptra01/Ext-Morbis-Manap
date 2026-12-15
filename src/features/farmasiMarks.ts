@@ -2,8 +2,8 @@
  * farmasiMarks — "Tandai Farmasi" di halaman detail/edit resep
  * (/inventory/resep/penerimaan/detail & /inventory/penjualan-resep-edit/detail).
  *
- * Satu tombol dropdown (PRB / Iter 1x / Iter 2x / Umum) yang eksklusif: memilih satu
- * menghapus dua lainnya, klik opsi aktif = batal tandai. Terpilih tampil
+ * Satu tombol dropdown (PRB / Iter 1x / Iter 2x / Umum / Pre-Op / Post Op) yang
+ * eksklusif: memilih satu menghapus mark lain, klik opsi aktif = batal tandai. Terpilih tampil
  * sebagai badge merah di anak pertama #ext-antrian-bar (bar penjualanResepAntrian
  * di-render ulang via innerHTML, jadi badge dipulihkan MutationObserver yang
  * idempotent) — atau di baris fitur sendiri bila bar belum ada.
@@ -543,7 +543,7 @@ function paintButton(active: FarmasiSlug | null): void {
   syncOutboxAttr(btn);
   const baseTitle = active
     ? `Ditandai ${FARMASI_LABELS[active]} — klik untuk mengganti/batalkan`
-    : 'Tandai farmasi: PRB / Iter 1x / Iter 2x / Umum';
+    : 'Tandai farmasi: PRB / Iter 1x / Iter 2x / Umum / Pre-Op / Post Op';
   const extraTitle = outboxStatusTitle(outboxStatus);
   const title = extraTitle ? `${baseTitle} — ${extraTitle}` : baseTitle;
   if (btn.title !== title) btn.title = title;
@@ -1395,9 +1395,9 @@ function stop(): void {
 if (typeof g.featureModules !== 'undefined') {
   g.featureModules['farmasiMarks'] = {
     id: 'farmasiMarks',
-    name: 'Mark Farmasi (PRB/Iter)',
+    name: 'Mark Farmasi (PRB/Iter/Umum/Pre-Op/Post Op)',
     description:
-      'Tandai resep PRB / Iter 1x / Iter 2x di detail/edit resep (badge merah + drop cetak), sinkron lintas-PC',
+      'Tandai resep PRB / Iter 1x / Iter 2x / Umum / Pre-Op / Post Op di detail/edit resep (badge merah + drop cetak), sinkron lintas-PC',
     match: {
       oneOf: [
         { pathname: '/inventory/resep/penerimaan/detail' },

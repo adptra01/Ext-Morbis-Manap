@@ -21,7 +21,14 @@ vi.mock('../../src/features/shared/farmasiMarkApi.js', async (importOriginal) =>
 });
 
 const RESEP = '242941';
-const SLUGS = ['farmasi-prb', 'farmasi-iter1', 'farmasi-iter2', 'farmasi-umum'] as const;
+const SLUGS = [
+  'farmasi-prb',
+  'farmasi-iter1',
+  'farmasi-iter2',
+  'farmasi-umum',
+  'farmasi-preop',
+  'farmasi-postop',
+] as const;
 const DETAIL_URL = 'http://localhost/inventory/resep/penerimaan/detail';
 
 /** happy-dom: ganti URL agar cabang copy-resep / query id teruji tanpa reload. */
@@ -161,7 +168,7 @@ describe('farmasiMarks DOM — mount & dropdown', () => {
     expect(css).toContain('position:fixed');
   });
 
-  it('klik tombol membuka popover berisi 4 opsi', async () => {
+  it('klik tombol membuka popover berisi 6 opsi', async () => {
     const btn = await bootFeature();
     btn.click();
     const pop = document.getElementById('ext-farmasi-mark-popover') as HTMLElement;
@@ -177,8 +184,9 @@ describe('farmasiMarks DOM — tandai eksklusif & toggle off', () => {
     popoverItems()[0].click();
 
     expect(loadMarkMap('farmasi-prb')[RESEP]).toBeTruthy();
-    expect(loadMarkMap('farmasi-iter1')[RESEP]).toBeUndefined();
-    expect(loadMarkMap('farmasi-iter2')[RESEP]).toBeUndefined();
+    for (const slug of SLUGS) {
+      if (slug !== 'farmasi-prb') expect(loadMarkMap(slug)[RESEP]).toBeUndefined();
+    }
 
     const bar = document.getElementById('ext-antrian-bar') as HTMLElement;
     const badge = document.getElementById('ext-farmasi-mark-badge');
@@ -187,6 +195,23 @@ describe('farmasiMarks DOM — tandai eksklusif & toggle off', () => {
     expect(bar.firstChild).toBe(badge);
     expect(badge?.textContent).toBe('PRB');
     expect(badge?.getAttribute('data-ext-farmasi-slug')).toBe('farmasi-prb');
+  });
+
+  it('pilih POST OP: badge & outbox memakai slug farmasi-postop', async () => {
+    const btn = await bootFeature();
+    btn.click();
+    popoverItems()[5].click();
+
+    expect(loadMarkMap('farmasi-postop')[RESEP]).toBeTruthy();
+    const badge = document.getElementById('ext-farmasi-mark-badge');
+    expect(badge?.textContent).toBe('POST OP');
+    expect(badge?.getAttribute('data-ext-farmasi-slug')).toBe('farmasi-postop');
+    expect(btn.textContent).toContain('POST OP');
+
+    const outbox = await import('../../src/features/shared/markOutbox.js');
+    await vi.waitFor(async () => {
+      expect((await outbox.readEntry('farmasi-postop', RESEP))?.marked).toBe(true);
+    });
   });
 
   it('pilih PRB: entry outbox masih ada → tombol & badge pending, aria-busy true', async () => {
@@ -411,7 +436,7 @@ describe('farmasiMarks DOM — Copy Resep', () => {
     const gate = new Promise<void>((resolve) => {
       releaseCentral = resolve;
     });
-    // Mock fetch untuk path multi-id: 3 slug → fetchFarmasiMarkMapForIds.
+    // Mock fetch untuk path multi-id: semua slug → fetchFarmasiMarkMapForIds.
     // Mulai "pending" sampai gate dilepas, lalu respons { marks: {} } agar badge hilang.
     const centralFetch = vi.fn(async (url: unknown) => {
       const u = String(url);
@@ -428,17 +453,17 @@ describe('farmasiMarks DOM — Copy Resep', () => {
     await bootCopyPrint();
     await vi.waitFor(() => expect(copyBadgeText()).toBe('PRB'));
 
-    // Pusat otoritatif: keempat slug sukses tanpa mark → cermin basi harus hilang.
+    // Pusat otoritatif: keenam slug sukses tanpa mark → cermin basi harus hilang.
     releaseCentral();
     await vi.waitFor(() => expect(document.querySelector('.ext-farmasi-mark-wrap')).toBeNull());
-    // 4 kali: satu per slug pada resolusi pusat setelah releaseCentral.
-    expect(centralFetch).toHaveBeenCalledTimes(4);
+    // 6 kali: satu per slug pada resolusi pusat setelah releaseCentral.
+    expect(centralFetch).toHaveBeenCalledTimes(6);
   });
 
   it('beforeprint memasang mark lokal yang baru ditambahkan', async () => {
     await bootCopyPrint();
     // Resolver pusat (offline) selesai = modul benar-benar sudah start.
-    await vi.waitFor(() => expect(offlineFetch.mock.calls.length).toBeGreaterThanOrEqual(3));
+    await vi.waitFor(() => expect(offlineFetch.mock.calls.length).toBeGreaterThanOrEqual(6));
     expect(copyBadgeText()).toBe('');
 
     setMark('farmasi-iter1', COPY, window.localStorage, Date.now(), false);
@@ -449,7 +474,7 @@ describe('farmasiMarks DOM — Copy Resep', () => {
 
   it('tanpa mark lokal maupun pusat → tidak ada badge (halaman identik)', async () => {
     await bootCopyPrint();
-    await vi.waitFor(() => expect(offlineFetch.mock.calls.length).toBeGreaterThanOrEqual(3));
+    await vi.waitFor(() => expect(offlineFetch.mock.calls.length).toBeGreaterThanOrEqual(6));
     await new Promise((r) => setTimeout(r, 0));
     expect(document.querySelector('.ext-farmasi-mark-wrap')).toBeNull();
   });

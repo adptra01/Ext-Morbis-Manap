@@ -394,9 +394,9 @@ const DEFAULT_CONFIG: ExtensionConfig = {
     farmasiMarks: {
       enabled: true,
       allowedRoles: ['apotek', 'admin'],
-      name: 'Mark Farmasi (PRB/Iter/Umum)',
+      name: 'Mark Farmasi (PRB/Iter/Umum/Pre-Op/Post Op)',
       description:
-        'Tandai resep PRB / Iter 1x / Iter 2x / Umum di detail/edit resep: badge merah di nomor antrian + label merah di cetakan, sinkron lintas-PC',
+        'Tandai resep PRB / Iter 1x / Iter 2x / Umum / Pre-Op / Post Op di detail/edit resep: badge merah di nomor antrian + label merah di cetakan, sinkron lintas-PC',
     },
     detailKunjungan: {
       enabled: true,

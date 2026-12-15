@@ -116,6 +116,21 @@ describe('farmasiPrintMark — label dari map (logika murni)', () => {
     ).toBe('ITER 1X');
   });
 
+  it('slug PRE-OP / POST OP dipetakan & ikut prioritas tie-break', () => {
+    expect(
+      resolveFarmasiMarkLabelFromMaps('1', { 'farmasi-preop': { '1': item('1', 1000) } }),
+    ).toBe('PRE-OP');
+    expect(
+      resolveFarmasiMarkLabelFromMaps('1', { 'farmasi-postop': { '1': item('1', 1000) } }),
+    ).toBe('POST OP');
+    expect(pickFarmasiMarkLabel([{ slug: 'farmasi-postop' }, { slug: 'farmasi-preop' }])).toBe(
+      'PRE-OP',
+    );
+    expect(pickFarmasiMarkLabel([{ slug: 'farmasi-preop' }, { slug: 'farmasi-umum' }])).toBe(
+      'UMUM',
+    );
+  });
+
   it('pick: waktu tak tersedia ikut tie-break prioritas', () => {
     expect(pickFarmasiMarkLabel([{ slug: 'farmasi-iter2' }, { slug: 'farmasi-prb' }])).toBe('PRB');
     expect(pickFarmasiMarkLabel([])).toBe('');
@@ -357,7 +372,7 @@ describe('farmasiPrintMark — label dari pusat', () => {
     await expect(
       resolveFarmasiMarkLabelForPrint(['', ' R2 '], { store: s, fetcher }),
     ).resolves.toBe('PRB');
-    expect(urls).toHaveLength(4);
+    expect(urls).toHaveLength(6);
     for (const u of urls) {
       expect(new URL(u).searchParams.get('ids')).toBe('R2');
     }
