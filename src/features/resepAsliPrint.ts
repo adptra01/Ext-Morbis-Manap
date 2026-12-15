@@ -80,10 +80,6 @@ whenFeatureEnabled('resepAsli', function () {
 
     let noSep = '';
     let catatan = '';
-    let bed = '';
-    let alamatKeluarga = '';
-    let namaKeluarga = '';
-    let dokterApi = '';
     let diagnosisUtama: string[] = [];
     let diagnosisSekunder: string[] = [];
 
@@ -108,17 +104,6 @@ whenFeatureEnabled('resepAsli', function () {
         };
         noSep = inVal('no_sep') || noSep;
         catatan = inVal('catatan') || catatan;
-
-        // Baris "<td>Label</td><td></td><td>nilai</td>" — dipakai untuk Bed/Pegawai/Kelas.
-        const rowVal = (label: string): string => {
-          const tr = Array.from(doc.querySelectorAll('tr')).find(
-            (t) => txt(t.querySelector('td')) === label,
-          );
-          const tds = tr ? tr.querySelectorAll('td') : [];
-          return tds.length >= 3 ? txt(tds[2]) : '';
-        };
-        bed = rowVal('Bed') || bed;
-        alamatKeluarga = rowVal('Alamat') || inVal('alamat') || alamatKeluarga;
 
         // Ambil diagnosa dari fieldset#perhatian yg punya legend "Riwayat Diagnosa Pasien"
         const fieldsets = Array.from(doc.querySelectorAll('fieldset#perhatian'));
@@ -167,8 +152,8 @@ whenFeatureEnabled('resepAsli', function () {
       }
     }
 
-    // Envelope resep: sumber terlengkap (nama pasien/dokter, alamat & keluarga, catatan).
-    if (resepId) {
+    // Fallback catatan dari API
+    if (!catatan && resepId) {
       try {
         const envResp = await fetch(
           '/inventory/resep/akses/penerimaan?type=ajax&opsi=data-resep-new&q=1&id=' +
@@ -177,11 +162,8 @@ whenFeatureEnabled('resepAsli', function () {
         );
         if (envResp.ok) {
           const env = await envResp.json();
-          const str = (v: unknown): string => String(v ?? '').trim();
-          if (!catatan) catatan = str(env?.CATATAN);
-          namaKeluarga = str(env?.NAMA_KELUARGA) || namaKeluarga;
-          alamatKeluarga = alamatKeluarga || str(env?.ALAMAT_KELUARGA);
-          dokterApi = str(env?.DOKTER) || dokterApi;
+          const c = String(env?.CATATAN ?? '').trim();
+          if (c) catatan = c;
         }
       } catch {
         /* skip */
@@ -204,10 +186,11 @@ whenFeatureEnabled('resepAsli', function () {
     const jk = getMeta('Jenis Kelamin');
     const jkShort = /^perempuan$/i.test(jk) ? 'P' : /^laki-laki$/i.test(jk) ? 'L' : jk;
     const pasienJK = (getMeta('Nama Pasien') || '-') + (jk ? ' (' + jkShort + ')' : '');
-    // "Nama Dokter" = field baku halaman cetak; envelope API jadi cadangan.
-    const namaDokter = getMeta('Nama Dokter') || dokterApi || getMeta('Dokter') || '-';
-    const unitAsal = getMeta('Unit Asal') || getMeta('Ruangan') || getMeta('Ruangan/Poli') || '';
-    const ruangBed = [unitAsal, bed].filter(Boolean).join(' / ') || '-';
+    const dokterRuang =
+      (getMeta('Dokter Pengirim') || getMeta('Dokter') || '-') +
+      (getMeta('Ruangan') || getMeta('Ruangan/Poli')
+        ? ' / ' + (getMeta('Ruangan') || getMeta('Ruangan/Poli'))
+        : '');
 
     const look = (re: RegExp): string => {
       for (const k of metaMap.keys()) if (re.test(k)) return metaMap.get(k) || '';
@@ -240,25 +223,19 @@ whenFeatureEnabled('resepAsli', function () {
       ['Pasien', pasienJK, ''],
       ['No. RM', getMeta('No. RM'), ''],
       ['No. SEP', noSep || getMeta('No. SEP') || '-', ''],
+      ['No. Kartu', getMeta('No. Kartu') || '-', ''],
       ['Tgl. Lahir', getMeta('Tanggal Lahir') || getMeta('Tgl. Lahir/Umur') || '-', ''],
-      ['No. Telpon', getMeta('No. Telpon') || getMeta('No. HP') || '-', ''],
-      ['Unit Asal', ruangBed, ''],
       ['Alergi & BB', alergiBB, ''],
-      ['Alamat', alamatKeluarga || getMeta('Alamat') || '-', 'long'],
-      ...(namaKeluarga ? ([['Keluarga', namaKeluarga, '']] as [string, string, string][]) : []),
+      ['Alamat', getMeta('Alamat') || '-', 'long'],
     ];
 
     // ==== KANAN ====
     const doctorRows: [string, string, string][] = [
-      ['Dokter', namaDokter, ''],
+      ['Dokter', dokterRuang, ''],
       ['SIP', getMeta('SIP') || getMeta('SIP Dokter') || '-', ''],
       ['No Resep', getMeta('No. Resep') || '-', ''],
-      ['Ruangan', ruangBed, ''],
-      [
-        'Tanggal',
-        getMeta('Tanggal Resep') || getMeta('Tanggal') || getMeta('Tanggal & Jam') || '-',
-        '',
-      ],
+      ['Ruangan', getMeta('Ruangan') || getMeta('Ruangan/Poli') || '-', ''],
+      ['Tanggal', getMeta('Tanggal') || getMeta('Tanggal & Jam') || '-', ''],
       ['Penjamin', getMeta('Penjamin') || '-', ''],
     ];
 
@@ -277,7 +254,7 @@ whenFeatureEnabled('resepAsli', function () {
       '</div>';
 
     const patientMetaHtml =
-      '<section class="tm-card tm-card--left">' +
+      '<section class="tm-card tm-card--small tm-card--left">' +
       '<div class="tm-col">' +
       patientRows.map(([l, v, rc]) => metaLine(l, v, '', rc)).join('') +
       diagThen +
@@ -463,9 +440,8 @@ whenFeatureEnabled('resepAsli', function () {
           const atr = m.aturan ? '<div class="med-aturan">' + esc(m.aturan) + '</div>' : '';
           return '<div class="med">' + lines + jadi + atr + '</div>';
         }
-        // Aturan pakai ikut satu baris — baris terpisah bikin halaman >241mm saat obat banyak.
-        const jml = (m.jml ? ', Jml: ' + esc(m.jml) : '') + (m.aturan ? ' · ' + esc(m.aturan) : '');
-        const atr = '';
+        const jml = m.jml ? ', Jml: ' + esc(m.jml) : '';
+        const atr = m.aturan ? '<div class="med-aturan">' + esc(m.aturan) + '</div>' : '';
         const raw = m.raw
           ? ' style="font-family:monospace;font-size:10px;white-space:pre-wrap"'
           : '';
@@ -582,6 +558,18 @@ whenFeatureEnabled('resepAsli', function () {
         .join('') +
       '</tr></tbody></table>';
 
+    // Grid lampiran 3 kolom: Srt. Rujuk Balik | Surat Iter | Hasil Lab —
+    // sama seperti telaahResepPrint.
+    const lampiranHtml =
+      '<table class="t-admin t-lampiran">' +
+      '<thead><tr>' +
+      '<th class="c third">Srt. Rujuk Balik</th>' +
+      '<th class="c third">Surat Iter</th>' +
+      '<th class="c third">Hasil Lab</th>' +
+      '</tr></thead><tbody>' +
+      '<tr><td class="blk"></td><td class="blk"></td><td class="blk"></td></tr>' +
+      '</tbody></table>';
+
     const bawahHtml =
       '<table class="t-check">' +
       '<thead>' +
@@ -635,6 +623,7 @@ whenFeatureEnabled('resepAsli', function () {
           '</div></div>'
         : '') +
       adminHtml +
+      lampiranHtml +
       '</section>' +
       '<section class="t-right">' +
       doctorMetaHtml +
@@ -713,7 +702,7 @@ whenFeatureEnabled('resepAsli', function () {
             '.halaman{font-family:Arial,Helvetica,sans-serif;font-size:11px;line-height:1.25;color:#000;background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}',
             /* Header */
             '.t-head{display:flex;align-items:center;padding-bottom:6px;border-bottom:1.5px solid #000;margin-bottom:8px;gap:10px}',
-            '.t-logo{width:50px;height:50px;object-fit:contain;flex:none}',
+            '.t-logo{width:50px;height:50px;object-fit:contain;object-position:left top;flex:none}',
             '.t-bhead{flex:1;font-size:11px;min-width:0}',
             '.t-hname{font-size:12px;font-weight:800;margin:0 0 2px;letter-spacing:-.01em}',
             '.t-hsub{line-height:1.2;font-size:10px}',
@@ -726,7 +715,7 @@ whenFeatureEnabled('resepAsli', function () {
             '.tm-row{display:grid;grid-template-columns:35% 65%;column-gap:4px;align-items:start}',
             '.tm-card--left .tm-row{grid-template-columns:20% 65%}',
             '.tm-card--right .tm-row{grid-template-columns:30% 65%}',
-            '.tm-label{color:#198754;font-weight:700;font-size:10px;line-height:1.25;text-align:left}',
+            '.tm-label{color:#5b6470;font-size:10px;line-height:1.25;text-align:left}',
             '.tm-val{color:#000;line-height:1.25;word-wrap:break-word;overflow-wrap:anywhere}',
             '.tm-row.long{display:grid}',
             '.tm-row.long .tm-label{display:block}',
@@ -763,12 +752,13 @@ whenFeatureEnabled('resepAsli', function () {
             '.blk2{min-height:10px}',
             '.blk3{min-height:35px}',
             '.blk4{height:40px;padding:.5pt 3px}',
+            '.t-lampiran{margin-top:0}',
             '.t-sub{text-align:center;font-size:10px!important;margin:3px 0}',
             /* Footer */
             '.t-footer{margin-top:10px;text-align:center;font-weight:700;font-style:italic;font-size:11px}',
             '.t-print{margin-top:24px;display:flex;gap:8px}',
-            '.t-btn{border:1px solid #d1d5db;border-radius:4px;background:#fff;color:#374151;padding:4px 12px;cursor:pointer;font-size:11px}',
-            '.t-btn:hover{background:#f3f4f6}',
+            '.t-btn{border:1px solid #d1d5db;background:#fff;border-radius:6px;padding:6px 14px;font-size:11px;cursor:pointer}',
+            '.t-btn:hover{background:#f9fafb}',
             '.no-print{display:none}',
             '@media print{.no-print{display:none!important}}',
             /* ADAPTIVE DENSITY — sama persis dengan telaahResepPrint */
@@ -787,6 +777,7 @@ whenFeatureEnabled('resepAsli', function () {
             '.halaman.compact .blk{height:30px}',
             '.halaman.compact .blk3{min-height:25px}',
             '.halaman.compact .blk4{height:30px}',
+            '.halaman.compact .t-lampiran{margin-top:0}',
             '.halaman.compact .t-footer{margin-top:6px}',
             '.halaman.ultra .t-head{padding-bottom:3px;margin-bottom:4px;gap:6px}',
             '.halaman.ultra .t-logo{width:40px;height:40px}',
@@ -804,6 +795,7 @@ whenFeatureEnabled('resepAsli', function () {
             '.halaman.ultra .blk{height:30px}',
             '.halaman.ultra .blk3{min-height:20px}',
             '.halaman.ultra .blk4{height:30px}',
+            '.halaman.ultra .t-lampiran{margin-top:0}',
             '.halaman.ultra .t-footer{margin-top:4px;font-size:10px!important}',
           ].join('\n'),
         }),

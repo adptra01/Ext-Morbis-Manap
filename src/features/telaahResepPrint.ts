@@ -59,6 +59,12 @@ whenFeatureEnabled('telaahResep', function () {
         .filter(Boolean)
         .filter((l) => l !== hospitalName);
     }
+    // Sub-header: baris alamat dari halaman bila ada; selain itu fallback
+    // hardcoded resep asli (address + telp) agar tidak kosong di markup baru.
+    const headSubHtml =
+      headEl && headBody[0]
+        ? esc(headBody[0])
+        : 'Jl. Sk. Rd. Syahbudin, Mayang Mangurai, Alam Barajo, Kota Jambi<br/>Telp: (0741) 5910190';
 
     // Metadata: peta label → nilai dari dua nested table.
     const metaMap = new Map<string, string>();
@@ -448,6 +454,29 @@ whenFeatureEnabled('telaahResep', function () {
     };
     const telaahResep = readCheck('Telaah Resep');
     const telaahObat = readCheck('Telaah Obat');
+    // Halaman baru tanpa form checklist → pakai daftar baku resep asli.
+    if (!telaahResep.length)
+      telaahResep.push(
+        ['1', 'Kejelasan Tulisan'],
+        ['2', 'Benar nama pasien'],
+        ['3', 'Benar nama obat'],
+        ['4', 'Benar dosis'],
+        ['5', 'Benar waktu dan frekuensi pemberian'],
+        ['6', 'Benar aturan minum obat'],
+        ['7', 'Ada atau tidaknya interaksi obat'],
+        ['8', 'Ada atau tidaknya kontraindikasi'],
+        ['9', 'Ada atau tidaknya polifarmasi'],
+        ['10', 'Ada atau tidaknya duplikasi'],
+      );
+    if (!telaahObat.length)
+      telaahObat.push(
+        ['1', 'Benar identitas pasien'],
+        ['2', 'Benar ketepatan obat'],
+        ['3', 'Benar dosis'],
+        ['4', 'Benar rute pemberian'],
+        ['5', 'Benar waktu pemberian'],
+        ['6', 'Kesesuaian obat dengan formularium'],
+      );
 
     // Footer.
     const footerEl = Array.from(page.querySelectorAll('center, strong')).find((el) =>
@@ -482,8 +511,7 @@ whenFeatureEnabled('telaahResep', function () {
       ...(diagnosisSekunder.length ? [diagnosisSekunder.join(', ')] : []),
     ];
 
-    // Metadata: pasien (kiri) & dokter (kanan). No HP tetap kiri; data pasien
-    // lain (No Resep, Tanggal & Jam, Penjamin) pindah kanan. TANPA bold.
+    // Metadata: pasien (kiri) & dokter (kanan) — baris mengikuti resepAsliPrint.
     const g = (l: string): string => getMeta(l);
 
     // Pasien & JK digabung: "ADI PUTRA (L)"
@@ -491,8 +519,10 @@ whenFeatureEnabled('telaahResep', function () {
     const jkShort = /^perempuan$/i.test(jk) ? 'P' : /^laki-laki$/i.test(jk) ? 'L' : jk;
     const pasienJK = (g('Nama Pasien') || '-') + (jk ? ' (' + jkShort + ')' : '');
 
-    // Dokter & Ruangan digabung: "dr. X / Poli Dalam"
-    const dokterRuang = (g('Dokter') || '-') + (g('Ruangan/Poli') ? ' / ' + g('Ruangan/Poli') : '');
+    // Dokter & Ruangan digabung: "dr. X / Poli Dalam" — pola resepAsliPrint.
+    const dokterRuang =
+      (g('Dokter Pengirim') || g('Dokter') || '-') +
+      (g('Ruangan') || g('Ruangan/Poli') ? ' / ' + (g('Ruangan') || g('Ruangan/Poli')) : '');
 
     // Alergi & BB digabung 1 baris. Lookup label tahan variasi dari server
     // (misal "Berat Badan / Umur", "BB", "Riwayat Alergi", dll).
@@ -506,33 +536,34 @@ whenFeatureEnabled('telaahResep', function () {
     // Tanpa BB: " / - kg". Selalu sertakan satuan kg.
     const bbTxt = bb ? (/\bkg\b/i.test(bb) ? bb : bb + ' kg') : '- kg';
     const alergiBB = (alergi ? alergi : '-') + ' / ' + (bb ? 'BB ' + bbTxt : bbTxt);
-    // ==== KIRI (pasien) — 6 baris ====
+    // ==== KIRI ====
     const patientRows: [string, string, string][] = [
       ['Pasien', pasienJK, ''],
       ['No. RM', g('No. RM'), ''],
-      ['Tgl. Lahir', g('Tgl. Lahir/Umur'), ''],
+      ['No. SEP', noSep || g('No. SEP') || g('No SEP') || '-', ''],
+      ['No. Kartu', g('No. Kartu') || '-', ''],
+      ['Tgl. Lahir', g('Tanggal Lahir') || g('Tgl. Lahir/Umur') || '-', ''],
       ['Alergi & BB', alergiBB, ''],
-      ['Alamat', g('Alamat'), 'long'],
-      ['No HP', g('No HP'), ''],
+      ['Alamat', g('Alamat') || '-', 'long'],
     ];
-    // ==== KANAN (dokter + data pasien pindahan) — 6 baris ====
+    // ==== KANAN ====
     const doctorRows: [string, string, string][] = [
       ['Dokter', dokterRuang, ''],
-      ['SIP Dokter', g('SIP Dokter'), ''],
-      ['No Resep', g('No Resep'), ''],
-      ['No SEP', noSep || '-', ''],
-      ['Tanggal', g('Tanggal & Jam'), ''],
-      ['Penjamin', g('Penjamin'), ''],
+      ['SIP', g('SIP') || g('SIP Dokter') || '-', ''],
+      ['No Resep', g('No Resep') || g('No. Resep') || '-', ''],
+      ['Ruangan', g('Ruangan') || g('Ruangan/Poli') || '-', ''],
+      ['Tanggal', g('Tanggal & Jam') || g('Tanggal') || '-', ''],
+      ['Penjamin', g('Penjamin') || '-', ''],
     ];
 
-    // Diagnosa digabung jadi baris terakhir di kolom pasien (tanpa border/card),
-    // menyatu setelah No HP. Label "Diagnosa", nilai di bawah. Pakai 'long' class.
-    const diagThen = metaLine(
-      'Diagnosa',
-      diagValues.length ? diagValues.join(', ') : '-',
-      '',
-      'long',
-    );
+    // Diagnosa — markup mengikuti resepAsliPrint.
+    const diagThen =
+      '<div class="tm-row long">' +
+      '<span class="tm-label">Diagnosa:</span>' +
+      '<span class="tm-val long-val">' +
+      (diagValues.length ? esc(diagValues.join(', ')) : '-') +
+      '</span>' +
+      '</div>';
 
     const patientMetaHtml =
       '<section class="tm-card tm-card--small tm-card--left">' +
@@ -548,14 +579,15 @@ whenFeatureEnabled('telaahResep', function () {
       '</div>' +
       '</section>';
 
+    // Render daftar obat mengikuti resepAsliPrint: Jml teks biasa, racikan
+    // ditutup baris .med-jadiracik, aturan tanpa prefix.
     const medListHtml = meds
       .map((m) => {
-        // Racikan: nomor R/ sekali di bahan pertama, bahan berikut indent,
-        // lalu Embalage sebagai baris barang tersendiri + aturan pakai sekali.
+        // Racikan: nomor R/ sekali di bahan pertama, bahan berikut indent.
         if (m.subMeds.length) {
           const lines = m.subMeds
             .map((s, i) => {
-              const jml = s.jmlPerR || '';
+              const jml = s.jmlPerR ? ', Jml: ' + esc(s.jmlPerR) : '';
               return (
                 '<div class="med-line' +
                 (i > 0 ? ' indent' : '') +
@@ -564,29 +596,25 @@ whenFeatureEnabled('telaahResep', function () {
                 '<span class="med-name">' +
                 esc(s.name) +
                 '</span>' +
-                (jml ? ', <span class="med-jml">Jml: ' + esc(jml) + '</span>' : '') +
+                jml +
                 '</div>'
               );
             })
             .join('');
-          // Embalage = barang transaksi (bukan bahan aktif), nomor R/ tidak dipakai.
-          const embalage = m.jumlahJadi
-            ? '<div class="med-line indent">' +
-              '<span class="med-name">Sediaan Racikan: ' +
-              esc(m.sediaan || 'Racikan') +
-              '</span>, <span class="med-jml">Jml: ' +
-              esc(m.jumlahJadi) +
-              '</span></div>'
+          const jadi = m.jumlahJadi
+            ? '<div class="med-jadiracik">Jml ' +
+              esc(m.jumlahJadi + ' ' + (m.sediaan || 'Racikan')) +
+              '</div>'
             : '';
           const aturan = m.aturan.length
-            ? '<div class="med-aturan">Aturan pakai: ' +
+            ? '<div class="med-aturan">' +
               m.aturan.map((a) => esc(a.replace(/^\(|\)$/g, ''))).join(' ') +
               '</div>'
             : '';
-          return '<div class="med">' + lines + embalage + aturan + '</div>';
+          return '<div class="med">' + lines + jadi + aturan + '</div>';
         }
         // Tunggal: "R/N Nama - qty" + aturan.
-        const jml = m.jml || '';
+        const jml = m.jml ? ', Jml: ' + esc(m.jml) : '';
         return (
           '<div class="med">' +
           '<div class="med-line">' +
@@ -596,7 +624,7 @@ whenFeatureEnabled('telaahResep', function () {
           '<span class="med-name">' +
           esc(m.name) +
           '</span>' +
-          (jml ? ', <span class="med-jml">Jml: ' + esc(jml) + '</span>' : '') +
+          jml +
           '</div>' +
           (m.aturan.length
             ? '<div class="med-aturan">' + m.aturan.map((a) => esc(a)).join('<br/>') + '</div>'
@@ -693,7 +721,7 @@ whenFeatureEnabled('telaahResep', function () {
       '<h1 class="t-hname">' +
       esc(hospitalName) +
       '</h1>' +
-      (headBody[0] ? '<div class="t-hsub">' + esc(headBody[0]) + '</div>' : '') +
+      (headSubHtml ? '<div class="t-hsub">' + headSubHtml + '</div>' : '') +
       '</div>' +
       '<div class="t-antrian">' +
       formatAntrian(antrianNumber) +
@@ -750,20 +778,24 @@ whenFeatureEnabled('telaahResep', function () {
       });
     }
 
-    // === ADAPTIVE DENSITY:ukur tinggi DOM, pilih kelas yang sesuai ===
-    // Target: 241mm = 912px (pada 96dpi). Beri buffer 5% utk sub-pixel.
-    const TARGET_HEIGHT_PX = 866; // 241mm * 96dpi / 25.4 * 0.95
-    const pageH = page.scrollHeight;
-    if (pageH > TARGET_HEIGHT_PX) {
-      page.classList.add('compact');
-      // Force reflow agar CSS compact diterapkan sebelum ukur ulang
-      void (page as HTMLElement).offsetHeight;
-      // Ukur lagi setelah CSS compact diterapkan
-      if (page.scrollHeight > TARGET_HEIGHT_PX) {
-        page.classList.remove('compact');
-        page.classList.add('ultra');
+    // === ADAPTIVE DENSITY === (pola resepAsliPrint)
+    // Diukur ulang setelah font/gambar/data async siap — sekali ukur terlalu awal
+    // (halaman masih lebih pendek) sehingga hasil cetak bisa melewati 241mm.
+    const TARGET = 866;
+    const settle = (): void => {
+      page.classList.remove('compact', 'ultra');
+      if (page.scrollHeight > TARGET) {
+        page.classList.add('compact');
+        void (page as HTMLElement).offsetHeight;
+        if (page.scrollHeight > TARGET) {
+          page.classList.remove('compact');
+          page.classList.add('ultra');
+        }
       }
-    }
+    };
+    settle();
+    setTimeout(settle, 400);
+    setTimeout(settle, 1500);
 
     // CSS self-contained — dijamin 2 kolom & tampilan template tanpa CDN.
     const STYLE_ID = 'ext-telaah-style';
@@ -771,7 +803,8 @@ whenFeatureEnabled('telaahResep', function () {
       const s = document.createElement('style');
       s.id = STYLE_ID;
       s.textContent = `
-        /* === PRINT CONTRACT: 105mm × 241mm === */
+        /* PRINT: 105x241mm (CSS mengikuti resepAsliPrint) */
+        #telaah-resep{display:none!important}
         .halaman{box-sizing:border-box;width:105mm!important;height:auto!important;max-height:241mm;margin:0!important;padding:0 3mm}
         @page{size:105mm 241mm;margin:0}
         .halaman *{box-sizing:border-box;font-size:11px!important}
@@ -810,9 +843,9 @@ whenFeatureEnabled('telaahResep', function () {
         .med-line.indent{margin-left:0}
         .med-no{font-weight:400}
         .med-name{font-weight:600}
-        .med-sep{color:#374151}
         .med-jml{white-space:nowrap;font-weight:600;color:#047857}
         .med-aturan{margin-left:0;font-size:10px;color:#374151;margin-top:1px}
+        .med-jadiracik{margin-top:3px;padding-top:1px;font-size:11px;font-weight:700}
 
         /* CATATAN resep (dari textarea #catatan halaman detail) */
         .t-catatan{margin-bottom:8px;border:1px solid #f87171;border-radius:4px;padding:4px 6px;background:#fef2f2}
@@ -842,6 +875,7 @@ whenFeatureEnabled('telaahResep', function () {
         .t-print{margin-top:24px;display:flex;gap:8px}
         .t-btn{border:1px solid #d1d5db;background:#fff;border-radius:6px;padding:6px 14px;font-size:11px;cursor:pointer}
         .t-btn:hover{background:#f9fafb}
+        .no-print{display:none}
         @media print{.no-print{display:none!important}}
 
         /* === ADAPTIVE DENSITY (gentle fallback) === */

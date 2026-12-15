@@ -552,6 +552,7 @@ var __morbis_feature = (() => {
         tmp.innerHTML = headEl.innerHTML.replace(/<br\s*\/?>/gi, "\n");
         headBody = (tmp.textContent || "").split("\n").map((l) => l.trim()).filter(Boolean).filter((l) => l !== hospitalName);
       }
+      const headSubHtml = headEl && headBody[0] ? esc(headBody[0]) : "Jl. Sk. Rd. Syahbudin, Mayang Mangurai, Alam Barajo, Kota Jambi<br/>Telp: (0741) 5910190";
       const metaMap = /* @__PURE__ */ new Map();
       let serverDiag = [];
       page.querySelectorAll(".halaman > table:first-of-type table").forEach((t) => {
@@ -811,6 +812,28 @@ var __morbis_feature = (() => {
       };
       const telaahResep = readCheck("Telaah Resep");
       const telaahObat = readCheck("Telaah Obat");
+      if (!telaahResep.length)
+        telaahResep.push(
+          ["1", "Kejelasan Tulisan"],
+          ["2", "Benar nama pasien"],
+          ["3", "Benar nama obat"],
+          ["4", "Benar dosis"],
+          ["5", "Benar waktu dan frekuensi pemberian"],
+          ["6", "Benar aturan minum obat"],
+          ["7", "Ada atau tidaknya interaksi obat"],
+          ["8", "Ada atau tidaknya kontraindikasi"],
+          ["9", "Ada atau tidaknya polifarmasi"],
+          ["10", "Ada atau tidaknya duplikasi"]
+        );
+      if (!telaahObat.length)
+        telaahObat.push(
+          ["1", "Benar identitas pasien"],
+          ["2", "Benar ketepatan obat"],
+          ["3", "Benar dosis"],
+          ["4", "Benar rute pemberian"],
+          ["5", "Benar waktu pemberian"],
+          ["6", "Kesesuaian obat dengan formularium"]
+        );
       const footerEl = Array.from(page.querySelectorAll("center, strong")).find(
         (el) => /Obat tidak boleh diganti/i.test(txt(el))
       );
@@ -824,7 +847,7 @@ var __morbis_feature = (() => {
       const jk = g("Jenis Kelamin");
       const jkShort = /^perempuan$/i.test(jk) ? "P" : /^laki-laki$/i.test(jk) ? "L" : jk;
       const pasienJK = (g("Nama Pasien") || "-") + (jk ? " (" + jkShort + ")" : "");
-      const dokterRuang = (g("Dokter") || "-") + (g("Ruangan/Poli") ? " / " + g("Ruangan/Poli") : "");
+      const dokterRuang = (g("Dokter Pengirim") || g("Dokter") || "-") + (g("Ruangan") || g("Ruangan/Poli") ? " / " + (g("Ruangan") || g("Ruangan/Poli")) : "");
       const look = (re) => {
         for (const k of metaMap.keys()) if (re.test(k)) return metaMap.get(k) || "";
         return "";
@@ -836,39 +859,35 @@ var __morbis_feature = (() => {
       const patientRows = [
         ["Pasien", pasienJK, ""],
         ["No. RM", g("No. RM"), ""],
-        ["Tgl. Lahir", g("Tgl. Lahir/Umur"), ""],
+        ["No. SEP", noSep || g("No. SEP") || g("No SEP") || "-", ""],
+        ["No. Kartu", g("No. Kartu") || "-", ""],
+        ["Tgl. Lahir", g("Tanggal Lahir") || g("Tgl. Lahir/Umur") || "-", ""],
         ["Alergi & BB", alergiBB, ""],
-        ["Alamat", g("Alamat"), "long"],
-        ["No HP", g("No HP"), ""]
+        ["Alamat", g("Alamat") || "-", "long"]
       ];
       const doctorRows = [
         ["Dokter", dokterRuang, ""],
-        ["SIP Dokter", g("SIP Dokter"), ""],
-        ["No Resep", g("No Resep"), ""],
-        ["No SEP", noSep || "-", ""],
-        ["Tanggal", g("Tanggal & Jam"), ""],
-        ["Penjamin", g("Penjamin"), ""]
+        ["SIP", g("SIP") || g("SIP Dokter") || "-", ""],
+        ["No Resep", g("No Resep") || g("No. Resep") || "-", ""],
+        ["Ruangan", g("Ruangan") || g("Ruangan/Poli") || "-", ""],
+        ["Tanggal", g("Tanggal & Jam") || g("Tanggal") || "-", ""],
+        ["Penjamin", g("Penjamin") || "-", ""]
       ];
-      const diagThen = metaLine(
-        "Diagnosa",
-        diagValues.length ? diagValues.join(", ") : "-",
-        "",
-        "long"
-      );
+      const diagThen = '<div class="tm-row long"><span class="tm-label">Diagnosa:</span><span class="tm-val long-val">' + (diagValues.length ? esc(diagValues.join(", ")) : "-") + "</span></div>";
       const patientMetaHtml = '<section class="tm-card tm-card--small tm-card--left"><div class="tm-col">' + patientRows.map(([l, v, rc]) => metaLine(l, v, "", rc)).join("") + diagThen + "</div></section>";
       const doctorMetaHtml = '<section class="tm-card tm-card--right"><div class="tm-col">' + doctorRows.map(([l, v, rc]) => metaLine(l, v, "", rc)).join("") + "</div></section>";
       const medListHtml = meds.map((m) => {
         if (m.subMeds.length) {
           const lines = m.subMeds.map((s, i) => {
-            const jml2 = s.jmlPerR || "";
-            return '<div class="med-line' + (i > 0 ? " indent" : "") + '">' + (i === 0 ? '<span class="med-no">' + esc(m.no) + "</span> " : "") + '<span class="med-name">' + esc(s.name) + "</span>" + (jml2 ? ', <span class="med-jml">Jml: ' + esc(jml2) + "</span>" : "") + "</div>";
+            const jml2 = s.jmlPerR ? ", Jml: " + esc(s.jmlPerR) : "";
+            return '<div class="med-line' + (i > 0 ? " indent" : "") + '">' + (i === 0 ? '<span class="med-no">' + esc(m.no) + "</span> " : "") + '<span class="med-name">' + esc(s.name) + "</span>" + jml2 + "</div>";
           }).join("");
-          const embalage = m.jumlahJadi ? '<div class="med-line indent"><span class="med-name">Sediaan Racikan: ' + esc(m.sediaan || "Racikan") + '</span>, <span class="med-jml">Jml: ' + esc(m.jumlahJadi) + "</span></div>" : "";
-          const aturan = m.aturan.length ? '<div class="med-aturan">Aturan pakai: ' + m.aturan.map((a) => esc(a.replace(/^\(|\)$/g, ""))).join(" ") + "</div>" : "";
-          return '<div class="med">' + lines + embalage + aturan + "</div>";
+          const jadi = m.jumlahJadi ? '<div class="med-jadiracik">Jml ' + esc(m.jumlahJadi + " " + (m.sediaan || "Racikan")) + "</div>" : "";
+          const aturan = m.aturan.length ? '<div class="med-aturan">' + m.aturan.map((a) => esc(a.replace(/^\(|\)$/g, ""))).join(" ") + "</div>" : "";
+          return '<div class="med">' + lines + jadi + aturan + "</div>";
         }
-        const jml = m.jml || "";
-        return '<div class="med"><div class="med-line"><span class="med-no">' + esc(m.no) + '</span> <span class="med-name">' + esc(m.name) + "</span>" + (jml ? ', <span class="med-jml">Jml: ' + esc(jml) + "</span>" : "") + "</div>" + (m.aturan.length ? '<div class="med-aturan">' + m.aturan.map((a) => esc(a)).join("<br/>") + "</div>" : "") + "</div>";
+        const jml = m.jml ? ", Jml: " + esc(m.jml) : "";
+        return '<div class="med"><div class="med-line"><span class="med-no">' + esc(m.no) + '</span> <span class="med-name">' + esc(m.name) + "</span>" + jml + "</div>" + (m.aturan.length ? '<div class="med-aturan">' + m.aturan.map((a) => esc(a)).join("<br/>") + "</div>" : "") + "</div>";
       }).join("");
       const adminHeads = adminTable ? Array.from(adminTable.querySelectorAll("tr:first-child td")).map((td) => txt(td)).filter(Boolean) : ["Hitung", "Timbang", "Kemas"];
       if (!adminHeads.some((h) => /paraf/i.test(h))) adminHeads.push("Paraf");
@@ -882,7 +901,7 @@ var __morbis_feature = (() => {
       const farmasiMarkHtml = farmasiMarkPrintHtml(await markLabelPromise);
       const html = (
         // HEADER 3 kolom: logo | brand & alamat | no antrian
-        '<header class="t-head"><img class="t-logo" alt="Logo" src="' + esc(logoSrc) + '"/><div class="t-bhead"><h1 class="t-hname">' + esc(hospitalName) + "</h1>" + (headBody[0] ? '<div class="t-hsub">' + esc(headBody[0]) + "</div>" : "") + '</div><div class="t-antrian">' + formatAntrian(antrianNumber) + "</div></header>" + farmasiMarkHtml + // METADATA + MAIN (2 kolom, metadata nyambung ke isi kolom masing-masing)
+        '<header class="t-head"><img class="t-logo" alt="Logo" src="' + esc(logoSrc) + '"/><div class="t-bhead"><h1 class="t-hname">' + esc(hospitalName) + "</h1>" + (headSubHtml ? '<div class="t-hsub">' + headSubHtml + "</div>" : "") + '</div><div class="t-antrian">' + formatAntrian(antrianNumber) + "</div></header>" + farmasiMarkHtml + // METADATA + MAIN (2 kolom, metadata nyambung ke isi kolom masing-masing)
         '<main class="t-main"><section class="t-left">' + patientMetaHtml + '<div class="t-meds">' + medListHtml + "</div>" + // Catatan resep dari halaman detail (textarea merah #catatan).
         // Hanya tampil bila ada isi — blok merah agar terbaca apoteker.
         (catatan.trim() !== "" ? '<div class="t-catatan"><div class="t-catatan-title">Catatan</div><div class="t-catatan-body">' + esc(catatan).split("\n").map((l) => l.trim()).filter(Boolean).join("<br/>") + "</div></div>" : "") + adminHtml + lampiranHtml + '</section><section class="t-right">' + doctorMetaHtml + checkTable("Telaah Resep", telaahResep) + checkTable("Telaah Obat", telaahObat) + bawahHtml + '</section></main><footer class="t-footer">' + esc(footerText) + '</footer><div class="t-print no-print"><button type="button" class="t-btn" onclick="window.print()">Cetak</button></div>'
@@ -896,22 +915,28 @@ var __morbis_feature = (() => {
           }
         });
       }
-      const TARGET_HEIGHT_PX = 866;
-      const pageH = page.scrollHeight;
-      if (pageH > TARGET_HEIGHT_PX) {
-        page.classList.add("compact");
-        void page.offsetHeight;
-        if (page.scrollHeight > TARGET_HEIGHT_PX) {
-          page.classList.remove("compact");
-          page.classList.add("ultra");
+      const TARGET = 866;
+      const settle = () => {
+        page.classList.remove("compact", "ultra");
+        if (page.scrollHeight > TARGET) {
+          page.classList.add("compact");
+          void page.offsetHeight;
+          if (page.scrollHeight > TARGET) {
+            page.classList.remove("compact");
+            page.classList.add("ultra");
+          }
         }
-      }
+      };
+      settle();
+      setTimeout(settle, 400);
+      setTimeout(settle, 1500);
       const STYLE_ID = "ext-telaah-style";
       if (!document.getElementById(STYLE_ID)) {
         const s = document.createElement("style");
         s.id = STYLE_ID;
         s.textContent = `
-        /* === PRINT CONTRACT: 105mm \xD7 241mm === */
+        /* PRINT: 105x241mm (CSS mengikuti resepAsliPrint) */
+        #telaah-resep{display:none!important}
         .halaman{box-sizing:border-box;width:105mm!important;height:auto!important;max-height:241mm;margin:0!important;padding:0 3mm}
         @page{size:105mm 241mm;margin:0}
         .halaman *{box-sizing:border-box;font-size:11px!important}
@@ -950,9 +975,9 @@ var __morbis_feature = (() => {
         .med-line.indent{margin-left:0}
         .med-no{font-weight:400}
         .med-name{font-weight:600}
-        .med-sep{color:#374151}
         .med-jml{white-space:nowrap;font-weight:600;color:#047857}
         .med-aturan{margin-left:0;font-size:10px;color:#374151;margin-top:1px}
+        .med-jadiracik{margin-top:3px;padding-top:1px;font-size:11px;font-weight:700}
 
         /* CATATAN resep (dari textarea #catatan halaman detail) */
         .t-catatan{margin-bottom:8px;border:1px solid #f87171;border-radius:4px;padding:4px 6px;background:#fef2f2}
@@ -982,6 +1007,7 @@ var __morbis_feature = (() => {
         .t-print{margin-top:24px;display:flex;gap:8px}
         .t-btn{border:1px solid #d1d5db;background:#fff;border-radius:6px;padding:6px 14px;font-size:11px;cursor:pointer}
         .t-btn:hover{background:#f9fafb}
+        .no-print{display:none}
         @media print{.no-print{display:none!important}}
 
         /* === ADAPTIVE DENSITY (gentle fallback) === */

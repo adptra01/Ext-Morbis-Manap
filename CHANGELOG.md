@@ -9,9 +9,17 @@
 
 ## 2026-12-15
 
+### ✨ feat
+
+- **farmasi** — tambah opsi mark PRE-OP dan POST OP (`a2d73db`)
+
 ### 🐛 fix
 
 - **farmasi** — perbaiki template CSS rusak yang melempar ReferenceError saat mount (`d33edc4`)
+
+### 🧹 chore
+
+- rebuild dist manifest 1.5.374 (`73cc587`)
 
 ## 2026-12-14
 
@@ -2577,4 +2585,4 @@
 
 - first commit (`a943d05`)
 
-<!-- changelog-upto: d33edc4b2891cd0b9f461ad5a810c706b14c02e5 -->
+<!-- changelog-upto: 73cc5878db0dfbb3ab3079be86dffa953406faef -->
