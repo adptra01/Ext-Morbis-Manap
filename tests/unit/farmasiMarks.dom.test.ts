@@ -152,6 +152,15 @@ describe('farmasiMarks DOM — mount & dropdown', () => {
     expect(btn.getAttribute('aria-haspopup')).toBe('menu');
   });
 
+  it('CSS fitur tersuntik (popover fixed + badge merah)', async () => {
+    await bootFeature();
+    const style = document.getElementById('ext-farmasi-mark-styles');
+    expect(style).toBeTruthy();
+    const css = style?.textContent ?? '';
+    expect(css).toContain('.ext-farmasi-badge');
+    expect(css).toContain('position:fixed');
+  });
+
   it('klik tombol membuka popover berisi 4 opsi', async () => {
     const btn = await bootFeature();
     btn.click();

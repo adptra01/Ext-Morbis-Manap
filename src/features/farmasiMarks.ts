@@ -392,7 +392,6 @@ function currentActiveSlug(resepId: string): FarmasiSlug | null {
 let cssInjected = false;
 function ensureCss(): void {
   if (cssInjected) return;
-  cssInjected = true;
   injectCSS(
     CSS_ID,
     `
@@ -449,14 +448,13 @@ function ensureCss(): void {
     }
     .ext-farmasi-pop-item:hover { background:#f1f5f9; }
     .ext-farmasi-pop-item.active { background:#fee2e2;color:#b91c1c; }
-    /* UI fitur tidak ikut tercetak; badge cetak memakai `.ext -
-      farmasi -
-      mark`
-       yang disisipkan farmasiPrintMark ke root dokumen. */
+    /* UI fitur tidak ikut tercetak; badge cetak (ext-farmasi-mark)
+       disisipkan farmasiPrintMark ke root dokumen. */
     @media print {
       #${ROW_ID}, #${POP_ID}, .ext-farmasi-badge { display:none !important; }
     }`,
   );
+  cssInjected = true;
 }
 
 /* ── Paint (idempotent — aman dipanggil dari observer tanpa loop) ───────── */

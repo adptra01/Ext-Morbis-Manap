@@ -298,7 +298,7 @@ var __morbis_feature = (() => {
   // src/features/shared/markStorage.ts
   var TTL_MS = 30 * 24 * 60 * 60 * 1e3;
   var TOMBSTONE_MS = TTL_MS;
-  var key = (mark2) => "morbis_mark_" + mark2 + "_markers";
+  var key = (mark) => "morbis_mark_" + mark + "_markers";
   function store() {
     try {
       return typeof window === "undefined" ? null : window.localStorage;
@@ -306,7 +306,7 @@ var __morbis_feature = (() => {
       return null;
     }
   }
-  var UNMARK_KEY = (mark2) => "morbis_mark_" + mark2 + "_unmarks";
+  var UNMARK_KEY = (mark) => "morbis_mark_" + mark + "_unmarks";
   var memoryUnmarks = {};
   function unmarkStore() {
     try {
@@ -315,17 +315,17 @@ var __morbis_feature = (() => {
       return null;
     }
   }
-  function loadUnmarks(mark2) {
+  function loadUnmarks(mark) {
     const ls = unmarkStore();
     let obj = {};
     if (ls) {
       try {
-        const raw = ls.getItem(UNMARK_KEY(mark2));
+        const raw = ls.getItem(UNMARK_KEY(mark));
         if (raw) obj = JSON.parse(raw);
       } catch {
       }
     } else {
-      obj = memoryUnmarks[mark2] ?? {};
+      obj = memoryUnmarks[mark] ?? {};
     }
     if (!obj || typeof obj !== "object" || Array.isArray(obj)) obj = {};
     const out = {};
@@ -334,40 +334,40 @@ var __morbis_feature = (() => {
     }
     return out;
   }
-  function saveUnmarks(mark2, all) {
+  function saveUnmarks(mark, all) {
     const ls = unmarkStore();
     if (ls) {
       try {
-        ls.setItem(UNMARK_KEY(mark2), JSON.stringify(all));
+        ls.setItem(UNMARK_KEY(mark), JSON.stringify(all));
       } catch {
       }
     } else {
-      memoryUnmarks[mark2] = all;
+      memoryUnmarks[mark] = all;
     }
   }
-  function markUnmarked(mark2, idVisit) {
-    const all = loadUnmarks(mark2);
+  function markUnmarked(mark, idVisit) {
+    const all = loadUnmarks(mark);
     all[idVisit] = Date.now();
-    saveUnmarks(mark2, all);
+    saveUnmarks(mark, all);
   }
-  function clearUnmark(mark2, idVisit) {
-    const all = loadUnmarks(mark2);
+  function clearUnmark(mark, idVisit) {
+    const all = loadUnmarks(mark);
     delete all[idVisit];
-    saveUnmarks(mark2, all);
+    saveUnmarks(mark, all);
   }
-  function readUnmarks(mark2) {
-    return loadUnmarks(mark2);
+  function readUnmarks(mark) {
+    return loadUnmarks(mark);
   }
-  function resolveMark(mark2, idVisit, localHas, centralHas, now = Date.now(), unmarks) {
+  function resolveMark(mark, idVisit, localHas, centralHas, now = Date.now(), unmarks) {
     if (localHas) return true;
-    const at = (unmarks ?? readUnmarks(mark2))[idVisit];
+    const at = (unmarks ?? readUnmarks(mark))[idVisit];
     if (at !== void 0 && now - at < TOMBSTONE_MS) return false;
     if (centralHas === null) return false;
     return centralHas;
   }
-  function loadMarkMap(mark2, s = store(), now = Date.now()) {
+  function loadMarkMap(mark, s = store(), now = Date.now()) {
     try {
-      const raw = s?.getItem(key(mark2));
+      const raw = s?.getItem(key(mark));
       if (!raw) return {};
       const obj = JSON.parse(raw);
       const out = {};
@@ -381,28 +381,28 @@ var __morbis_feature = (() => {
       return {};
     }
   }
-  function saveMarkMap(mark2, map, s = store()) {
+  function saveMarkMap(mark, map, s = store()) {
     try {
       const clean = {};
       for (const [id, v] of Object.entries(map)) {
         clean[id] = { idVisit: id, markedAt: v.markedAt, fromCentral: !!v.fromCentral };
       }
-      s?.setItem(key(mark2), JSON.stringify(clean));
+      s?.setItem(key(mark), JSON.stringify(clean));
     } catch {
     }
   }
-  function setMark(mark2, idVisit, s = store(), now = Date.now(), fromCentral = false) {
-    const map = loadMarkMap(mark2, s, now);
+  function setMark(mark, idVisit, s = store(), now = Date.now(), fromCentral = false) {
+    const map = loadMarkMap(mark, s, now);
     const existing = map[idVisit];
     if (fromCentral && existing && !existing.fromCentral) return;
     if (fromCentral && existing) return;
     map[idVisit] = { idVisit, markedAt: now, fromCentral };
-    saveMarkMap(mark2, map, s);
+    saveMarkMap(mark, map, s);
   }
-  function removeMark(mark2, idVisit, s = store()) {
+  function removeMark(mark, idVisit, s = store()) {
     const map = {};
     try {
-      const raw = s?.getItem(key(mark2));
+      const raw = s?.getItem(key(mark));
       if (raw) {
         const obj = JSON.parse(raw);
         for (const [id, v] of Object.entries(obj)) {
@@ -415,30 +415,30 @@ var __morbis_feature = (() => {
     }
     if (idVisit in map) {
       delete map[idVisit];
-      saveMarkMap(mark2, map, s);
+      saveMarkMap(mark, map, s);
     }
-    markUnmarked(mark2, idVisit);
+    markUnmarked(mark, idVisit);
   }
-  function forgetMarkCentral(mark2, idVisit, s = store()) {
-    const map = loadMarkMap(mark2, s);
+  function forgetMarkCentral(mark, idVisit, s = store()) {
+    const map = loadMarkMap(mark, s);
     if (!map[idVisit]?.fromCentral) return false;
     delete map[idVisit];
-    saveMarkMap(mark2, map, s);
+    saveMarkMap(mark, map, s);
     return true;
   }
-  function forgetMark(mark2, idVisit, s = store()) {
-    const map = loadMarkMap(mark2, s);
+  function forgetMark(mark, idVisit, s = store()) {
+    const map = loadMarkMap(mark, s);
     if (!(idVisit in map)) return false;
     delete map[idVisit];
-    saveMarkMap(mark2, map, s);
+    saveMarkMap(mark, map, s);
     return true;
   }
 
   // src/features/shared/markOutbox.ts
   var OUTBOX_PREFIX = "morbis_outbox_";
   var MAX_BACKOFF_MS = 2 * 60 * 60 * 1e3;
-  function outboxKey(mark2, idVisit) {
-    return OUTBOX_PREFIX + mark2 + "_" + idVisit;
+  function outboxKey(mark, idVisit) {
+    return OUTBOX_PREFIX + mark + "_" + idVisit;
   }
   function cleanInfo(info) {
     const out = {};
@@ -539,13 +539,13 @@ var __morbis_feature = (() => {
     opChain = next.catch(() => void 0);
     return next;
   }
-  function enqueue(mark2, idVisit, marked, info = {}, area = defaultOutboxArea(), now = Date.now()) {
+  function enqueue(mark, idVisit, marked, info = {}, area = defaultOutboxArea(), now = Date.now()) {
     return serialized(async () => {
-      const key2 = outboxKey(mark2, idVisit);
+      const key2 = outboxKey(mark, idVisit);
       const raw = await area.get(key2);
       const existing = parseOutboxEntry(raw[key2]);
       const entry = {
-        mark: mark2,
+        mark,
         idVisit,
         marked,
         // Identitas lama dipertahankan bila klik berikutnya tidak membawa info
@@ -564,9 +564,9 @@ var __morbis_feature = (() => {
       return entry;
     });
   }
-  function updateInfo(mark2, idVisit, info = {}, area = defaultOutboxArea()) {
+  function updateInfo(mark, idVisit, info = {}, area = defaultOutboxArea()) {
     return serialized(async () => {
-      const key2 = outboxKey(mark2, idVisit);
+      const key2 = outboxKey(mark, idVisit);
       const raw = await area.get(key2);
       const entry = parseOutboxEntry(raw[key2]);
       if (!entry) return false;
@@ -579,8 +579,8 @@ var __morbis_feature = (() => {
       return true;
     });
   }
-  async function readEntry(mark2, idVisit, area = defaultOutboxArea()) {
-    const key2 = outboxKey(mark2, idVisit);
+  async function readEntry(mark, idVisit, area = defaultOutboxArea()) {
+    const key2 = outboxKey(mark, idVisit);
     const raw = await area.get(key2);
     return parseOutboxEntry(raw[key2]);
   }
@@ -600,10 +600,10 @@ var __morbis_feature = (() => {
     return cloneEntries(out);
   }
   var FAILED_ENTRY_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1e3;
-  async function pendingIds(mark2, area = defaultOutboxArea()) {
+  async function pendingIds(mark, area = defaultOutboxArea()) {
     const set = /* @__PURE__ */ new Set();
     for (const e of await listAll(area)) {
-      if (e.mark === mark2 && !e.failed) set.add(e.idVisit);
+      if (e.mark === mark && !e.failed) set.add(e.idVisit);
     }
     return set;
   }
@@ -1075,7 +1075,6 @@ var __morbis_feature = (() => {
   var cssInjected = false;
   function ensureCss() {
     if (cssInjected) return;
-    cssInjected = true;
     injectCSS(
       CSS_ID,
       `
@@ -1132,12 +1131,13 @@ var __morbis_feature = (() => {
     }
     .ext-farmasi-pop-item:hover { background:#f1f5f9; }
     .ext-farmasi-pop-item.active { background:#fee2e2;color:#b91c1c; }
-    /* UI fitur tidak ikut tercetak; badge cetak memakai `.ext - farmasi - mark`
-       yang disisipkan farmasiPrintMark ke root dokumen. */
+    /* UI fitur tidak ikut tercetak; badge cetak (ext-farmasi-mark)
+       disisipkan farmasiPrintMark ke root dokumen. */
     @media print {
       #${ROW_ID}, #${POP_ID}, .ext-farmasi-badge { display:none !important; }
     }`
     );
+    cssInjected = true;
   }
   function paintBodyDataset(active) {
     try {
