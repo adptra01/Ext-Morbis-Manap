@@ -623,42 +623,55 @@ var __morbis_feature = (() => {
     return farmasiMarkPrintHtml(label);
   }
   function wireResepPrintMarkBadge(page, markIds, anchorSelector = ".t-main") {
+    let active = true;
     void resolveFarmasiMarkLabelForPrint(markIds, { timeoutMs: 8e3 }).then((label) => {
+      if (!active) return;
       if (label) installFarmasiMarkPrintBadge(page, label, page.querySelector(anchorSelector));
       else removeFarmasiMarkPrintBadge(page);
     });
-    window.addEventListener("beforeprint", () => {
+    const onBeforePrint = () => {
       const label = resolveFarmasiMarkLabelForIds(markIds);
       if (label) installFarmasiMarkPrintBadge(page, label, page.querySelector(anchorSelector));
       else removeFarmasiMarkPrintBadge(page);
-    });
+    };
+    window.addEventListener("beforeprint", onBeforePrint);
+    return () => {
+      active = false;
+      window.removeEventListener("beforeprint", onBeforePrint);
+    };
   }
   function installResepPrintFormatStyle() {
     const SID = "ext-resep-print-format-style";
-    if (document.getElementById(SID)) return;
+    const existing = document.getElementById(SID);
+    if (existing) {
+      document.head.appendChild(existing);
+      return;
+    }
+    const base = (sel) => `.halaman ${sel},.page ${sel}`;
     document.head.appendChild(
       Object.assign(document.createElement("style"), {
         id: SID,
         textContent: [
           "/* Format resep farmasi global: header + daftar obat */",
           /* Header */
-          ".t-head{display:flex;align-items:center;padding-bottom:6px;border-bottom:1.5px solid #000;margin-bottom:8px;gap:10px}",
-          ".t-logo{width:50px;height:50px;object-fit:contain;object-position:left top;flex:none}",
-          ".t-bhead{flex:1;font-size:11px;min-width:0}",
-          ".t-hname{font-size:12px;font-weight:800;margin:0 0 2px;letter-spacing:-.01em}",
-          ".t-hsub{line-height:1.2;font-size:10px}",
-          ".t-antrian{flex:none;text-align:right;font-size:36px!important;font-weight:800;color:#198754;letter-spacing:-.02em;font-variant-numeric:tabular-nums;line-height:1;white-space:pre-line;min-width:0;overflow-wrap:anywhere}",
+          base(".t-head") + "{display:flex;align-items:center;padding-bottom:6px;border-bottom:1.5px solid #000;margin-bottom:8px;gap:10px}",
+          base(".t-logo") + "{width:50px;height:50px;object-fit:contain;object-position:left top;flex:none}",
+          base(".t-bhead") + "{flex:1;font-size:11px;min-width:0}",
+          base(".t-hname") + "{font-size:12px;font-weight:800;margin:0 0 2px;letter-spacing:-.01em}",
+          base(".t-hsub") + "{line-height:1.2;font-size:10px}",
+          base(".t-antrian") + "{flex:none;text-align:right;font-size:36px!important;font-weight:800;color:#198754;letter-spacing:-.02em;font-variant-numeric:tabular-nums;line-height:1;white-space:pre-line;min-width:0;overflow-wrap:anywhere}",
           /* Daftar obat */
-          ".t-meds{margin-bottom:8px;font-size:11px;min-width:0}",
-          ".med{margin-bottom:6px}",
-          ".med-line{font-size:11px;line-height:1.35;text-align:left}",
-          ".med-line.indent{margin-left:0}",
-          ".med-no{font-weight:400}",
-          ".med-name{font-weight:600}",
-          ".med-jml{white-space:nowrap;font-weight:600;color:#047857}",
-          ".med-aturan{margin-left:0;font-size:10px;color:#374151;margin-top:1px}",
-          ".med-jadiracik{margin-top:3px;padding-top:1px;font-size:11px;font-weight:700}",
-          /* Density compact/ultra — header + daftar obat */
+          base(".t-meds") + "{margin-bottom:8px;font-size:11px;min-width:0}",
+          base(".med") + "{margin-bottom:6px}",
+          base(".med-line") + "{font-size:11px;line-height:1.35;text-align:left}",
+          base(".med-line.indent") + "{margin-left:0}",
+          base(".med-no") + "{font-weight:400}",
+          base(".med-name") + "{font-weight:600}",
+          base(".med-jml") + "{white-space:nowrap;font-weight:600;color:#047857}",
+          base(".med-aturan") + "{margin-left:0;font-size:10px;color:#374151;margin-top:1px}",
+          base(".med-jadiracik") + "{margin-top:3px;padding-top:1px;font-size:11px;font-weight:700}",
+          /* Density compact/ultra — header + daftar obat (specificity lebih
+             tinggi dari base: .halaman.compact .t-antrian (0,3,0) > (0,2,0)) */
           ".halaman.compact .t-head{padding-bottom:4px;margin-bottom:6px;gap:8px}",
           ".halaman.compact .t-logo{width:45px;height:45px}",
           ".halaman.compact .t-hname{font-size:11px!important}",
@@ -1008,7 +1021,6 @@ var __morbis_feature = (() => {
       settle();
       setTimeout(settle, 400);
       setTimeout(settle, 1500);
-      installResepPrintFormatStyle();
       const SID = "ext-resepAsli-style";
       if (!document.getElementById(SID)) {
         document.head.appendChild(
@@ -1094,8 +1106,10 @@ var __morbis_feature = (() => {
           })
         );
       }
+      installResepPrintFormatStyle();
       wireResepPrintMarkBadge(page, markIds);
     }
-    apply();
+    void apply().catch(() => {
+    });
   });
 })();

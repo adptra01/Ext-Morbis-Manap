@@ -605,9 +605,6 @@ whenFeatureEnabled('resepAsli', function () {
     setTimeout(settle, 400);
     setTimeout(settle, 1500);
 
-    // CSS format global (header + obat) + CSS body milik file ini.
-    installResepPrintFormatStyle();
-
     // === SELF-CONTAINED CSS ===
     const SID = 'ext-resepAsli-style';
     if (!document.getElementById(SID)) {
@@ -695,11 +692,18 @@ whenFeatureEnabled('resepAsli', function () {
       );
     }
 
+    // CSS format global (header + obat) di-inject SETELAH style body
+    // self-contained di atas: specificity `.halaman *` vs `.t-antrian` sama,
+    // jadi urutan sumber menentukan pemenang cascade header.
+    installResepPrintFormatStyle();
+
     // Jaring pengaman mark farmasi (format global): kesempatan kedua
     // 8 dtk + beforeprint lokal sinkron.
     wireResepPrintMarkBadge(page, markIds);
   }
 
   // --- register ---
-  apply();
+  void apply().catch(() => {
+    /* jangan ganggu halaman cetak */
+  });
 });

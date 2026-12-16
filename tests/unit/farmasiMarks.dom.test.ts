@@ -620,4 +620,83 @@ describe('farmasiMarks DOM — Copy Resep', () => {
     expect(document.body.textContent).toContain('dr. Uji');
     expect(document.body.textContent).toContain('Hipertensi');
   });
+
+  it('rebuild: dedupe key non-berurutan & baris "Jml: 30" tidak mengosongkan nama', async () => {
+    document.body.innerHTML =
+      '<div class="halaman">' +
+      '<table>' +
+      '<tr><td>Nama Pasien</td><td>: PASIEN UJI</td></tr>' +
+      '</table>' +
+      '<table>' +
+      '<tr><td>R/1</td><td></td></tr>' +
+      '<tr><td></td><td>Amlodipin Tablet 10 mg</td></tr>' +
+      '<tr><td></td><td>Jml: 30</td></tr>' +
+      '<tr><td></td><td>1x1 pagi</td></tr>' +
+      '<tr><td>R/2</td><td></td></tr>' +
+      '<tr><td></td><td>Candesartan Tablet 16 mg</td></tr>' +
+      '<tr><td></td><td>1x1 malam</td></tr>' +
+      '<tr><td>R/1</td><td></td></tr>' +
+      '<tr><td></td><td>Amlodipin Tablet 10 mg</td></tr>' +
+      '<tr><td></td><td>Jml: 30</td></tr>' +
+      '<tr><td></td><td>1x1 pagi</td></tr>' +
+      '</table>' +
+      '</div>';
+    vi.stubGlobal('fetch', async () => ({ ok: false, status: 404, json: async () => ({}) }));
+    await bootCopyPrint();
+
+    await vi.waitFor(() => expect(document.querySelector('.halaman .t-head')).not.toBeNull());
+    const meds = Array.from(document.querySelectorAll('.t-meds .med'));
+    // R/1 muncul lagi TIDAK berurutan dengan R/2 di tengah → tetap satu.
+    expect(meds).toHaveLength(2);
+    expect(meds[0].textContent).toContain('Amlodipin Tablet 10 mg');
+    expect(meds[0].textContent).toContain('Jml: 30');
+    expect(meds[0].textContent).toContain('1x1 pagi');
+    expect(meds[1].textContent).toContain('Candesartan Tablet 16 mg');
+    // Body tetap sebelum format global agar cascade header benar.
+    const ids = Array.from(document.head.querySelectorAll('style')).map((s) => s.id);
+    expect(ids.indexOf('ext-resep-print-body-style')).toBeLessThan(
+      ids.indexOf('ext-resep-print-format-style'),
+    );
+  });
+
+  it('rebuild: kepala tabel admin diambil dari tabel resep-item kedua di host', async () => {
+    document.body.innerHTML =
+      '<div class="halaman">' +
+      '<table><tr><td>Nama Pasien</td><td>: PASIEN UJI</td></tr></table>' +
+      '<table class="resep-item"><tr><td>R/1</td><td>Obat A</td><td>1</td><td></td></tr></table>' +
+      '<table class="resep-item"><tr><td>Hitung</td><td>Timbang</td><td>Kemas</td></tr></table>' +
+      '</div>';
+    vi.stubGlobal('fetch', async () => ({ ok: false, status: 404, json: async () => ({}) }));
+    await bootCopyPrint();
+
+    await vi.waitFor(() => expect(document.querySelector('.halaman .t-head')).not.toBeNull());
+    const heads = Array.from(
+      document.querySelectorAll('table.t-admin:not(.t-lampiran) thead th'),
+    ).map((th) => th.textContent);
+    expect(heads).toEqual(['Hitung', 'Timbang', 'Kemas', 'Paraf']);
+  });
+
+  it('salinan resep berakar .page: rebuild tetap jalan (host .page diterima)', async () => {
+    document.body.innerHTML =
+      '<div class="page">' +
+      '<table><tr><td>Nama Pasien</td><td>: PASIEN UJI</td></tr></table>' +
+      '<table>' +
+      '<tr><td>R/1</td><td>Obat A</td><td>5</td><td></td></tr>' +
+      '</table>' +
+      '</div>';
+    vi.stubGlobal('fetch', async () => ({ ok: false, status: 404, json: async () => ({}) }));
+    setUrl('http://localhost/inventory/print/cetak-resep?id_resep=244889');
+    vi.resetModules();
+    await import('../../src/features/farmasiMarks.js');
+
+    await vi.waitFor(
+      () => {
+        expect(document.querySelector('.page .t-head')).not.toBeNull();
+      },
+      { timeout: 3000, interval: 50 },
+    );
+    expect(document.querySelector('.page .t-meds .med')).not.toBeNull();
+    expect(document.querySelector('.page .tm-card--left')).not.toBeNull();
+    expect(document.querySelector('.page')?.getAttribute('ext-salinan-proc')).toBe('1');
+  });
 });

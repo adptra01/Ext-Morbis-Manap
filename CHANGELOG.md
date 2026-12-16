@@ -20,6 +20,8 @@
 
 ### 🧹 chore
 
+- rebuild dist farmasiMarks (`6b6c80b`)
+- rebuild dist manifest 1.5.379 (`853a365`)
 - rebuild dist 1.5.378 (`ff21b3b`)
 - hapus fitur print telaah resep di penerimaan resep (`9ae2cb4`)
 
@@ -2603,4 +2605,4 @@
 
 - first commit (`a943d05`)
 
-<!-- changelog-upto: 9c0c5c1afcb26cab12893073ef63a0196e551ef6 -->
+<!-- changelog-upto: 6b6c80bad727d15d56bdda943c4f239c476ad180 -->

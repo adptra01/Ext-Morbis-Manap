@@ -41,8 +41,9 @@ import {
   rmSync,
   cpSync,
   readdirSync,
+  realpathSync,
 } from 'node:fs';
-import { join, resolve, dirname } from 'node:path';
+import { join, resolve, dirname, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execSync } from 'node:child_process';
 import { createHash, createSign, createPrivateKey, createPublicKey } from 'node:crypto';
@@ -196,29 +197,70 @@ function pruneDeadFiles(staging) {
   }
 }
 
-function pruneUnreferencedChunks(staging) {
+// Nama aset bisa nested (mis. assets/fonts/InterVariable.woff2) dan bukan
+// hanya js/css, jadi path lengkap + ekstensi aset ikut dicocokkan.
+const ASSET_EXT = 'js|css|woff2?|ttf|otf|eot|svg|png|jpe?g|gif|webp|ico|json|wasm';
+const ASSET_REF_RE = new RegExp(`(?:chunks|assets)\\/[\\w./-]+\\.(?:${ASSET_EXT})`, 'g');
+const ASSET_FILE_RE = new RegExp(`\\.(?:${ASSET_EXT})$`, 'i');
+
+// Referensi RELATIF di dalam assets/ atau chunks/ (url("../fonts/X.woff2"),
+// import './x.png', url("fonts/X.woff2")) tidak tertangkap ASSET_REF_RE karena
+// tidak berprefiks. Resolve terhadap folder file pemakai, lalu simpan sebagai
+// rel-staging bila targetnya memang berada di bawah assets/ atau chunks/.
+function addRelativeAssetRefs(refs, staging, file, content) {
+  const fileRel = relative(staging, file).split(sep).join('/');
+  if (!/^(?:assets|chunks)\//.test(fileRel)) return;
+  const candidates = [];
+  for (const m of content.matchAll(/url\(\s*(['"]?)([^'")]+)\1\s*\)/g)) candidates.push(m[2]);
+  for (const m of content.matchAll(/(['"])([^'"]+)\1/g)) candidates.push(m[2]);
+  for (const raw of candidates) {
+    const spec = raw.trim().split(/[?#]/)[0];
+    if (!ASSET_FILE_RE.test(spec)) continue;
+    // Absolute path / URL / protocol-relative sudah ditangani pemindaian prefixed.
+    if (/^(?:[a-z][a-z0-9+.-]*:|\/\/|\/|#)/i.test(spec)) continue;
+    const resolved = resolve(dirname(file), spec);
+    const rel = relative(staging, resolved).split(sep).join('/');
+    // Hanya target nyata di bawah assets/chunks: ref ke file yang tidak ada
+    // tidak boleh menahan apa pun (dan tidak relevan untuk prune).
+    if (/^(?:assets|chunks)\//.test(rel) && existsSync(resolved)) refs.add(rel);
+  }
+}
+
+function collectAssetRefs(staging) {
   const refs = new Set();
-  const scanRefs = (rel) => {
-    const p = join(staging, rel);
-    if (!existsSync(p)) return;
-    const content = readFileSync(p, 'utf-8');
-    for (const m of content.matchAll(/(?:chunks|assets)\/([A-Za-z0-9_-]+\.(?:js|css))/g)) {
-      refs.add(m[0]);
+  (function scan(dir) {
+    for (const e of readdirSync(dir, { withFileTypes: true })) {
+      const p = join(dir, e.name);
+      if (e.isDirectory()) scan(p);
+      else if (/\.(?:js|css|html|json)$/.test(e.name)) {
+        const content = readFileSync(p, 'utf-8');
+        for (const m of content.matchAll(ASSET_REF_RE)) refs.add(m[0]);
+        addRelativeAssetRefs(refs, staging, p, content);
+      }
     }
-  };
-  // Referensi chunk/assets hanya muncul di HTML entry + JS vite (import dinamis).
-  ['popup/index.html', 'sidepanel.html', 'popup.js', 'sidepanel.js'].forEach(scanRefs);
-  for (const dir of ['chunks', 'assets']) {
-    const full = join(staging, dir);
-    if (!existsSync(full)) continue;
-    for (const f of readdirSync(full)) {
-      const rel = `${dir}/${f}`;
-      if (!refs.has(rel)) {
-        rmSync(join(full, f), { force: true });
+  })(staging);
+  return refs;
+}
+
+function pruneUnreferencedChunks(staging) {
+  const refs = collectAssetRefs(staging);
+  // Walk rekursif: yang dihapus hanya FILE yang tak direferensikan; direktori
+  // baru dibuang bila sudah kosong. Jangan pernah rmSync direktori non-kosong
+  // tanpa recursive (itu penyebab EISDIR saat assets/fonts muncul).
+  const pruneDir = (dir) => {
+    if (!existsSync(dir)) return;
+    for (const e of readdirSync(dir, { withFileTypes: true })) {
+      const p = join(dir, e.name);
+      const rel = relative(staging, p).split(sep).join('/');
+      if (e.isDirectory()) pruneDir(p);
+      else if (!refs.has(rel)) {
+        rmSync(p, { force: true });
         console.log(`[pack] stale pruned: ${rel}`);
       }
     }
-  }
+    if (readdirSync(dir).length === 0) rmSync(dir, { recursive: true, force: true });
+  };
+  for (const dir of ['chunks', 'assets']) pruneDir(join(staging, dir));
 }
 
 async function minifyJsTree(dir) {
@@ -340,12 +382,26 @@ async function packChrome(requireKey) {
   );
 }
 
-const requireKey = process.argv.slice(2).includes('--require-key');
-try {
-  console.log('[pack] Starting pack process...');
-  await packChrome(requireKey);
-  console.log('[pack] Pack complete!');
-} catch (e) {
-  console.error('[pack] Error:', e.message || e);
-  process.exit(1);
+export { pruneUnreferencedChunks, stageReleaseBundle };
+
+// realpath: argv[1] bisa berupa symlink (mis. bin shim), sedangkan
+// import.meta.url sudah ter-resolve ke file asli.
+const isMain = (() => {
+  if (!process.argv[1]) return false;
+  try {
+    return realpathSync(resolve(process.argv[1])) === realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return false;
+  }
+})();
+if (isMain) {
+  const requireKey = process.argv.slice(2).includes('--require-key');
+  try {
+    console.log('[pack] Starting pack process...');
+    await packChrome(requireKey);
+    console.log('[pack] Pack complete!');
+  } catch (e) {
+    console.error('[pack] Error:', e.message || e);
+    process.exit(1);
+  }
 }

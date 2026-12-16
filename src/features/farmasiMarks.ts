@@ -1213,10 +1213,19 @@ function retargetObserver(): void {
 /* ── Copy/salinan resep: rebuild format global ─────────────────────────
  * Halaman native copy resep: tabel metadata (label | : nilai) lalu tabel
  * obat per item 3 baris (baris "R/n", baris nama+"Jml:", baris aturan) —
- * dan server mencetak tiap item DUA kali berurutan. Parser di bawah
- * membaca pola itu lalu me-dedupe grup identik berurutan agar daftar obat
- * hasil rebuild mengikuti format resep asli (satu daftar). Bila struktur
- * tak dikenali (obat kosong) → jalur badge lama persis seperti semula. */
+ * dan server mencetak tiap item DUA kali. Parser di bawah membaca pola itu
+ * lalu me-dedupe item identik berbasis key (urutan pertama dipertahankan)
+ * agar daftar obat hasil rebuild mengikuti format resep asli (satu daftar).
+ * Bila struktur tak dikenali (obat kosong) → jalur badge lama persis
+ * seperti semula.
+ *
+ * Catatan wiring badge: jalur copy/salinan di file ini memasang badge manual
+ * (kesempatan kedua 8 dtk + beforeprint) alih-alih memakai
+ * `wireResepPrintMarkBadge` global karena tiap jalur butuh anchor dan
+ * lifecycle sendiri (listener dilepas saat stop lewat copyPrintBeforePrint,
+ * guard gen/started, host di-query ulang). Helper global tidak mengekspos
+ * kebutuhan itu; menyatukannya berarti mengubah kontrak bersama untuk empat
+ * pemakaian dengan perilaku berbeda. */
 
 /** Escape HTML untuk builder tabel copy (salinan esc resepPrintFormat). */
 function copyEsc(s: unknown): string {
@@ -1224,6 +1233,39 @@ function copyEsc(s: unknown): string {
     /[&<>"']/g,
     (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] as string,
   );
+}
+
+/** Kop default format global bila halaman native tidak punya blok kop. */
+const DEFAULT_PRINT_HEADER: ResepPrintHeader = {
+  logoSrc: '/assets/images/logo/Kota Jambi.png',
+  hospitalName: 'RSUD H. ABDUL MANAP',
+  subHtml:
+    'Jl. Sk. Rd. Syahbudin, Mayang Mangurai, Alam Barajo, Kota Jambi<br/>Telp: (0741) 5910190',
+};
+
+/** Root cetak yang didukung rebuild: `.halaman` (copy/resep asli) atau `.page` (salinan/telaah native). */
+function isPrintRoot(el: Element): boolean {
+  return el.classList.contains('halaman') || el.classList.contains('page');
+}
+
+/**
+ * Baca kop native halaman cetak (logo, nama RS, baris alamat) lalu lengkapi
+ * dengan default RS. Dipakai bersama oleh rebuild copy dan fallback
+ * header-only salinan agar kedua jalur menghasilkan header yang sama.
+ */
+function readNativePrintHeader(host: Element): ResepPrintHeader {
+  const kop = host.querySelector('.kop') || host.querySelector('#head-cetak-logo');
+  let { logoSrc, hospitalName, subHtml } = DEFAULT_PRINT_HEADER;
+  if (!kop) return { logoSrc, hospitalName, subHtml };
+  const img = kop.querySelector('img') || document.querySelector('#logo img');
+  logoSrc = img?.getAttribute('src') || logoSrc;
+  const namaEl = kop.querySelector('.nama') || kop.querySelector('b');
+  hospitalName = (namaEl ? resepPrintTxt(namaEl) : '') || hospitalName;
+  const alamatLines = Array.from(kop.querySelectorAll('.alamat'))
+    .map((el) => resepPrintTxt(el))
+    .filter(Boolean);
+  if (alamatLines.length) subHtml = alamatLines.map(copyEsc).join('<br/>');
+  return { logoSrc, hospitalName, subHtml };
 }
 
 /* ── Tabel copy/salinan (milik jalur copy di file ini, BUKAN global) ──
@@ -1625,7 +1667,9 @@ function parseCopyPage(host: Element): CopyParsedPage {
       // Salinan native: nama+Jml sebaris dengan R/n (copy native: baris berikut).
       const mjSame = c1.match(/^(.*?)\s*Jml\.?\s*:?\s*(.+)$/i);
       if (mjSame) {
-        pending.name = mjSame[1].trim();
+        // Baris "Jml: 30" saja (prefix kosong) tidak boleh menghapus nama.
+        const sameName = mjSame[1].trim();
+        if (sameName) pending.name = sameName;
         pending.jml = mjSame[2].trim();
       } else if (c1) {
         pending.name = c1;
@@ -1635,7 +1679,9 @@ function parseCopyPage(host: Element): CopyParsedPage {
     if (!pending || !c1) return;
     const mj = c1.match(/^(.*?)\s*Jml\.?\s*:?\s*(.+)$/i);
     if (mj && !pending.jml && !pending.aturan) {
-      pending.name = mj[1].trim();
+      // Sama seperti di atas: hanya set nama bila regex menghasilkan nama.
+      const name = mj[1].trim();
+      if (name) pending.name = name;
       pending.jml = mj[2].trim();
     } else if (!pending.name) {
       pending.name = c1;
@@ -1645,10 +1691,15 @@ function parseCopyPage(host: Element): CopyParsedPage {
   });
   flush();
 
-  const deduped = meds.filter((m, i) => {
-    if (i === 0) return true;
-    const p = meds[i - 1];
-    return !(p.no === m.no && p.name === m.name && p.jml === m.jml && p.aturan === m.aturan);
+  // Dedupe berbasis key (bukan hanya item sebelumnya): server copy native
+  // mencetak item yang sama berulang, kadang tidak berurutan. Urutan pertama
+  // dipertahankan.
+  const seen = new Set<string>();
+  const deduped = meds.filter((m) => {
+    const key = JSON.stringify([m.no, m.name, m.jml, m.aturan]);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
   });
   return { metaMap, meds: deduped };
 }
@@ -1750,20 +1801,27 @@ async function runCopyPrintRebuild(
 ): Promise<boolean> {
   const hostNow = (): Element | null => {
     try {
-      return document.querySelector('.halaman') || document.body || null;
+      return (
+        document.querySelector('.halaman') ||
+        document.querySelector('.page') ||
+        document.body ||
+        null
+      );
     } catch {
       return null;
     }
   };
+  // Root cetak yang didukung: copy memakai `.halaman`, salinan native bisa
+  // memakai `.page`. Selain root itu jangan rebuild (body bisa berisi UI lain).
   const initialHost = hostNow();
-  if (!initialHost || !initialHost.classList.contains('halaman')) return false;
+  if (!initialHost || !isPrintRoot(initialHost)) return false;
 
   const markIds = normalizeResepPrintIds([resepId]);
   const markLabelPromise = startResepPrintMarkLabel(markIds);
   const detail = await fetchCopyDetailData(resepId);
   if (!started || gen !== runGen) return false;
   const host = hostNow();
-  if (!host || host !== initialHost || !host.classList.contains('halaman')) return false;
+  if (!host || host !== initialHost || !isPrintRoot(host)) return false;
 
   let { diagnosisUtama } = detail;
   const { diagnosisSekunder } = detail;
@@ -1811,19 +1869,18 @@ async function runCopyPrintRebuild(
   const host2 = hostNow();
   if (!host2 || host2 !== host) return false;
 
+  // Tabel admin native (Hitung/Timbang/Kemas/Paraf) = tabel resep-item kedua,
+  // pola yang sama dengan resepAsliPrint.
+  const adminTable = Array.from(host.querySelectorAll('table.resep-item'))[1] ?? null;
+
   host.innerHTML = buildCopyPrintHtml({
-    header: {
-      logoSrc: '/assets/images/logo/Kota Jambi.png',
-      hospitalName: 'RSUD H. ABDUL MANAP',
-      subHtml:
-        'Jl. Sk. Rd. Syahbudin, Mayang Mangurai, Alam Barajo, Kota Jambi<br/>Telp: (0741) 5910190',
-    },
+    header: readNativePrintHeader(host),
     patientRows,
     doctorRows,
     diagnosisText,
     meds: parsed.meds,
     catatan: detail.catatan,
-    adminHeads: copyAdminHeads(null),
+    adminHeads: copyAdminHeads(adminTable),
     telaahResep,
     telaahObat,
     footerText,
@@ -1832,8 +1889,11 @@ async function runCopyPrintRebuild(
 
   attachResepQueueNumber(host, resepId);
   copySettleDensity(host);
-  installResepPrintFormatStyle();
+  // Body dulu, format global TERAKHIR: `.halaman *{font-size:11px!important}`
+  // di body tidak boleh menimpa `.t-antrian{font-size:36px!important}` header
+  // (specificity sama → urutan sumber menang).
   installCopyBodyStyle();
+  installResepPrintFormatStyle();
 
   // Mark sesudah rebuild: kesempatan kedua 8 dtk + beforeprint lokal
   // (didaftarkan sebagai copyPrintBeforePrint agar dilepas saat stop).
@@ -1897,7 +1957,7 @@ function runSalinanPrint(): void {
 
   let parsed: CopyParsedPage | null = null;
   try {
-    if (host.classList.contains('halaman')) parsed = parseCopyPage(host);
+    if (isPrintRoot(host)) parsed = parseCopyPage(host);
   } catch {
     parsed = null;
   }
@@ -1916,6 +1976,7 @@ function runSalinanPrint(): void {
 
 /** Header global saja di atas body native salinan (fallback rebuild). */
 function runSalinanHeaderOnly(resepId: string, gen: number): void {
+  if (!started || gen !== runGen) return;
   const hostNow = (): Element | null => {
     try {
       return (
@@ -1935,25 +1996,12 @@ function runSalinanHeaderOnly(resepId: string, gen: number): void {
   const markIds = normalizeResepPrintIds([resepId, idResepInput?.value?.trim() ?? '']);
   const markLabelPromise = startResepPrintMarkLabel(markIds);
 
-  // Data kop native bila ada (salinan native tak punya kop → default global).
+  // Kop native → header global (default RS bila tidak ada kop).
   const kop = host.querySelector('.kop') || host.querySelector('#head-cetak-logo');
-  let logoSrc = '/assets/images/logo/Kota Jambi.png';
-  let hospitalName = 'RSUD H. ABDUL MANAP';
-  let subHtml =
-    'Jl. Sk. Rd. Syahbudin, Mayang Mangurai, Alam Barajo, Kota Jambi<br/>Telp: (0741) 5910190';
-  if (kop) {
-    const img = kop.querySelector('img') || document.querySelector('#logo img');
-    logoSrc = img?.getAttribute('src') || logoSrc;
-    const namaEl = kop.querySelector('.nama') || kop.querySelector('b');
-    hospitalName = (namaEl ? resepPrintTxt(namaEl) : '') || hospitalName;
-    const alamatLines = Array.from(kop.querySelectorAll('.alamat'))
-      .map((el) => resepPrintTxt(el))
-      .filter(Boolean);
-    if (alamatLines.length) subHtml = alamatLines.map(copyEsc).join('<br/>');
-  }
+  const header = readNativePrintHeader(host);
 
   const tmp = document.createElement('div');
-  tmp.innerHTML = buildResepPrintHeader({ logoSrc, hospitalName, subHtml });
+  tmp.innerHTML = buildResepPrintHeader(header);
   const headerEl = tmp.firstElementChild;
   if (!headerEl) return;
   if (kop) kop.replaceWith(headerEl);
@@ -2002,9 +2050,18 @@ function runCopyPrint(): void {
     /* location tak terbaca — resepId tetap kosong */
   }
   if (!resepId) return;
+  let host: Element | null = null;
+  try {
+    host = document.querySelector('.halaman');
+  } catch {
+    /* query tak terbaca — host tetap null */
+  }
+  // Guard ringan seperti `ext-salinan-proc` di jalur salinan: satu proses per
+  // host cetak, supaya start ulang/observer tidak menimpa halaman berulang.
+  if (host?.getAttribute('ext-copy-proc')) return;
+  host?.setAttribute('ext-copy-proc', '1');
   let parsed: CopyParsedPage | null = null;
   try {
-    const host = document.querySelector('.halaman');
     if (host) parsed = parseCopyPage(host);
   } catch {
     parsed = null;

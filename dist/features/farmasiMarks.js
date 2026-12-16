@@ -983,30 +983,36 @@ var __morbis_feature = (() => {
   }
   function installResepPrintFormatStyle() {
     const SID = "ext-resep-print-format-style";
-    if (document.getElementById(SID)) return;
+    const existing = document.getElementById(SID);
+    if (existing) {
+      document.head.appendChild(existing);
+      return;
+    }
+    const base = (sel) => `.halaman ${sel},.page ${sel}`;
     document.head.appendChild(
       Object.assign(document.createElement("style"), {
         id: SID,
         textContent: [
           "/* Format resep farmasi global: header + daftar obat */",
           /* Header */
-          ".t-head{display:flex;align-items:center;padding-bottom:6px;border-bottom:1.5px solid #000;margin-bottom:8px;gap:10px}",
-          ".t-logo{width:50px;height:50px;object-fit:contain;object-position:left top;flex:none}",
-          ".t-bhead{flex:1;font-size:11px;min-width:0}",
-          ".t-hname{font-size:12px;font-weight:800;margin:0 0 2px;letter-spacing:-.01em}",
-          ".t-hsub{line-height:1.2;font-size:10px}",
-          ".t-antrian{flex:none;text-align:right;font-size:36px!important;font-weight:800;color:#198754;letter-spacing:-.02em;font-variant-numeric:tabular-nums;line-height:1;white-space:pre-line;min-width:0;overflow-wrap:anywhere}",
+          base(".t-head") + "{display:flex;align-items:center;padding-bottom:6px;border-bottom:1.5px solid #000;margin-bottom:8px;gap:10px}",
+          base(".t-logo") + "{width:50px;height:50px;object-fit:contain;object-position:left top;flex:none}",
+          base(".t-bhead") + "{flex:1;font-size:11px;min-width:0}",
+          base(".t-hname") + "{font-size:12px;font-weight:800;margin:0 0 2px;letter-spacing:-.01em}",
+          base(".t-hsub") + "{line-height:1.2;font-size:10px}",
+          base(".t-antrian") + "{flex:none;text-align:right;font-size:36px!important;font-weight:800;color:#198754;letter-spacing:-.02em;font-variant-numeric:tabular-nums;line-height:1;white-space:pre-line;min-width:0;overflow-wrap:anywhere}",
           /* Daftar obat */
-          ".t-meds{margin-bottom:8px;font-size:11px;min-width:0}",
-          ".med{margin-bottom:6px}",
-          ".med-line{font-size:11px;line-height:1.35;text-align:left}",
-          ".med-line.indent{margin-left:0}",
-          ".med-no{font-weight:400}",
-          ".med-name{font-weight:600}",
-          ".med-jml{white-space:nowrap;font-weight:600;color:#047857}",
-          ".med-aturan{margin-left:0;font-size:10px;color:#374151;margin-top:1px}",
-          ".med-jadiracik{margin-top:3px;padding-top:1px;font-size:11px;font-weight:700}",
-          /* Density compact/ultra — header + daftar obat */
+          base(".t-meds") + "{margin-bottom:8px;font-size:11px;min-width:0}",
+          base(".med") + "{margin-bottom:6px}",
+          base(".med-line") + "{font-size:11px;line-height:1.35;text-align:left}",
+          base(".med-line.indent") + "{margin-left:0}",
+          base(".med-no") + "{font-weight:400}",
+          base(".med-name") + "{font-weight:600}",
+          base(".med-jml") + "{white-space:nowrap;font-weight:600;color:#047857}",
+          base(".med-aturan") + "{margin-left:0;font-size:10px;color:#374151;margin-top:1px}",
+          base(".med-jadiracik") + "{margin-top:3px;padding-top:1px;font-size:11px;font-weight:700}",
+          /* Density compact/ultra — header + daftar obat (specificity lebih
+             tinggi dari base: .halaman.compact .t-antrian (0,3,0) > (0,2,0)) */
           ".halaman.compact .t-head{padding-bottom:4px;margin-bottom:6px;gap:8px}",
           ".halaman.compact .t-logo{width:45px;height:45px}",
           ".halaman.compact .t-hname{font-size:11px!important}",
@@ -1827,6 +1833,26 @@ var __morbis_feature = (() => {
       (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]
     );
   }
+  var DEFAULT_PRINT_HEADER = {
+    logoSrc: "/assets/images/logo/Kota Jambi.png",
+    hospitalName: "RSUD H. ABDUL MANAP",
+    subHtml: "Jl. Sk. Rd. Syahbudin, Mayang Mangurai, Alam Barajo, Kota Jambi<br/>Telp: (0741) 5910190"
+  };
+  function isPrintRoot(el2) {
+    return el2.classList.contains("halaman") || el2.classList.contains("page");
+  }
+  function readNativePrintHeader(host) {
+    const kop = host.querySelector(".kop") || host.querySelector("#head-cetak-logo");
+    let { logoSrc, hospitalName, subHtml } = DEFAULT_PRINT_HEADER;
+    if (!kop) return { logoSrc, hospitalName, subHtml };
+    const img = kop.querySelector("img") || document.querySelector("#logo img");
+    logoSrc = img?.getAttribute("src") || logoSrc;
+    const namaEl = kop.querySelector(".nama") || kop.querySelector("b");
+    hospitalName = (namaEl ? resepPrintTxt(namaEl) : "") || hospitalName;
+    const alamatLines = Array.from(kop.querySelectorAll(".alamat")).map((el2) => resepPrintTxt(el2)).filter(Boolean);
+    if (alamatLines.length) subHtml = alamatLines.map(copyEsc).join("<br/>");
+    return { logoSrc, hospitalName, subHtml };
+  }
   function copyBuildRows(metaMap, noSep, diagnosisUtama, diagnosisSekunder) {
     const getMeta = (label) => metaMap.get(label) ?? "";
     const look = (re) => {
@@ -2047,7 +2073,8 @@ var __morbis_feature = (() => {
         pending = { no: c0, name: "", jml: "", aturan: "" };
         const mjSame = c1.match(/^(.*?)\s*Jml\.?\s*:?\s*(.+)$/i);
         if (mjSame) {
-          pending.name = mjSame[1].trim();
+          const sameName = mjSame[1].trim();
+          if (sameName) pending.name = sameName;
           pending.jml = mjSame[2].trim();
         } else if (c1) {
           pending.name = c1;
@@ -2057,7 +2084,8 @@ var __morbis_feature = (() => {
       if (!pending || !c1) return;
       const mj = c1.match(/^(.*?)\s*Jml\.?\s*:?\s*(.+)$/i);
       if (mj && !pending.jml && !pending.aturan) {
-        pending.name = mj[1].trim();
+        const name = mj[1].trim();
+        if (name) pending.name = name;
         pending.jml = mj[2].trim();
       } else if (!pending.name) {
         pending.name = c1;
@@ -2066,10 +2094,12 @@ var __morbis_feature = (() => {
       }
     });
     flush();
-    const deduped = meds.filter((m, i) => {
-      if (i === 0) return true;
-      const p = meds[i - 1];
-      return !(p.no === m.no && p.name === m.name && p.jml === m.jml && p.aturan === m.aturan);
+    const seen = /* @__PURE__ */ new Set();
+    const deduped = meds.filter((m) => {
+      const key2 = JSON.stringify([m.no, m.name, m.jml, m.aturan]);
+      if (seen.has(key2)) return false;
+      seen.add(key2);
+      return true;
     });
     return { metaMap, meds: deduped };
   }
@@ -2139,19 +2169,19 @@ var __morbis_feature = (() => {
   async function runCopyPrintRebuild(parsed, resepId, gen) {
     const hostNow = () => {
       try {
-        return document.querySelector(".halaman") || document.body || null;
+        return document.querySelector(".halaman") || document.querySelector(".page") || document.body || null;
       } catch {
         return null;
       }
     };
     const initialHost = hostNow();
-    if (!initialHost || !initialHost.classList.contains("halaman")) return false;
+    if (!initialHost || !isPrintRoot(initialHost)) return false;
     const markIds = normalizeResepPrintIds([resepId]);
     const markLabelPromise = startResepPrintMarkLabel(markIds);
     const detail = await fetchCopyDetailData(resepId);
     if (!started || gen !== runGen) return false;
     const host = hostNow();
-    if (!host || host !== initialHost || !host.classList.contains("halaman")) return false;
+    if (!host || host !== initialHost || !isPrintRoot(host)) return false;
     let { diagnosisUtama } = detail;
     const { diagnosisSekunder } = detail;
     if (!diagnosisUtama.length) {
@@ -2192,18 +2222,15 @@ var __morbis_feature = (() => {
     if (!started || gen !== runGen) return false;
     const host2 = hostNow();
     if (!host2 || host2 !== host) return false;
+    const adminTable = Array.from(host.querySelectorAll("table.resep-item"))[1] ?? null;
     host.innerHTML = buildCopyPrintHtml({
-      header: {
-        logoSrc: "/assets/images/logo/Kota Jambi.png",
-        hospitalName: "RSUD H. ABDUL MANAP",
-        subHtml: "Jl. Sk. Rd. Syahbudin, Mayang Mangurai, Alam Barajo, Kota Jambi<br/>Telp: (0741) 5910190"
-      },
+      header: readNativePrintHeader(host),
       patientRows,
       doctorRows,
       diagnosisText,
       meds: parsed.meds,
       catatan: detail.catatan,
-      adminHeads: copyAdminHeads(null),
+      adminHeads: copyAdminHeads(adminTable),
       telaahResep,
       telaahObat,
       footerText,
@@ -2211,8 +2238,8 @@ var __morbis_feature = (() => {
     });
     attachResepQueueNumber(host, resepId);
     copySettleDensity(host);
-    installResepPrintFormatStyle();
     installCopyBodyStyle();
+    installResepPrintFormatStyle();
     const onBeforePrint = () => {
       if (!started || gen !== runGen) return;
       try {
@@ -2255,7 +2282,7 @@ var __morbis_feature = (() => {
     host.setAttribute("ext-salinan-proc", "1");
     let parsed = null;
     try {
-      if (host.classList.contains("halaman")) parsed = parseCopyPage(host);
+      if (isPrintRoot(host)) parsed = parseCopyPage(host);
     } catch {
       parsed = null;
     }
@@ -2270,6 +2297,7 @@ var __morbis_feature = (() => {
     runSalinanHeaderOnly(resepId, gen);
   }
   function runSalinanHeaderOnly(resepId, gen) {
+    if (!started || gen !== runGen) return;
     const hostNow = () => {
       try {
         return document.querySelector(".halaman") || document.querySelector(".page") || document.body || null;
@@ -2283,19 +2311,9 @@ var __morbis_feature = (() => {
     const markIds = normalizeResepPrintIds([resepId, idResepInput?.value?.trim() ?? ""]);
     const markLabelPromise = startResepPrintMarkLabel(markIds);
     const kop = host.querySelector(".kop") || host.querySelector("#head-cetak-logo");
-    let logoSrc = "/assets/images/logo/Kota Jambi.png";
-    let hospitalName = "RSUD H. ABDUL MANAP";
-    let subHtml = "Jl. Sk. Rd. Syahbudin, Mayang Mangurai, Alam Barajo, Kota Jambi<br/>Telp: (0741) 5910190";
-    if (kop) {
-      const img = kop.querySelector("img") || document.querySelector("#logo img");
-      logoSrc = img?.getAttribute("src") || logoSrc;
-      const namaEl = kop.querySelector(".nama") || kop.querySelector("b");
-      hospitalName = (namaEl ? resepPrintTxt(namaEl) : "") || hospitalName;
-      const alamatLines = Array.from(kop.querySelectorAll(".alamat")).map((el2) => resepPrintTxt(el2)).filter(Boolean);
-      if (alamatLines.length) subHtml = alamatLines.map(copyEsc).join("<br/>");
-    }
+    const header = readNativePrintHeader(host);
     const tmp = document.createElement("div");
-    tmp.innerHTML = buildResepPrintHeader({ logoSrc, hospitalName, subHtml });
+    tmp.innerHTML = buildResepPrintHeader(header);
     const headerEl = tmp.firstElementChild;
     if (!headerEl) return;
     if (kop) kop.replaceWith(headerEl);
@@ -2334,9 +2352,15 @@ var __morbis_feature = (() => {
     } catch {
     }
     if (!resepId) return;
+    let host = null;
+    try {
+      host = document.querySelector(".halaman");
+    } catch {
+    }
+    if (host?.getAttribute("ext-copy-proc")) return;
+    host?.setAttribute("ext-copy-proc", "1");
     let parsed = null;
     try {
-      const host = document.querySelector(".halaman");
       if (host) parsed = parseCopyPage(host);
     } catch {
       parsed = null;

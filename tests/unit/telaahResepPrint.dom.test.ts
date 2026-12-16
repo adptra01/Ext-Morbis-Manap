@@ -63,4 +63,27 @@ describe('telaahResepPrint — header global di format native baru', () => {
     expect(document.querySelectorAll('table.kotak')).toHaveLength(2);
     expect(document.querySelector('.t-meds')).toBeNull();
   });
+
+  it('tanpa .kop: halaman native dibiarkan utuh (tidak menambah header)', async () => {
+    document.body.innerHTML =
+      '<div class="page">' +
+      '<div class="judul">RESEP ASLI</div>' +
+      '<table class="kotak fixed"><tr><td>Telaah Resep</td><td>Y</td><td>T</td></tr></table>' +
+      '</div>';
+    setUrl('http://localhost/inventory/print/telaah-resep-manap-new?id_resep=244453');
+    vi.resetModules();
+    await import('../../src/features/telaahResepPrint.js');
+
+    await vi.waitFor(
+      () => {
+        expect(document.querySelector('.page')?.getAttribute('ext-telaah-proc')).toBe('1');
+      },
+      { timeout: 3000, interval: 50 },
+    );
+
+    // Kontrak hanya mengganti kop: tanpa kop tidak ada header baru.
+    expect(document.querySelector('.t-head')).toBeNull();
+    expect(document.querySelector('.judul')?.textContent).toBe('RESEP ASLI');
+    expect(document.querySelectorAll('table.kotak')).toHaveLength(1);
+  });
 });

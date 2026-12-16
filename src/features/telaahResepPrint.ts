@@ -59,42 +59,42 @@ whenFeatureEnabled('telaahResep', function () {
     const markIds = normalizeResepPrintIds([resepId, idResepInput?.value?.trim() ?? '']);
     const markLabelPromise = startResepPrintMarkLabel(markIds);
 
-    // Data header diambil dari kop native bila ada (logo, nama RS,
-    // baris alamat) — formatnya global, isinya mengikuti halaman asli.
+    // Data header diambil dari kop native (logo, nama RS, baris alamat) —
+    // formatnya global, isinya mengikuti halaman asli.
+    // Kontrak halaman ini HANYA mengganti blok kop: bila kop native tidak
+    // ada, jangan menambah header baru — halaman native dibiarkan utuh.
     const kop = page.querySelector('.kop') || page.querySelector('#head-cetak-logo');
+    if (!kop) return;
     let logoSrc = '/assets/images/logo/Kota Jambi.png';
     let hospitalName = 'RSUD H. ABDUL MANAP';
     let subHtml =
       'Jl. Sk. Rd. Syahbudin, Mayang Mangurai, Alam Barajo, Kota Jambi<br/>Telp: (0741) 5910190';
-    if (kop) {
-      const img = kop.querySelector('img') || document.querySelector('#logo img');
-      logoSrc = img?.getAttribute('src') || logoSrc;
-      const namaEl = kop.querySelector('.nama') || kop.querySelector('b');
-      hospitalName = (namaEl ? resepPrintTxt(namaEl) : '') || hospitalName;
-      const alamatLines = Array.from(kop.querySelectorAll('.alamat'))
-        .map((el) => resepPrintTxt(el))
-        .filter(Boolean);
-      if (alamatLines.length) {
-        subHtml = alamatLines.map(escHtml).join('<br/>');
-      } else {
-        // Markup lama: nama RS di <b>, alamat/kontak dipisah <br>.
-        const tmp = document.createElement('div');
-        tmp.innerHTML = kop.innerHTML.replace(/<br\s*\/?>/gi, '\n');
-        const lines = (tmp.textContent || '')
-          .split('\n')
-          .map((l) => l.trim())
-          .filter(Boolean)
-          .filter((l) => l !== hospitalName);
-        if (lines.length) subHtml = lines.map(escHtml).join('<br/>');
-      }
+    const img = kop.querySelector('img') || document.querySelector('#logo img');
+    logoSrc = img?.getAttribute('src') || logoSrc;
+    const namaEl = kop.querySelector('.nama') || kop.querySelector('b');
+    hospitalName = (namaEl ? resepPrintTxt(namaEl) : '') || hospitalName;
+    const alamatLines = Array.from(kop.querySelectorAll('.alamat'))
+      .map((el) => resepPrintTxt(el))
+      .filter(Boolean);
+    if (alamatLines.length) {
+      subHtml = alamatLines.map(escHtml).join('<br/>');
+    } else {
+      // Markup lama: nama RS di <b>, alamat/kontak dipisah <br>.
+      const tmp = document.createElement('div');
+      tmp.innerHTML = kop.innerHTML.replace(/<br\s*\/?>/gi, '\n');
+      const lines = (tmp.textContent || '')
+        .split('\n')
+        .map((l) => l.trim())
+        .filter(Boolean)
+        .filter((l) => l !== hospitalName);
+      if (lines.length) subHtml = lines.map(escHtml).join('<br/>');
     }
 
     const tmp = document.createElement('div');
     tmp.innerHTML = buildResepPrintHeader({ logoSrc, hospitalName, subHtml });
     const headerEl = tmp.firstElementChild;
     if (!headerEl) return;
-    if (kop) kop.replaceWith(headerEl);
-    else page.prepend(headerEl);
+    kop.replaceWith(headerEl);
 
     installResepPrintFormatStyle();
     attachResepQueueNumber(page, resepId);
@@ -128,7 +128,9 @@ whenFeatureEnabled('telaahResep', function () {
   const iv = window.setInterval(() => {
     if (document.documentElement.getAttribute('data-ext-telaah') === '1') {
       window.clearInterval(iv);
-      run();
+      void run().catch(() => {
+        /* jangan ganggu halaman cetak */
+      });
     } else if (Date.now() - t0 > 5000) {
       window.clearInterval(iv); // fitur telaah resep tidak aktif -> biarkan halaman default
     }

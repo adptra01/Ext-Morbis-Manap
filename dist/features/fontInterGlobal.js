@@ -68,16 +68,16 @@ var __morbis_feature = (() => {
   whenFeatureEnabled("fontInterGlobal", function() {
     const SID = "ext-font-inter-global";
     if (!document.getElementById(SID)) {
-      let fontUrl = "assets/fonts/InterVariable.woff2";
+      let fontFace = "";
       try {
         if (typeof chrome !== "undefined" && chrome.runtime?.getURL) {
-          fontUrl = chrome.runtime.getURL("assets/fonts/InterVariable.woff2");
+          fontFace = `@font-face{font-family:'Inter';src:url("` + chrome.runtime.getURL("assets/fonts/InterVariable.woff2") + `") format('woff2');font-weight:100 900;font-style:normal;font-display:swap;}`;
         }
       } catch {
       }
       const s = document.createElement("style");
       s.id = SID;
-      s.textContent = `@font-face{font-family:'Inter';src:url("` + fontUrl + `") format('woff2');font-weight:100 900;font-style:normal;font-display:swap;}*:not(i):not(.fa):not(.fas):not(.far):not(.fab):not([class*='icofont']):not(.glyphicon){font-family:'Inter',system-ui,-apple-system,'Segoe UI',Arial,sans-serif !important;}.leafribbon .asseticon p{font-weight:700 !important;}`;
+      s.textContent = fontFace + "*:not(i):not(.fa):not(.fas):not(.far):not(.fab):not([class*='icofont']):not(.glyphicon){font-family:'Inter',system-ui,-apple-system,'Segoe UI',Arial,sans-serif !important;}.leafribbon .asseticon p{font-weight:700 !important;}";
       (document.head || document.documentElement).appendChild(s);
     }
     const ROOT = document.documentElement;
@@ -87,6 +87,7 @@ var __morbis_feature = (() => {
         "click",
         (e) => {
           if (isPrintPagePath(window.location.pathname)) return;
+          if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
           if (!isAppLogoClick(e.target)) return;
           e.preventDefault();
           window.location.href = logoHomeUrl(window.location.origin);
@@ -96,11 +97,19 @@ var __morbis_feature = (() => {
     }
   });
   function isPrintPagePath(pathname) {
-    const p = pathname.toLowerCase();
-    return p.includes("/print/") || p.includes("/all-cetak/");
+    const p = pathname.toLowerCase().replace(/[?#].*$/, "");
+    return /(^|\/)(print|all-cetak)(\/|$)/.test(p);
   }
   function logoHomeUrl(origin) {
     return origin.replace(/\/+$/, "") + "/";
+  }
+  function logoAssetPathname(src) {
+    if (!src) return null;
+    try {
+      return new URL(src, window.location.origin).pathname.toLowerCase();
+    } catch {
+      return null;
+    }
   }
   function isAppLogoClick(target) {
     if (!(target instanceof Element)) return false;
@@ -111,7 +120,8 @@ var __morbis_feature = (() => {
     const src = img.getAttribute("src") || "";
     if (/logout/i.test(src)) return false;
     if (anchor && /logout/i.test(anchor.getAttribute("href") || "")) return false;
-    if (!src.endsWith("/logo.svg")) return false;
+    const pathname = logoAssetPathname(src);
+    if (!pathname || !pathname.endsWith("/logo.svg")) return false;
     return img.getAttribute("alt") === "Morbis" || !!img.closest(".logo");
   }
   return __toCommonJS(fontInterGlobal_exports);

@@ -195,50 +195,82 @@ export function resepPrintMarkHtml(label: string): string {
  * tetap dipasang setelah render (kesempatan kedua 8 dtk); `beforeprint`
  * memakai pembacaan lokal sinkron agar cetak tidak menunggu jaringan.
  * Badge dipasang sebelum `anchorSelector` (default `.t-main` sesudah header).
+ *
+ * Mengembalikan cleanup opsional untuk melepas listener `beforeprint` dan
+ * membatalkan pemasangan badge dari promise yang masih berjalan. Halaman
+ * cetak umumnya sekali pakai (di-reload per dokumen), jadi pemanggil boleh
+ * mengabaikan nilai kembalian ini; pemanggil yang punya lifecycle sendiri
+ * (mis. start/stop fitur) wajib menyimpannya dan memanggilnya saat stop.
  */
 export function wireResepPrintMarkBadge(
   page: Element,
   markIds: string[],
   anchorSelector = '.t-main',
-): void {
+): () => void {
+  let active = true;
   void resolveFarmasiMarkLabelForPrint(markIds, { timeoutMs: 8000 }).then((label) => {
+    if (!active) return;
     if (label) installFarmasiMarkPrintBadge(page, label, page.querySelector(anchorSelector));
     else removeFarmasiMarkPrintBadge(page);
   });
-  window.addEventListener('beforeprint', () => {
+  const onBeforePrint = (): void => {
     const label = resolveFarmasiMarkLabelForIds(markIds);
     if (label) installFarmasiMarkPrintBadge(page, label, page.querySelector(anchorSelector));
     else removeFarmasiMarkPrintBadge(page);
-  });
+  };
+  window.addEventListener('beforeprint', onBeforePrint);
+  return () => {
+    active = false;
+    window.removeEventListener('beforeprint', onBeforePrint);
+  };
 }
 
 /** CSS global format resep: header + daftar obat (termasuk density compact/ultra-nya). */
 export function installResepPrintFormatStyle(): void {
   const SID = 'ext-resep-print-format-style';
-  if (document.getElementById(SID)) return;
+  const existing = document.getElementById(SID);
+  if (existing) {
+    // Jaga urutan: style global dipakai setelah style body halaman.
+    // Specificity `.halaman *` = (0,1,0) (universal tidak menambah nilai);
+    // selector base di bawah sudah ber-prefix `.halaman` (0,2,0) sehingga
+    // menang tanpa bergantung urutan. Pemindahan ini tetap dipertahankan
+    // untuk aturan lain yang specificity-nya sama.
+    document.head.appendChild(existing);
+    return;
+  }
+  // Prefix root cetak untuk SEMUA selector base: `.halaman` menaikkan
+  // specificity di atas `.halaman *{font-size:11px!important}` dari style body
+  // self-contained (bukan sekadar urutan sumber). `.page` dipertahankan karena
+  // telaahResepPrint berakar `.page` dan harus tetap mendapat format header
+  // yang sama; density tetap khusus `.halaman.compact/.ultra` seperti semula.
+  const base = (sel: string): string => `.halaman ${sel},.page ${sel}`;
   document.head.appendChild(
     Object.assign(document.createElement('style'), {
       id: SID,
       textContent: [
         '/* Format resep farmasi global: header + daftar obat */',
         /* Header */
-        '.t-head{display:flex;align-items:center;padding-bottom:6px;border-bottom:1.5px solid #000;margin-bottom:8px;gap:10px}',
-        '.t-logo{width:50px;height:50px;object-fit:contain;object-position:left top;flex:none}',
-        '.t-bhead{flex:1;font-size:11px;min-width:0}',
-        '.t-hname{font-size:12px;font-weight:800;margin:0 0 2px;letter-spacing:-.01em}',
-        '.t-hsub{line-height:1.2;font-size:10px}',
-        '.t-antrian{flex:none;text-align:right;font-size:36px!important;font-weight:800;color:#198754;letter-spacing:-.02em;font-variant-numeric:tabular-nums;line-height:1;white-space:pre-line;min-width:0;overflow-wrap:anywhere}',
+        base('.t-head') +
+          '{display:flex;align-items:center;padding-bottom:6px;border-bottom:1.5px solid #000;margin-bottom:8px;gap:10px}',
+        base('.t-logo') +
+          '{width:50px;height:50px;object-fit:contain;object-position:left top;flex:none}',
+        base('.t-bhead') + '{flex:1;font-size:11px;min-width:0}',
+        base('.t-hname') + '{font-size:12px;font-weight:800;margin:0 0 2px;letter-spacing:-.01em}',
+        base('.t-hsub') + '{line-height:1.2;font-size:10px}',
+        base('.t-antrian') +
+          '{flex:none;text-align:right;font-size:36px!important;font-weight:800;color:#198754;letter-spacing:-.02em;font-variant-numeric:tabular-nums;line-height:1;white-space:pre-line;min-width:0;overflow-wrap:anywhere}',
         /* Daftar obat */
-        '.t-meds{margin-bottom:8px;font-size:11px;min-width:0}',
-        '.med{margin-bottom:6px}',
-        '.med-line{font-size:11px;line-height:1.35;text-align:left}',
-        '.med-line.indent{margin-left:0}',
-        '.med-no{font-weight:400}',
-        '.med-name{font-weight:600}',
-        '.med-jml{white-space:nowrap;font-weight:600;color:#047857}',
-        '.med-aturan{margin-left:0;font-size:10px;color:#374151;margin-top:1px}',
-        '.med-jadiracik{margin-top:3px;padding-top:1px;font-size:11px;font-weight:700}',
-        /* Density compact/ultra — header + daftar obat */
+        base('.t-meds') + '{margin-bottom:8px;font-size:11px;min-width:0}',
+        base('.med') + '{margin-bottom:6px}',
+        base('.med-line') + '{font-size:11px;line-height:1.35;text-align:left}',
+        base('.med-line.indent') + '{margin-left:0}',
+        base('.med-no') + '{font-weight:400}',
+        base('.med-name') + '{font-weight:600}',
+        base('.med-jml') + '{white-space:nowrap;font-weight:600;color:#047857}',
+        base('.med-aturan') + '{margin-left:0;font-size:10px;color:#374151;margin-top:1px}',
+        base('.med-jadiracik') + '{margin-top:3px;padding-top:1px;font-size:11px;font-weight:700}',
+        /* Density compact/ultra — header + daftar obat (specificity lebih
+           tinggi dari base: .halaman.compact .t-antrian (0,3,0) > (0,2,0)) */
         '.halaman.compact .t-head{padding-bottom:4px;margin-bottom:6px;gap:8px}',
         '.halaman.compact .t-logo{width:45px;height:45px}',
         '.halaman.compact .t-hname{font-size:11px!important}',
