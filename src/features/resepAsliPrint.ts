@@ -535,7 +535,7 @@ whenFeatureEnabled('resepAsli', function () {
       '<tr><td class="twothird">Paraf Pasien/Keluarga</td><td class="blk3"></td></tr>' +
       '</tbody></table>';
 
-    // Mark farmasi terpilih (PRB/ITER 1X/ITER 2X/UMUM/PRE-OP/POST OP) utk resep ini — '' bila tak
+    // Mark farmasi terpilih (PRB/ITER 1X/ITER 2X/UMUM/PRE-OP/POST OP/TEST) utk resep ini — '' bila tak
     // ada mark, sehingga HTML cetak identik seperti sebelumnya. Badge ditaruh
     // sesudah header (bukan di dalam .t-antrian: nomor antrian async menimpa
     // textContent elemen itu). Label bisa berasal dari lokal atau pusat

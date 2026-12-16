@@ -77,6 +77,12 @@ const FALLBACK_FEATURES: FeatureConfig[] = [
     roles: ['casemix', 'kasir', 'dokter', 'apotek', 'admin', 'labor', 'pendaftaran'],
   },
   {
+    key: 'fontInterGlobal',
+    name: 'Font Global Inter',
+    desc: 'Font Inter global + klik logo ke / + label sub-menu bold',
+    roles: ['casemix', 'kasir', 'dokter', 'apotek', 'admin', 'labor', 'pendaftaran'],
+  },
+  {
     key: 'laporanLinks',
     name: 'Tautan Laporan Klaim BPJS',
     desc: 'Tombol buka laporan gabungan Pre-op & Revisi di Reports dengan filter terbawa',
@@ -186,6 +192,12 @@ const FALLBACK_FEATURES: FeatureConfig[] = [
     roles: ['casemix', 'admin'],
   },
   {
+    key: 'telaahResep',
+    name: 'UI Telaah Resep (Cetak)',
+    desc: 'Header global resep farmasi di halaman cetak telaah resep (body asli server)',
+    roles: ['admin', 'apotek'],
+  },
+  {
     key: 'billingEditTools',
     name: 'Batal Verif & Edit Billing',
     desc: 'Batal verif, edit billing & verifikasi ulang langsung dari detail M-KLAIM',
@@ -217,8 +229,8 @@ const FALLBACK_FEATURES: FeatureConfig[] = [
   },
   {
     key: 'farmasiMarks',
-    name: 'Mark Farmasi (PRB/Iter/Umum/Pre-Op/Post Op)',
-    desc: 'Tandai resep PRB / Iter 1x / Iter 2x / Umum / Pre-Op / Post Op di detail/edit resep (badge merah + drop cetak)',
+    name: 'Mark Farmasi (PRB/Iter/Umum/Pre-Op/Post Op/Test)',
+    desc: 'Tandai resep PRB / Iter 1x / Iter 2x / Umum / Pre-Op / Post Op / TEST di detail/edit resep (badge merah + drop cetak)',
     roles: ['apotek', 'admin'],
   },
   {

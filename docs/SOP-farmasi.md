@@ -28,7 +28,7 @@ _Dilakukan oleh Petugas Penerimaan (Loket Depan)_
 5. **Berikan karcis ke pasien:** karcis kertas otomatis tercetak bertuliskan
    `T-07`. Berikan kepada pasien dan minta mereka menunggu.
 
-> **Mark farmasi (PRB / Iter 1x / Iter 2x / Umum / Pre-Op / Post Op):** saat memvalidasi resep di halaman
+> **Mark farmasi (PRB / Iter 1x / Iter 2x / Umum / Pre-Op / Post Op / TEST):** saat memvalidasi resep di halaman
 > Detail (langkah 3), petugas dapat menandai resep lewat tombol **Tandai Farmasi**
 > — satu resep hanya boleh satu mark, klik mark yang sama untuk membatalkan.
 > Mark tampil sebagai badge merah di kiri nomor antrian, ikut tercetak di resep

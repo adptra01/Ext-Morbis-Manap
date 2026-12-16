@@ -470,6 +470,10 @@ var META = {
 		category: "mklaim",
 		urlPatterns: []
 	},
+	fontInterGlobal: {
+		category: "mklaim",
+		urlPatterns: []
+	},
 	resumeValidator: {
 		category: "rmresep",
 		urlPatterns: KLAIM_DETAIL
@@ -505,6 +509,10 @@ var META = {
 			"/admisi/pelaksanaan-operasi",
 			"/admisi/detail-rawat-inap"
 		]
+	},
+	telaahResep: {
+		category: "rmresep",
+		urlPatterns: RESEP
 	},
 	resepAsli: {
 		category: "rmresep",
@@ -1965,6 +1973,20 @@ var FALLBACK_FEATURES = [
 		]
 	},
 	{
+		key: "fontInterGlobal",
+		name: "Font Global Inter",
+		desc: "Font Inter global + klik logo ke / + label sub-menu bold",
+		roles: [
+			"casemix",
+			"kasir",
+			"dokter",
+			"apotek",
+			"admin",
+			"labor",
+			"pendaftaran"
+		]
+	},
+	{
 		key: "laporanLinks",
 		name: "Tautan Laporan Klaim BPJS",
 		desc: "Tombol buka laporan gabungan Pre-op & Revisi di Reports dengan filter terbawa",
@@ -2079,6 +2101,12 @@ var FALLBACK_FEATURES = [
 		roles: ["casemix", "admin"]
 	},
 	{
+		key: "telaahResep",
+		name: "UI Telaah Resep (Cetak)",
+		desc: "Header global resep farmasi di halaman cetak telaah resep (body asli server)",
+		roles: ["admin", "apotek"]
+	},
+	{
 		key: "billingEditTools",
 		name: "Batal Verif & Edit Billing",
 		desc: "Batal verif, edit billing & verifikasi ulang langsung dari detail M-KLAIM",
@@ -2114,8 +2142,8 @@ var FALLBACK_FEATURES = [
 	},
 	{
 		key: "farmasiMarks",
-		name: "Mark Farmasi (PRB/Iter/Umum/Pre-Op/Post Op)",
-		desc: "Tandai resep PRB / Iter 1x / Iter 2x / Umum / Pre-Op / Post Op di detail/edit resep (badge merah + drop cetak)",
+		name: "Mark Farmasi (PRB/Iter/Umum/Pre-Op/Post Op/Test)",
+		desc: "Tandai resep PRB / Iter 1x / Iter 2x / Umum / Pre-Op / Post Op / TEST di detail/edit resep (badge merah + drop cetak)",
 		roles: ["apotek", "admin"]
 	},
 	{

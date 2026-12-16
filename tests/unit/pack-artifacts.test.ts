@@ -88,7 +88,7 @@ function crossJsRefs(): Map<string, Set<string>> {
   for (const f of listFiles(distDir)) {
     if (!f.rel.endsWith('.js')) continue;
     const content = readFileSync(f.abs, 'utf-8');
-    const matches = content.matchAll(/(?:features|chunks|assets)\/[\w./-]+\.(?:js|css)/g);
+    const matches = content.matchAll(/(?:features|chunks|assets)\/[\w./-]+\.(?:js|css|woff2)/g);
     for (const m of matches) {
       const target = m[0];
       if (target === f.rel) continue; // self-reference (header build) — abaikan

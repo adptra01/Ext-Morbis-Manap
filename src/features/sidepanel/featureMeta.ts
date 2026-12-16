@@ -53,6 +53,7 @@ const META: Record<string, FeatureMeta> = {
   },
   billingEditTools: { category: 'mklaim', urlPatterns: KLAIM_DETAIL },
   fetchWatchdog: { category: 'mklaim', urlPatterns: [] },
+  fontInterGlobal: { category: 'mklaim', urlPatterns: [] },
 
   // RM & Resep
   resumeValidator: { category: 'rmresep', urlPatterns: KLAIM_DETAIL },
@@ -73,6 +74,7 @@ const META: Record<string, FeatureMeta> = {
       '/admisi/detail-rawat-inap',
     ],
   },
+  telaahResep: { category: 'rmresep', urlPatterns: RESEP },
   resepAsli: { category: 'rmresep', urlPatterns: RESEP },
   cpptReader: { category: 'rmresep', urlPatterns: RESEP },
   farmasiMarks: { category: 'rmresep', urlPatterns: RESEP },

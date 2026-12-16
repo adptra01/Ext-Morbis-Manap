@@ -1,5 +1,5 @@
 /**
- * farmasiPrintMark — label mark farmasi (PRB / ITER 1X / ITER 2X / UMUM / PRE-OP / POST OP) untuk
+ * farmasiPrintMark — label mark farmasi (PRB / ITER 1X / ITER 2X / UMUM / PRE-OP / POST OP / TEST) untuk
  * dokumen cetak yang digenerate Ext (Cetak Resep Asli).
  *
  * Kontrak data (Unit U1 `farmasiMarks`): mark disimpan via helper generik
@@ -63,7 +63,7 @@ export function normalizePrintIds(ids: string | readonly string[]): string[] {
 /**
  * Logika murni (tanpa storage): pilih label dari daftar hit.
  * Terbaru menang; seri / waktu tak tersedia → prioritas urutan FARMASI_MARK_SLUGS
- * (prb > iter1 > iter2 > umum > pre-op > post op).
+ * (prb > iter1 > iter2 > umum > pre-op > post op > test).
  */
 export function pickFarmasiMarkLabel(hits: readonly FarmasiMarkHit[]): string {
   let best: FarmasiMarkHit | null = null;

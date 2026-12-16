@@ -15,6 +15,7 @@ vi.mock('../../src/features/shared/farmasiMarkApi.js', () => ({
     'farmasi-umum',
     'farmasi-preop',
     'farmasi-postop',
+    'farmasi-test',
   ],
   FARMASI_MARK_LABELS: {
     'farmasi-prb': 'PRB',
@@ -23,6 +24,7 @@ vi.mock('../../src/features/shared/farmasiMarkApi.js', () => ({
     'farmasi-umum': 'UMUM',
     'farmasi-preop': 'PRE-OP',
     'farmasi-postop': 'POST OP',
+    'farmasi-test': 'TEST',
   },
   fetchFarmasiMarkBatch: async (_resepId: string): Promise<Record<string, boolean> | null> => null,
 }));
@@ -36,10 +38,12 @@ import {
   farmasiTriggerLabel,
   labelForSlug,
   isCopyResepPrintPage,
+  isSalinanResepPrintPage,
   nextActiveSlug,
   outboxStatusFromEntries,
   outboxStatusTitle,
   parseCopyResepId,
+  parseSalinanResepId,
   pickResepId,
   resolveDropdownDirection,
   settledOutboxStatus,
@@ -125,12 +129,14 @@ describe('farmasiMarks — label mapping', () => {
       'farmasi-umum': 'UMUM',
       'farmasi-preop': 'PRE-OP',
       'farmasi-postop': 'POST OP',
+      'farmasi-test': 'TEST',
     });
     expect(labelForSlug('farmasi-prb')).toBe('PRB');
     expect(labelForSlug('farmasi-iter1')).toBe('ITER 1X');
     expect(labelForSlug('farmasi-iter2')).toBe('ITER 2X');
     expect(labelForSlug('farmasi-preop')).toBe('PRE-OP');
     expect(labelForSlug('farmasi-postop')).toBe('POST OP');
+    expect(labelForSlug('farmasi-test')).toBe('TEST');
     expect(labelForSlug('slug-asing')).toBe('');
   });
 
@@ -141,6 +147,7 @@ describe('farmasiMarks — label mapping', () => {
     expect(farmasiTriggerLabel('farmasi-iter2')).toBe('ITER 2X');
     expect(farmasiTriggerLabel('farmasi-preop')).toBe('PRE-OP');
     expect(farmasiTriggerLabel('farmasi-postop')).toBe('POST OP');
+    expect(farmasiTriggerLabel('farmasi-test')).toBe('TEST');
   });
 });
 
@@ -171,6 +178,7 @@ describe('farmasiMarks — eksklusivitas satu tandai', () => {
       'farmasi-umum': false,
       'farmasi-preop': false,
       'farmasi-postop': false,
+      'farmasi-test': false,
     });
     expect(activeSlugFromPresence(batal)).toBeNull();
   });
@@ -181,6 +189,9 @@ describe('farmasiMarks — eksklusivitas satu tandai', () => {
     );
     expect(activeSlugFromPresence({ 'farmasi-postop': true, 'farmasi-preop': true })).toBe(
       'farmasi-preop',
+    );
+    expect(activeSlugFromPresence({ 'farmasi-test': true, 'farmasi-postop': true })).toBe(
+      'farmasi-postop',
     );
     expect(activeSlugFromPresence({ 'farmasi-preop': true, 'farmasi-umum': true })).toBe(
       'farmasi-umum',
@@ -329,6 +340,22 @@ describe('farmasiMarks — halaman cetak copy resep', () => {
     expect(parseCopyResepId('?id=')).toBe('');
     expect(parseCopyResepId('')).toBe('');
     expect(parseCopyResepId('?visit=123')).toBe('');
+  });
+
+  it('pathname salinan resep dikenali persis, cetak-resep-asli bukan', () => {
+    expect(isSalinanResepPrintPage('/inventory/print/cetak-resep')).toBe(true);
+    expect(isSalinanResepPrintPage('/inventory/print/cetak-resep/')).toBe(true);
+    expect(isSalinanResepPrintPage('/v2/inventory/print/cetak-resep')).toBe(true);
+    expect(isSalinanResepPrintPage('/inventory/print/cetak-resep-asli')).toBe(false);
+    expect(isSalinanResepPrintPage('/all-cetak/resep/cetak-copy-resep')).toBe(false);
+    expect(isSalinanResepPrintPage('')).toBe(false);
+  });
+
+  it('ID_RESEP salinan diambil dari ?id_resep= (fallback ?id=)', () => {
+    expect(parseSalinanResepId('?id_resep=244889')).toBe('244889');
+    expect(parseSalinanResepId('?id=123')).toBe('123');
+    expect(parseSalinanResepId('?id_resep=%20244%20')).toBe('244');
+    expect(parseSalinanResepId('')).toBe('');
   });
 });
 

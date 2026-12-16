@@ -476,7 +476,8 @@ var __morbis_bg = (() => {
     "farmasi-iter2",
     "farmasi-umum",
     "farmasi-preop",
-    "farmasi-postop"
+    "farmasi-postop",
+    "farmasi-test"
   ];
   function isFarmasiMarkSlug(slug) {
     return FARMASI_MARK_SLUGS.includes(slug);
@@ -844,6 +845,12 @@ var __morbis_bg = (() => {
         name: "Fetch Watchdog (anti-hang)",
         description: "Batalkan request menggantung + tutup modal loading macet (infrastruktur, aman dimatikan)"
       },
+      fontInterGlobal: {
+        enabled: true,
+        allowedRoles: ["casemix", "kasir", "dokter", "apotek", "admin", "labor", "pendaftaran"],
+        name: "Font Global Inter",
+        description: "Font Inter global + klik logo ke / + label sub-menu navigasi dibuat bold agar jelas"
+      },
       laporanLinks: {
         enabled: true,
         allowedRoles: ["casemix", "admin"],
@@ -976,6 +983,12 @@ var __morbis_bg = (() => {
         name: "Tombol Batal (Lab & Radiologi)",
         description: "Tambahkan tombol Batal pada tab Sudah Diinput di Lab dan Radiologi"
       },
+      telaahResep: {
+        enabled: true,
+        allowedRoles: ["admin", "apotek"],
+        name: "UI Telaah Resep (Cetak)",
+        description: "Header global resep farmasi di halaman cetak telaah resep (body mengikuti format asli server)"
+      },
       billingEditTools: {
         enabled: true,
         allowedRoles: ["casemix", "kasir", "admin"],
@@ -1021,8 +1034,8 @@ var __morbis_bg = (() => {
       farmasiMarks: {
         enabled: true,
         allowedRoles: ["apotek", "admin"],
-        name: "Mark Farmasi (PRB/Iter/Umum/Pre-Op/Post Op)",
-        description: "Tandai resep PRB / Iter 1x / Iter 2x / Umum / Pre-Op / Post Op di detail/edit resep: badge merah di nomor antrian + label merah di cetakan, sinkron lintas-PC"
+        name: "Mark Farmasi (PRB/Iter/Umum/Pre-Op/Post Op/Test)",
+        description: "Tandai resep PRB / Iter 1x / Iter 2x / Umum / Pre-Op / Post Op / TEST di detail/edit resep: badge merah di nomor antrian + label merah di cetakan, sinkron lintas-PC"
       },
       detailKunjungan: {
         enabled: true,

@@ -545,6 +545,28 @@
     },
     {
       "matches": [
+        "http://103.147.236.140/inventory/print/telaah-resep-manap*",
+        "http://103.147.236.138/inventory/print/telaah-resep-manap*",
+        "http://192.168.8.4/inventory/print/telaah-resep-manap*",
+        "http://dev.rsudkotajambi.id/inventory/print/telaah-resep-manap*"
+      ],
+      "js": ["core.js", "init.js"],
+      "run_at": "document_end"
+    },
+    {
+      "matches": [
+        "http://103.147.236.140/inventory/print/telaah-resep-manap*",
+        "http://103.147.236.138/inventory/print/telaah-resep-manap*",
+        "http://192.168.8.4/inventory/print/telaah-resep-manap*",
+        "http://dev.rsudkotajambi.id/inventory/print/telaah-resep-manap*"
+      ],
+      "js": ["features/telaahResepPrint.js"],
+      "run_at": "document_idle",
+      "world": "MAIN",
+      "all_frames": false
+    },
+    {
+      "matches": [
         "http://103.147.236.140/admisi/data-layanan*",
         "http://103.147.236.140/laboratorium/data-pemeriksaan-lab*",
         "http://103.147.236.138/admisi/data-layanan*",
@@ -662,11 +684,26 @@
         "http://103.147.236.140/all-cetak/resep/cetak-copy-resep*",
         "http://103.147.236.138/all-cetak/resep/cetak-copy-resep*",
         "http://192.168.8.4/all-cetak/resep/cetak-copy-resep*",
-        "http://dev.rsudkotajambi.id/all-cetak/resep/cetak-copy-resep*"
+        "http://dev.rsudkotajambi.id/all-cetak/resep/cetak-copy-resep*",
+        "http://103.147.236.140/inventory/print/cetak-resep?*",
+        "http://103.147.236.138/inventory/print/cetak-resep?*",
+        "http://192.168.8.4/inventory/print/cetak-resep?*",
+        "http://dev.rsudkotajambi.id/inventory/print/cetak-resep?*"
       ],
       "js": [
         "features/farmasiMarks.js"
       ],
+      "run_at": "document_idle",
+      "all_frames": false
+    },
+    {
+      "matches": [
+        "http://103.147.236.140/*",
+        "http://103.147.236.138/*",
+        "http://192.168.8.4/*",
+        "http://dev.rsudkotajambi.id/*"
+      ],
+      "js": ["features/fontInterGlobal.js"],
       "run_at": "document_idle",
       "all_frames": false
     }
@@ -689,6 +726,7 @@
   "web_accessible_resources": [
     {
       "resources": [
+        "assets/fonts/InterVariable.woff2",
         "ui/shadow.css",
         "print-berkas-klaim.html",
         "printBerkasKlaim.js",

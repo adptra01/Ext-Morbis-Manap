@@ -28,6 +28,7 @@ const SLUGS = [
   'farmasi-umum',
   'farmasi-preop',
   'farmasi-postop',
+  'farmasi-test',
 ] as const;
 const DETAIL_URL = 'http://localhost/inventory/resep/penerimaan/detail';
 
@@ -168,7 +169,7 @@ describe('farmasiMarks DOM — mount & dropdown', () => {
     expect(css).toContain('position:fixed');
   });
 
-  it('klik tombol membuka popover berisi 6 opsi', async () => {
+  it('klik tombol membuka popover berisi 7 opsi', async () => {
     const btn = await bootFeature();
     btn.click();
     const pop = document.getElementById('ext-farmasi-mark-popover') as HTMLElement;
@@ -211,6 +212,23 @@ describe('farmasiMarks DOM — tandai eksklusif & toggle off', () => {
     const outbox = await import('../../src/features/shared/markOutbox.js');
     await vi.waitFor(async () => {
       expect((await outbox.readEntry('farmasi-postop', RESEP))?.marked).toBe(true);
+    });
+  });
+
+  it('pilih TEST: badge & outbox memakai slug farmasi-test', async () => {
+    const btn = await bootFeature();
+    btn.click();
+    popoverItems()[6].click();
+
+    expect(loadMarkMap('farmasi-test')[RESEP]).toBeTruthy();
+    const badge = document.getElementById('ext-farmasi-mark-badge');
+    expect(badge?.textContent).toBe('TEST');
+    expect(badge?.getAttribute('data-ext-farmasi-slug')).toBe('farmasi-test');
+    expect(btn.textContent).toContain('TEST');
+
+    const outbox = await import('../../src/features/shared/markOutbox.js');
+    await vi.waitFor(async () => {
+      expect((await outbox.readEntry('farmasi-test', RESEP))?.marked).toBe(true);
     });
   });
 
@@ -453,17 +471,17 @@ describe('farmasiMarks DOM — Copy Resep', () => {
     await bootCopyPrint();
     await vi.waitFor(() => expect(copyBadgeText()).toBe('PRB'));
 
-    // Pusat otoritatif: keenam slug sukses tanpa mark → cermin basi harus hilang.
+    // Pusat otoritatif: ketujuh slug sukses tanpa mark → cermin basi harus hilang.
     releaseCentral();
     await vi.waitFor(() => expect(document.querySelector('.ext-farmasi-mark-wrap')).toBeNull());
-    // 6 kali: satu per slug pada resolusi pusat setelah releaseCentral.
-    expect(centralFetch).toHaveBeenCalledTimes(6);
+    // 7 kali: satu per slug pada resolusi pusat setelah releaseCentral.
+    expect(centralFetch).toHaveBeenCalledTimes(7);
   });
 
   it('beforeprint memasang mark lokal yang baru ditambahkan', async () => {
     await bootCopyPrint();
     // Resolver pusat (offline) selesai = modul benar-benar sudah start.
-    await vi.waitFor(() => expect(offlineFetch.mock.calls.length).toBeGreaterThanOrEqual(6));
+    await vi.waitFor(() => expect(offlineFetch.mock.calls.length).toBeGreaterThanOrEqual(7));
     expect(copyBadgeText()).toBe('');
 
     setMark('farmasi-iter1', COPY, window.localStorage, Date.now(), false);
@@ -474,9 +492,93 @@ describe('farmasiMarks DOM — Copy Resep', () => {
 
   it('tanpa mark lokal maupun pusat → tidak ada badge (halaman identik)', async () => {
     await bootCopyPrint();
-    await vi.waitFor(() => expect(offlineFetch.mock.calls.length).toBeGreaterThanOrEqual(6));
+    await vi.waitFor(() => expect(offlineFetch.mock.calls.length).toBeGreaterThanOrEqual(7));
     await new Promise((r) => setTimeout(r, 0));
     expect(document.querySelector('.ext-farmasi-mark-wrap')).toBeNull();
+  });
+
+  it('salinan resep: rebuild format global (header + kartu pasien/dokter + obat)', async () => {
+    document.body.innerHTML =
+      '<div class="halaman">' +
+      '<center>SALINAN RESEP</center>' +
+      '<div class="head-nota"><table>' +
+      '<tr><td>No. Resep</td><td>: R2612-0096</td></tr>' +
+      '<tr><td>No. RM</td><td>: 00006616</td></tr>' +
+      '<tr><td>Unit Asal</td><td>: KLINIK JANTUNG</td></tr>' +
+      '<tr><td>Nama Pasien</td><td>: PASIEN UJI</td></tr>' +
+      '<tr><td>Jenis Kelamin</td><td>: Perempuan</td></tr>' +
+      '<tr><td>Nama Dokter</td><td>: dr. Uji</td></tr>' +
+      '<tr><td>SIP</td><td>: SIP1</td></tr>' +
+      '<tr><td>Penjamin</td><td>: BPJS Kesehatan</td></tr>' +
+      '<tr><td>Diagnosa</td><td>: Rheumatic heart disease</td></tr>' +
+      '<tr><td>No.SEP</td><td>: 0082R0031</td></tr>' +
+      '<tr><td>No.Kartu</td><td>: 0000160339893</td></tr>' +
+      '<tr><td>Tanggal lahir</td><td>: 15/05/1974</td></tr>' +
+      '</table></div>' +
+      '<div class="head-nota"><table>' +
+      '<tr><td>R/1</td><td>Lansoprazol Kapsul 30 mg Kapsul Jml. 7</td><td></td></tr>' +
+      '<tr><td></td><td></td><td></td></tr>' +
+      '<tr><td></td><td>1x1 pagi AC</td><td></td></tr>' +
+      '<tr><td></td><td></td><td></td></tr>' +
+      '<tr><td>R/2</td><td>Furosemid Tablet 40 mg Tablet Jml. 7</td><td></td></tr>' +
+      '<tr><td></td><td>jika sesak AC pagi</td><td></td></tr>' +
+      '</table></div>' +
+      '<div class="display-blok footer">Pcc</div>' +
+      '</div>';
+    vi.stubGlobal('fetch', async () => ({ ok: false, status: 404, json: async () => ({}) }));
+    setUrl('http://localhost/inventory/print/cetak-resep?id_resep=244889');
+    vi.resetModules();
+    await import('../../src/features/farmasiMarks.js');
+
+    await vi.waitFor(
+      () => {
+        expect(document.querySelector('.halaman .t-head')).not.toBeNull();
+      },
+      { timeout: 3000, interval: 50 },
+    );
+    const host = document.querySelector('.halaman');
+    expect(host?.firstElementChild?.classList.contains('t-head')).toBe(true);
+    expect(document.querySelector('.t-antrian')).not.toBeNull();
+    expect(host?.getAttribute('ext-salinan-proc')).toBe('1');
+    // Kartu pasien/dokter format resep asli: pasien (P), dokter+unit, SEP/kartu/tgl lahir.
+    const leftCard = document.querySelector('.tm-card--left')?.textContent ?? '';
+    expect(leftCard).toContain('PASIEN UJI (P)');
+    expect(leftCard).toContain('0082R0031');
+    expect(leftCard).toContain('0000160339893');
+    expect(leftCard).toContain('15/05/1974');
+    expect(leftCard).toContain('Rheumatic heart disease');
+    const rightCard = document.querySelector('.tm-card--right')?.textContent ?? '';
+    expect(rightCard).toContain('dr. Uji');
+    expect(rightCard).toContain('KLINIK JANTUNG');
+    // Obat dirender format global (bukan tabel native).
+    const medsText = document.querySelector('.t-meds')?.textContent ?? '';
+    expect(document.querySelectorAll('.t-meds .med')).toHaveLength(2);
+    expect(medsText).toContain('Lansoprazol Kapsul 30 mg Kapsul, Jml: 7');
+    expect(medsText).toContain('1x1 pagi AC');
+  });
+
+  it('salinan resep tanpa obat terpars → header saja, body native utuh', async () => {
+    document.body.innerHTML =
+      '<div class="halaman">' +
+      '<center>SALINAN RESEP</center>' +
+      '<div class="head-nota"><table>' +
+      '<tr><td>Nama Pasien</td><td>: PASIEN UJI</td></tr>' +
+      '</table></div>' +
+      '</div>';
+    vi.stubGlobal('fetch', async () => ({ ok: false, status: 404, json: async () => ({}) }));
+    setUrl('http://localhost/inventory/print/cetak-resep?id_resep=244889');
+    vi.resetModules();
+    await import('../../src/features/farmasiMarks.js');
+
+    await vi.waitFor(
+      () => {
+        expect(document.querySelector('.halaman .t-head')).not.toBeNull();
+      },
+      { timeout: 3000, interval: 50 },
+    );
+    expect(document.querySelector('center')?.textContent).toBe('SALINAN RESEP');
+    expect(document.querySelector('.halaman')?.textContent).toContain('PASIEN UJI');
+    expect(document.querySelector('.t-meds')).toBeNull();
   });
 
   it('struktur native dikenali → rebuild format global (header + obat dedupe)', async () => {

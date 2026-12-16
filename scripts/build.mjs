@@ -33,6 +33,7 @@ async function copyStaticFiles() {
     { src: 'icons/rsud-logo-48.png', dest: 'icons/rsud-logo-48.png' },
     { src: 'icons/rsud-logo-128.png', dest: 'icons/rsud-logo-128.png' },
     { src: 'rules/rules.json', dest: 'rules/rules.json' },
+    { src: 'assets/fonts/InterVariable.woff2', dest: 'assets/fonts/InterVariable.woff2' },
   ];
 
   for (const file of filesToCopy) {
@@ -83,6 +84,7 @@ async function compileFeatureFiles() {
     'penerimaanExport.ts',
     'cancelButton.ts',
     'penjualanResepAntrian.ts',
+    'telaahResepPrint.ts',
     'randomKodeGenerator.ts',
     'paLabPrint.ts',
     'resepAsliPrint.ts',
@@ -101,6 +103,7 @@ async function compileFeatureFiles() {
     'cpptReader.ts',
     'farmasiMarks.ts',
     'fetchWatchdog.ts',
+    'fontInterGlobal.ts',
   ];
 
   for (const relativePath of tsFiles) {

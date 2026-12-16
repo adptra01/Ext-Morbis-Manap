@@ -35,6 +35,7 @@ var __morbis_feature = (() => {
     fetchPasienInfo: () => fetchPasienInfo,
     isCopyResepPrintPage: () => isCopyResepPrintPage,
     isFarmasiSlug: () => isFarmasiSlug,
+    isSalinanResepPrintPage: () => isSalinanResepPrintPage,
     labelForSlug: () => labelForSlug,
     makePasienInfoCacheEntry: () => makePasienInfoCacheEntry,
     nextActiveSlug: () => nextActiveSlug,
@@ -42,6 +43,7 @@ var __morbis_feature = (() => {
     outboxStatusFromEntries: () => outboxStatusFromEntries,
     outboxStatusTitle: () => outboxStatusTitle,
     parseCopyResepId: () => parseCopyResepId,
+    parseSalinanResepId: () => parseSalinanResepId,
     pickResepId: () => pickResepId,
     resolveDropdownDirection: () => resolveDropdownDirection,
     settledOutboxStatus: () => settledOutboxStatus,
@@ -629,7 +631,8 @@ var __morbis_feature = (() => {
     "farmasi-iter2",
     "farmasi-umum",
     "farmasi-preop",
-    "farmasi-postop"
+    "farmasi-postop",
+    "farmasi-test"
   ];
   var FARMASI_MARK_LABELS = {
     "farmasi-prb": "PRB",
@@ -637,7 +640,8 @@ var __morbis_feature = (() => {
     "farmasi-iter2": "ITER 2X",
     "farmasi-umum": "UMUM",
     "farmasi-preop": "PRE-OP",
-    "farmasi-postop": "POST OP"
+    "farmasi-postop": "POST OP",
+    "farmasi-test": "TEST"
   };
   function farmasiMarkPath(slug, action) {
     return "/api/farmasi/mark/" + encodeURIComponent(slug) + "/" + action;
@@ -1130,6 +1134,18 @@ var __morbis_feature = (() => {
       return "";
     }
   }
+  function isSalinanResepPrintPage(pathname) {
+    const p = pathname.replace(/\/+$/, "");
+    return p === "/inventory/print/cetak-resep" || p.endsWith("/inventory/print/cetak-resep");
+  }
+  function parseSalinanResepId(search) {
+    try {
+      const params = new URLSearchParams(search);
+      return (params.get("id_resep") || params.get("id") || params.get("penjualan") || "").trim();
+    } catch {
+      return "";
+    }
+  }
   var ROW_ID = "ext-farmasi-mark-row";
   var BTN_ID = "ext-farmasi-mark-btn";
   var POP_ID = "ext-farmasi-mark-popover";
@@ -1327,7 +1343,7 @@ var __morbis_feature = (() => {
     if (btn.className !== wantClass) btn.className = wantClass;
     btn.setAttribute("aria-expanded", isPopoverOpen() ? "true" : "false");
     syncOutboxAttr(btn);
-    const baseTitle = active ? `Ditandai ${FARMASI_LABELS[active]} \u2014 klik untuk mengganti/batalkan` : "Tandai farmasi: PRB / Iter 1x / Iter 2x / Umum / Pre-Op / Post Op";
+    const baseTitle = active ? `Ditandai ${FARMASI_LABELS[active]} \u2014 klik untuk mengganti/batalkan` : "Tandai farmasi: PRB / Iter 1x / Iter 2x / Umum / Pre-Op / Post Op / TEST";
     const extraTitle = outboxStatusTitle(outboxStatus);
     const title = extraTitle ? `${baseTitle} \u2014 ${extraTitle}` : baseTitle;
     if (btn.title !== title) btn.title = title;
@@ -1829,9 +1845,9 @@ var __morbis_feature = (() => {
     const patientRows = [
       ["Pasien", pasienJK, ""],
       ["No. RM", getMeta("No. RM"), ""],
-      ["No. SEP", noSep || getMeta("No. SEP") || getMeta("No SEP") || "-", ""],
-      ["No. Kartu", getMeta("No. Kartu") || "-", ""],
-      ["Tgl. Lahir", getMeta("Tanggal Lahir") || getMeta("Tgl. Lahir/Umur") || "-", ""],
+      ["No. SEP", noSep || getMeta("No. SEP") || getMeta("No SEP") || getMeta("No.SEP") || "-", ""],
+      ["No. Kartu", getMeta("No. Kartu") || getMeta("No.Kartu") || "-", ""],
+      ["Tgl. Lahir", getMeta("Tanggal Lahir") || getMeta("Tanggal lahir") || getMeta("Tgl. Lahir/Umur") || "-", ""],
       ["Alergi & BB", alergiBB, ""],
       ["Alamat", getMeta("Alamat") || "-", "long"]
     ];
@@ -2025,6 +2041,13 @@ var __morbis_feature = (() => {
       if (/^R\/\d+$/i.test(c0)) {
         flush();
         pending = { no: c0, name: "", jml: "", aturan: "" };
+        const mjSame = c1.match(/^(.*?)\s*Jml\.?\s*:?\s*(.+)$/i);
+        if (mjSame) {
+          pending.name = mjSame[1].trim();
+          pending.jml = mjSame[2].trim();
+        } else if (c1) {
+          pending.name = c1;
+        }
         return;
       }
       if (!pending || !c1) return;
@@ -2211,6 +2234,94 @@ var __morbis_feature = (() => {
     }).catch(() => void 0);
     return true;
   }
+  function runSalinanPrint() {
+    const gen = runGen;
+    let resepId = "";
+    try {
+      resepId = parseSalinanResepId(typeof location !== "undefined" ? location.search : "");
+    } catch {
+    }
+    if (!resepId) return;
+    let host = null;
+    try {
+      host = document.querySelector(".halaman") || document.querySelector(".page") || document.body || null;
+    } catch {
+    }
+    if (!host || host.getAttribute("ext-salinan-proc")) return;
+    host.setAttribute("ext-salinan-proc", "1");
+    let parsed = null;
+    try {
+      if (host.classList.contains("halaman")) parsed = parseCopyPage(host);
+    } catch {
+      parsed = null;
+    }
+    if (parsed && parsed.meds.length) {
+      void runCopyPrintRebuild(parsed, resepId, gen).then((ok) => {
+        if (!ok && started && gen === runGen) runSalinanHeaderOnly(resepId, gen);
+      }).catch(() => {
+        if (started && gen === runGen) runSalinanHeaderOnly(resepId, gen);
+      });
+      return;
+    }
+    runSalinanHeaderOnly(resepId, gen);
+  }
+  function runSalinanHeaderOnly(resepId, gen) {
+    const hostNow = () => {
+      try {
+        return document.querySelector(".halaman") || document.querySelector(".page") || document.body || null;
+      } catch {
+        return null;
+      }
+    };
+    const host = hostNow();
+    if (!host) return;
+    const idResepInput = host.querySelector('#id_resep, input[name="id_resep"]');
+    const markIds = normalizeResepPrintIds([resepId, idResepInput?.value?.trim() ?? ""]);
+    const markLabelPromise = startResepPrintMarkLabel(markIds);
+    const kop = host.querySelector(".kop") || host.querySelector("#head-cetak-logo");
+    let logoSrc = "/assets/images/logo/Kota Jambi.png";
+    let hospitalName = "RSUD H. ABDUL MANAP";
+    let subHtml = "Jl. Sk. Rd. Syahbudin, Mayang Mangurai, Alam Barajo, Kota Jambi<br/>Telp: (0741) 5910190";
+    if (kop) {
+      const img = kop.querySelector("img") || document.querySelector("#logo img");
+      logoSrc = img?.getAttribute("src") || logoSrc;
+      const namaEl = kop.querySelector(".nama") || kop.querySelector("b");
+      hospitalName = (namaEl ? resepPrintTxt(namaEl) : "") || hospitalName;
+      const alamatLines = Array.from(kop.querySelectorAll(".alamat")).map((el2) => resepPrintTxt(el2)).filter(Boolean);
+      if (alamatLines.length) subHtml = alamatLines.map(copyEsc).join("<br/>");
+    }
+    const tmp = document.createElement("div");
+    tmp.innerHTML = buildResepPrintHeader({ logoSrc, hospitalName, subHtml });
+    const headerEl = tmp.firstElementChild;
+    if (!headerEl) return;
+    if (kop) kop.replaceWith(headerEl);
+    else host.prepend(headerEl);
+    installResepPrintFormatStyle();
+    attachResepQueueNumber(host, resepId);
+    const anchor = headerEl.nextElementSibling;
+    const installBadge = (label) => {
+      if (!started || gen !== runGen) return;
+      try {
+        if (label) installFarmasiMarkPrintBadge(host, label, anchor);
+        else removeFarmasiMarkPrintBadge(host);
+      } catch {
+      }
+    };
+    void markLabelPromise.then(installBadge).catch(() => void 0);
+    void startResepPrintMarkLabel(markIds, 8e3).then(installBadge).catch(() => void 0);
+    const onBeforePrint = () => {
+      if (!started || gen !== runGen) return;
+      try {
+        installBadge(resolveFarmasiMarkLabelForIds(markIds));
+      } catch {
+      }
+    };
+    try {
+      window.addEventListener("beforeprint", onBeforePrint);
+      copyPrintBeforePrint = onBeforePrint;
+    } catch {
+    }
+  }
   function runCopyPrint() {
     const gen = runGen;
     let resepId = "";
@@ -2297,6 +2408,10 @@ var __morbis_feature = (() => {
     const gen = ++runGen;
     try {
       const pathname = typeof location !== "undefined" ? location.pathname : "";
+      if (isSalinanResepPrintPage(pathname)) {
+        runSalinanPrint();
+        return;
+      }
       if (isCopyResepPrintPage(pathname)) {
         runCopyPrint();
         return;
@@ -2403,8 +2518,8 @@ var __morbis_feature = (() => {
   if (typeof g.featureModules !== "undefined") {
     g.featureModules["farmasiMarks"] = {
       id: "farmasiMarks",
-      name: "Mark Farmasi (PRB/Iter/Umum/Pre-Op/Post Op)",
-      description: "Tandai resep PRB / Iter 1x / Iter 2x / Umum / Pre-Op / Post Op di detail/edit resep (badge merah + drop cetak), sinkron lintas-PC",
+      name: "Mark Farmasi (PRB/Iter/Umum/Pre-Op/Post Op/Test)",
+      description: "Tandai resep PRB / Iter 1x / Iter 2x / Umum / Pre-Op / Post Op / TEST di detail/edit resep (badge merah + drop cetak), sinkron lintas-PC",
       match: {
         oneOf: [
           { pathname: "/inventory/resep/penerimaan/detail" },
@@ -2412,7 +2527,8 @@ var __morbis_feature = (() => {
           { pathname: "/inventory/penjualan-resep-edit/detail" },
           { prefix: "/inventory/penjualan-resep-edit/detail" },
           { pathname: "/all-cetak/resep/cetak-copy-resep" },
-          { prefix: "/all-cetak/resep/cetak-copy-resep" }
+          { prefix: "/all-cetak/resep/cetak-copy-resep" },
+          { pathname: "/inventory/print/cetak-resep" }
         ]
       },
       run: () => start()

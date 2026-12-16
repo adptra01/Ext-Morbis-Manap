@@ -2,7 +2,7 @@
  * farmasiMarks — "Tandai Farmasi" di halaman detail/edit resep
  * (/inventory/resep/penerimaan/detail & /inventory/penjualan-resep-edit/detail).
  *
- * Satu tombol dropdown (PRB / Iter 1x / Iter 2x / Umum / Pre-Op / Post Op) yang
+ * Satu tombol dropdown (PRB / Iter 1x / Iter 2x / Umum / Pre-Op / Post Op / TEST) yang
  * eksklusif: memilih satu menghapus mark lain, klik opsi aktif = batal tandai. Terpilih tampil
  * sebagai badge merah di anak pertama #ext-antrian-bar (bar penjualanResepAntrian
  * di-render ulang via innerHTML, jadi badge dipulihkan MutationObserver yang
@@ -319,6 +319,25 @@ export function parseCopyResepId(search: string): string {
   }
 }
 
+/**
+ * Halaman salinan resep MORBIS (/inventory/print/cetak-resep?id_resep=...).
+ * BUKAN cetak-resep-asli (resepAsliPrint) dan bukan copy resep all-cetak.
+ */
+export function isSalinanResepPrintPage(pathname: string): boolean {
+  const p = pathname.replace(/\/+$/, '');
+  return p === '/inventory/print/cetak-resep' || p.endsWith('/inventory/print/cetak-resep');
+}
+
+/** ID_RESEP dari query halaman salinan resep (`?id_resep=<ID_RESEP>`). */
+export function parseSalinanResepId(search: string): string {
+  try {
+    const params = new URLSearchParams(search);
+    return (params.get('id_resep') || params.get('id') || params.get('penjualan') || '').trim();
+  } catch {
+    return '';
+  }
+}
+
 /* ── DOM / state ─────────────────────────────────────────────────────────── */
 
 const ROW_ID = 'ext-farmasi-mark-row';
@@ -559,7 +578,7 @@ function paintButton(active: FarmasiSlug | null): void {
   syncOutboxAttr(btn);
   const baseTitle = active
     ? `Ditandai ${FARMASI_LABELS[active]} — klik untuk mengganti/batalkan`
-    : 'Tandai farmasi: PRB / Iter 1x / Iter 2x / Umum / Pre-Op / Post Op';
+    : 'Tandai farmasi: PRB / Iter 1x / Iter 2x / Umum / Pre-Op / Post Op / TEST';
   const extraTitle = outboxStatusTitle(outboxStatus);
   const title = extraTitle ? `${baseTitle} — ${extraTitle}` : baseTitle;
   if (btn.title !== title) btn.title = title;
@@ -1244,9 +1263,13 @@ function copyBuildRows(
   const patientRows: CopyPrintRow[] = [
     ['Pasien', pasienJK, ''],
     ['No. RM', getMeta('No. RM'), ''],
-    ['No. SEP', noSep || getMeta('No. SEP') || getMeta('No SEP') || '-', ''],
-    ['No. Kartu', getMeta('No. Kartu') || '-', ''],
-    ['Tgl. Lahir', getMeta('Tanggal Lahir') || getMeta('Tgl. Lahir/Umur') || '-', ''],
+    ['No. SEP', noSep || getMeta('No. SEP') || getMeta('No SEP') || getMeta('No.SEP') || '-', ''],
+    ['No. Kartu', getMeta('No. Kartu') || getMeta('No.Kartu') || '-', ''],
+    [
+      'Tgl. Lahir',
+      getMeta('Tanggal Lahir') || getMeta('Tanggal lahir') || getMeta('Tgl. Lahir/Umur') || '-',
+      '',
+    ],
     ['Alergi & BB', alergiBB, ''],
     ['Alamat', getMeta('Alamat') || '-', 'long'],
   ];
@@ -1599,6 +1622,14 @@ function parseCopyPage(host: Element): CopyParsedPage {
     if (/^R\/\d+$/i.test(c0)) {
       flush();
       pending = { no: c0, name: '', jml: '', aturan: '' };
+      // Salinan native: nama+Jml sebaris dengan R/n (copy native: baris berikut).
+      const mjSame = c1.match(/^(.*?)\s*Jml\.?\s*:?\s*(.+)$/i);
+      if (mjSame) {
+        pending.name = mjSame[1].trim();
+        pending.jml = mjSame[2].trim();
+      } else if (c1) {
+        pending.name = c1;
+      }
       return;
     }
     if (!pending || !c1) return;
@@ -1836,6 +1867,131 @@ async function runCopyPrintRebuild(
   return true;
 }
 
+/**
+ * Cabang halaman salinan resep: coba rebuild format global seperti copy
+ * resep (header + kartu pasien/dokter + obat global, mengikuti format
+ * resep asli); bila struktur tak dikenali → header global saja di atas
+ * body native yang utuh.
+ */
+function runSalinanPrint(): void {
+  const gen = runGen;
+  let resepId = '';
+  try {
+    resepId = parseSalinanResepId(typeof location !== 'undefined' ? location.search : '');
+  } catch {
+    /* location tak terbaca — resepId tetap kosong */
+  }
+  if (!resepId) return;
+  let host: Element | null = null;
+  try {
+    host =
+      document.querySelector('.halaman') ||
+      document.querySelector('.page') ||
+      document.body ||
+      null;
+  } catch {
+    /* query tak terbaca — host tetap null */
+  }
+  if (!host || host.getAttribute('ext-salinan-proc')) return;
+  host.setAttribute('ext-salinan-proc', '1');
+
+  let parsed: CopyParsedPage | null = null;
+  try {
+    if (host.classList.contains('halaman')) parsed = parseCopyPage(host);
+  } catch {
+    parsed = null;
+  }
+  if (parsed && parsed.meds.length) {
+    void runCopyPrintRebuild(parsed, resepId, gen)
+      .then((ok) => {
+        if (!ok && started && gen === runGen) runSalinanHeaderOnly(resepId, gen);
+      })
+      .catch(() => {
+        if (started && gen === runGen) runSalinanHeaderOnly(resepId, gen);
+      });
+    return;
+  }
+  runSalinanHeaderOnly(resepId, gen);
+}
+
+/** Header global saja di atas body native salinan (fallback rebuild). */
+function runSalinanHeaderOnly(resepId: string, gen: number): void {
+  const hostNow = (): Element | null => {
+    try {
+      return (
+        document.querySelector('.halaman') ||
+        document.querySelector('.page') ||
+        document.body ||
+        null
+      );
+    } catch {
+      return null;
+    }
+  };
+  const host = hostNow();
+  if (!host) return;
+
+  const idResepInput = host.querySelector<HTMLInputElement>('#id_resep, input[name="id_resep"]');
+  const markIds = normalizeResepPrintIds([resepId, idResepInput?.value?.trim() ?? '']);
+  const markLabelPromise = startResepPrintMarkLabel(markIds);
+
+  // Data kop native bila ada (salinan native tak punya kop → default global).
+  const kop = host.querySelector('.kop') || host.querySelector('#head-cetak-logo');
+  let logoSrc = '/assets/images/logo/Kota Jambi.png';
+  let hospitalName = 'RSUD H. ABDUL MANAP';
+  let subHtml =
+    'Jl. Sk. Rd. Syahbudin, Mayang Mangurai, Alam Barajo, Kota Jambi<br/>Telp: (0741) 5910190';
+  if (kop) {
+    const img = kop.querySelector('img') || document.querySelector('#logo img');
+    logoSrc = img?.getAttribute('src') || logoSrc;
+    const namaEl = kop.querySelector('.nama') || kop.querySelector('b');
+    hospitalName = (namaEl ? resepPrintTxt(namaEl) : '') || hospitalName;
+    const alamatLines = Array.from(kop.querySelectorAll('.alamat'))
+      .map((el) => resepPrintTxt(el))
+      .filter(Boolean);
+    if (alamatLines.length) subHtml = alamatLines.map(copyEsc).join('<br/>');
+  }
+
+  const tmp = document.createElement('div');
+  tmp.innerHTML = buildResepPrintHeader({ logoSrc, hospitalName, subHtml });
+  const headerEl = tmp.firstElementChild;
+  if (!headerEl) return;
+  if (kop) kop.replaceWith(headerEl);
+  else host.prepend(headerEl);
+
+  installResepPrintFormatStyle();
+  attachResepQueueNumber(host, resepId);
+
+  const anchor = headerEl.nextElementSibling;
+  const installBadge = (label: string): void => {
+    if (!started || gen !== runGen) return;
+    try {
+      if (label) installFarmasiMarkPrintBadge(host, label, anchor);
+      else removeFarmasiMarkPrintBadge(host);
+    } catch {
+      /* abaikan — halaman tanpa badge lebih baik daripada error */
+    }
+  };
+  void markLabelPromise.then(installBadge).catch(() => undefined);
+  void startResepPrintMarkLabel(markIds, 8000)
+    .then(installBadge)
+    .catch(() => undefined);
+  const onBeforePrint = (): void => {
+    if (!started || gen !== runGen) return;
+    try {
+      installBadge(resolveFarmasiMarkLabelForIds(markIds));
+    } catch {
+      /* abaikan — badge yang sudah ada tetap terpakai */
+    }
+  };
+  try {
+    window.addEventListener('beforeprint', onBeforePrint);
+    copyPrintBeforePrint = onBeforePrint;
+  } catch {
+    /* window stub tanpa addEventListener */
+  }
+}
+
 /** Cabang copy/salinan: coba rebuild format global; gagal → badge lama. */
 function runCopyPrint(): void {
   const gen = runGen;
@@ -1954,9 +2110,13 @@ function start(): void {
   started = true;
   const gen = ++runGen;
 
-  // Cabang khusus halaman cetak copy resep: badge saja, tanpa UI dropdown.
+  // Cabang khusus halaman cetak copy resep & salinan resep: tanpa UI dropdown.
   try {
     const pathname = typeof location !== 'undefined' ? location.pathname : '';
+    if (isSalinanResepPrintPage(pathname)) {
+      runSalinanPrint();
+      return;
+    }
     if (isCopyResepPrintPage(pathname)) {
       runCopyPrint();
       return;
@@ -2086,9 +2246,9 @@ function stop(): void {
 if (typeof g.featureModules !== 'undefined') {
   g.featureModules['farmasiMarks'] = {
     id: 'farmasiMarks',
-    name: 'Mark Farmasi (PRB/Iter/Umum/Pre-Op/Post Op)',
+    name: 'Mark Farmasi (PRB/Iter/Umum/Pre-Op/Post Op/Test)',
     description:
-      'Tandai resep PRB / Iter 1x / Iter 2x / Umum / Pre-Op / Post Op di detail/edit resep (badge merah + drop cetak), sinkron lintas-PC',
+      'Tandai resep PRB / Iter 1x / Iter 2x / Umum / Pre-Op / Post Op / TEST di detail/edit resep (badge merah + drop cetak), sinkron lintas-PC',
     match: {
       oneOf: [
         { pathname: '/inventory/resep/penerimaan/detail' },
@@ -2097,6 +2257,7 @@ if (typeof g.featureModules !== 'undefined') {
         { prefix: '/inventory/penjualan-resep-edit/detail' },
         { pathname: '/all-cetak/resep/cetak-copy-resep' },
         { prefix: '/all-cetak/resep/cetak-copy-resep' },
+        { pathname: '/inventory/print/cetak-resep' },
       ],
     },
     run: () => start(),

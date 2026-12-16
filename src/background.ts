@@ -195,6 +195,13 @@ const DEFAULT_CONFIG: ExtensionConfig = {
       description:
         'Batalkan request menggantung + tutup modal loading macet (infrastruktur, aman dimatikan)',
     },
+    fontInterGlobal: {
+      enabled: true,
+      allowedRoles: ['casemix', 'kasir', 'dokter', 'apotek', 'admin', 'labor', 'pendaftaran'],
+      name: 'Font Global Inter',
+      description:
+        'Font Inter global + klik logo ke / + label sub-menu navigasi dibuat bold agar jelas',
+    },
     laporanLinks: {
       enabled: true,
       allowedRoles: ['casemix', 'admin'],
@@ -336,6 +343,13 @@ const DEFAULT_CONFIG: ExtensionConfig = {
       name: 'Tombol Batal (Lab & Radiologi)',
       description: 'Tambahkan tombol Batal pada tab Sudah Diinput di Lab dan Radiologi',
     },
+    telaahResep: {
+      enabled: true,
+      allowedRoles: ['admin', 'apotek'],
+      name: 'UI Telaah Resep (Cetak)',
+      description:
+        'Header global resep farmasi di halaman cetak telaah resep (body mengikuti format asli server)',
+    },
     billingEditTools: {
       enabled: true,
       allowedRoles: ['casemix', 'kasir', 'admin'],
@@ -387,9 +401,9 @@ const DEFAULT_CONFIG: ExtensionConfig = {
     farmasiMarks: {
       enabled: true,
       allowedRoles: ['apotek', 'admin'],
-      name: 'Mark Farmasi (PRB/Iter/Umum/Pre-Op/Post Op)',
+      name: 'Mark Farmasi (PRB/Iter/Umum/Pre-Op/Post Op/Test)',
       description:
-        'Tandai resep PRB / Iter 1x / Iter 2x / Umum / Pre-Op / Post Op di detail/edit resep: badge merah di nomor antrian + label merah di cetakan, sinkron lintas-PC',
+        'Tandai resep PRB / Iter 1x / Iter 2x / Umum / Pre-Op / Post Op / TEST di detail/edit resep: badge merah di nomor antrian + label merah di cetakan, sinkron lintas-PC',
     },
     detailKunjungan: {
       enabled: true,

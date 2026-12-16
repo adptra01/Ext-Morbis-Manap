@@ -189,6 +189,10 @@ var META = {
 		category: "mklaim",
 		urlPatterns: []
 	},
+	fontInterGlobal: {
+		category: "mklaim",
+		urlPatterns: []
+	},
 	resumeValidator: {
 		category: "rmresep",
 		urlPatterns: KLAIM_DETAIL
@@ -224,6 +228,10 @@ var META = {
 			"/admisi/pelaksanaan-operasi",
 			"/admisi/detail-rawat-inap"
 		]
+	},
+	telaahResep: {
+		category: "rmresep",
+		urlPatterns: RESEP
 	},
 	resepAsli: {
 		category: "rmresep",

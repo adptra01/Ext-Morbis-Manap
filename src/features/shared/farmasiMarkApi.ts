@@ -3,7 +3,7 @@
  *
  * Kontrak dengan markOutbox/markOutboxFlush:
  * - Slug mark farmasi: 'farmasi-prb' | 'farmasi-iter1' | 'farmasi-iter2' |
- *   'farmasi-umum' | 'farmasi-preop' | 'farmasi-postop'.
+ *   'farmasi-umum' | 'farmasi-preop' | 'farmasi-postop' | 'farmasi-test'.
  * - id entry outbox = resep_id.
  * - Bentuk request toggle SAMA dengan markToggleRequest di markApi.ts
  *   (`{ path, body }` sinkron) supaya flush cukup memilih endpoint tanpa
@@ -17,7 +17,7 @@
 import { getJson } from './casemixApi.js';
 
 // Urutan = prioritas tie-break label cetak bila markedAt sama: PRB tertinggi,
-// POST OP terendah. Server (FarmasiMark::JENIS) memakai urutan yang sama.
+// TEST terendah. Server (FarmasiMark::JENIS) memakai urutan yang sama.
 export const FARMASI_MARK_SLUGS = [
   'farmasi-prb',
   'farmasi-iter1',
@@ -25,6 +25,7 @@ export const FARMASI_MARK_SLUGS = [
   'farmasi-umum',
   'farmasi-preop',
   'farmasi-postop',
+  'farmasi-test',
 ] as const;
 
 export type FarmasiMarkSlug = (typeof FARMASI_MARK_SLUGS)[number];
@@ -41,6 +42,7 @@ export const FARMASI_MARK_LABELS: Record<FarmasiMarkSlug, string> = {
   'farmasi-umum': 'UMUM',
   'farmasi-preop': 'PRE-OP',
   'farmasi-postop': 'POST OP',
+  'farmasi-test': 'TEST',
 };
 
 export type FarmasiMarkAction = 'toggle' | 'list' | 'export';
