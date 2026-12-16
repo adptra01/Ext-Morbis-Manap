@@ -695,7 +695,7 @@ var __morbis_feature = (() => {
   async function tickPoll() {
     if (dead || !started) return;
     if (document.hidden) {
-      schedulePoll(ANTLR_POLL_INTERVAL_MS);
+      schedulePoll(ANTRL_POLL_INTERVAL_MS);
       return;
     }
     let ok;
@@ -707,10 +707,10 @@ var __morbis_feature = (() => {
     if (dead || !started) return;
     if (ok) {
       pollFailures = 0;
-      schedulePoll(ANTLR_POLL_INTERVAL_MS);
+      schedulePoll(ANTRL_POLL_INTERVAL_MS);
     } else {
       pollFailures++;
-      const base = Math.min(6e4, ANTLR_POLL_INTERVAL_MS * 2 ** pollFailures);
+      const base = Math.min(6e4, ANTRL_POLL_INTERVAL_MS * 2 ** pollFailures);
       schedulePoll(base + Math.floor(Math.random() * 1e3));
     }
   }

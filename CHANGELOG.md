@@ -15,10 +15,12 @@
 
 ### 🐛 fix
 
+- **telaah** — samakan tampilan telaah resep mengikuti resep asli (`4f48315`)
 - **farmasi** — perbaiki template CSS rusak yang melempar ReferenceError saat mount (`d33edc4`)
 
 ### 🧹 chore
 
+- rebuild dist manifest 1.5.376 (`ffc830d`)
 - rebuild dist manifest 1.5.374 (`73cc587`)
 
 ## 2026-12-14
@@ -2585,4 +2587,4 @@
 
 - first commit (`a943d05`)
 
-<!-- changelog-upto: 73cc5878db0dfbb3ab3079be86dffa953406faef -->
+<!-- changelog-upto: ffc830dc84bbfe0bef7e523c1221b6c8505fcb3b -->

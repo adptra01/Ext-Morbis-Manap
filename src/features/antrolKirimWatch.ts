@@ -500,7 +500,7 @@ function schedulePoll(delayMs: number): void {
 async function tickPoll(): Promise<void> {
   if (dead || !started) return;
   if (document.hidden) {
-    schedulePoll(ANTLR_POLL_INTERVAL_MS);
+    schedulePoll(ANTRL_POLL_INTERVAL_MS);
     return;
   }
   let ok: boolean;
@@ -512,10 +512,10 @@ async function tickPoll(): Promise<void> {
   if (dead || !started) return;
   if (ok) {
     pollFailures = 0;
-    schedulePoll(ANTLR_POLL_INTERVAL_MS);
+    schedulePoll(ANTRL_POLL_INTERVAL_MS);
   } else {
     pollFailures++;
-    const base = Math.min(60000, ANTLR_POLL_INTERVAL_MS * 2 ** pollFailures);
+    const base = Math.min(60000, ANTRL_POLL_INTERVAL_MS * 2 ** pollFailures);
     schedulePoll(base + Math.floor(Math.random() * 1000));
   }
 }

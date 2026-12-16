@@ -37,6 +37,7 @@
     "src/features/sidepanel/**/*.tsx",
     "src/features/shared/*.ts",
     "src/features/farmasiMarks.ts",
+    "src/features/antrolKirimWatch.ts",
     "src/features/resumeValidator.ts",
     "src/features/fixJasaPelayanan.ts",
     "src/features/filterPersistence.ts",
