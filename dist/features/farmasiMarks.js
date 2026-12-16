@@ -1840,7 +1840,11 @@ var __morbis_feature = (() => {
       ["SIP", getMeta("SIP") || getMeta("SIP Dokter") || "-", ""],
       ["No Resep", getMeta("No. Resep") || getMeta("No Resep") || "-", ""],
       ["Ruangan", ruangVal || "-", ""],
-      ["Tanggal", getMeta("Tanggal") || getMeta("Tanggal & Jam") || getMeta("Tanggal Resep") || "-", ""],
+      [
+        "Tanggal",
+        getMeta("Tanggal") || getMeta("Tanggal & Jam") || getMeta("Tanggal Resep") || "-",
+        ""
+      ],
       ["Penjamin", getMeta("Penjamin") || "-", ""]
     ];
     const diagValues = [
@@ -2045,9 +2049,12 @@ var __morbis_feature = (() => {
   async function fetchCopyDetailData(resepId) {
     const out = { noSep: "", catatan: "", diagnosisUtama: [], diagnosisSekunder: [] };
     try {
-      const resp = await fetch("/inventory/resep/penerimaan/detail?id=" + encodeURIComponent(resepId), {
-        credentials: "include"
-      });
+      const resp = await fetch(
+        "/inventory/resep/penerimaan/detail?id=" + encodeURIComponent(resepId),
+        {
+          credentials: "include"
+        }
+      );
       if (resp.ok) {
         const html = await resp.text();
         const doc = new DOMParser().parseFromString(html, "text/html");

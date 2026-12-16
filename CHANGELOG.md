@@ -9,13 +9,17 @@
 
 ## 2026-12-16
 
+### ✨ feat
+
+- **farmasi** — format global resep (header/obat/antrian/mark) + rebuild copy resep (`6226782`)
+
 ### 🐛 fix
 
-- **antrol** — perbaiki typo ANTLR_POLL_INTERVAL_MS dan typecheck file watch (`eebb4dc`)
+- **antrol** — perbaiki typo ANTLR_POLL_INTERVAL_MS dan typecheck file watch (`00f46ed`)
 
 ### 🧹 chore
 
-- hapus fitur print telaah resep di penerimaan resep (`0f04270`)
+- hapus fitur print telaah resep di penerimaan resep (`9ae2cb4`)
 
 ## 2026-12-15
 
@@ -2597,4 +2601,4 @@
 
 - first commit (`a943d05`)
 
-<!-- changelog-upto: 0f04270f3608a46aca78725e7dbacfd3e844d74b -->
+<!-- changelog-upto: 6226782d7b29d87c2853123f41f4a3d4a096141f -->
