@@ -1,6 +1,6 @@
 /**
  * farmasiPrintMark — label mark farmasi (PRB / ITER 1X / ITER 2X / UMUM / PRE-OP / POST OP) untuk
- * dokumen cetak yang digenerate Ext (Cetak Resep Asli & Telaah Resep).
+ * dokumen cetak yang digenerate Ext (Cetak Resep Asli).
  *
  * Kontrak data (Unit U1 `farmasiMarks`): mark disimpan via helper generik
  * `markStorage` dengan slug bersama (rumah tunggal: `shared/farmasiMarkApi`)

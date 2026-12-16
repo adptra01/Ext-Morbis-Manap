@@ -225,10 +225,6 @@ var META = {
 			"/admisi/detail-rawat-inap"
 		]
 	},
-	telaahResep: {
-		category: "rmresep",
-		urlPatterns: RESEP
-	},
 	resepAsli: {
 		category: "rmresep",
 		urlPatterns: RESEP

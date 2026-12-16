@@ -83,7 +83,6 @@ async function compileFeatureFiles() {
     'penerimaanExport.ts',
     'cancelButton.ts',
     'penjualanResepAntrian.ts',
-    'telaahResepPrint.ts',
     'randomKodeGenerator.ts',
     'paLabPrint.ts',
     'resepAsliPrint.ts',

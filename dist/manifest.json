@@ -545,33 +545,6 @@
     },
     {
       "matches": [
-        "http://103.147.236.140/inventory/print/telaah-resep-manap*",
-        "http://103.147.236.138/inventory/print/telaah-resep-manap*",
-        "http://192.168.8.4/inventory/print/telaah-resep-manap*",
-        "http://dev.rsudkotajambi.id/inventory/print/telaah-resep-manap*"
-      ],
-      "js": [
-        "core.js",
-        "init.js"
-      ],
-      "run_at": "document_end"
-    },
-    {
-      "matches": [
-        "http://103.147.236.140/inventory/print/telaah-resep-manap*",
-        "http://103.147.236.138/inventory/print/telaah-resep-manap*",
-        "http://192.168.8.4/inventory/print/telaah-resep-manap*",
-        "http://dev.rsudkotajambi.id/inventory/print/telaah-resep-manap*"
-      ],
-      "js": [
-        "features/telaahResepPrint.js"
-      ],
-      "run_at": "document_idle",
-      "world": "MAIN",
-      "all_frames": false
-    },
-    {
-      "matches": [
         "http://103.147.236.140/admisi/data-layanan*",
         "http://103.147.236.140/laboratorium/data-pemeriksaan-lab*",
         "http://103.147.236.138/admisi/data-layanan*",

@@ -506,10 +506,6 @@ var META = {
 			"/admisi/detail-rawat-inap"
 		]
 	},
-	telaahResep: {
-		category: "rmresep",
-		urlPatterns: RESEP
-	},
 	resepAsli: {
 		category: "rmresep",
 		urlPatterns: RESEP
@@ -2081,12 +2077,6 @@ var FALLBACK_FEATURES = [
 		name: "Cetak Rapi M-KLAIM",
 		desc: "Cetak section M-KLAIM detail ke format A4 profesional",
 		roles: ["casemix", "admin"]
-	},
-	{
-		key: "telaahResep",
-		name: "UI Telaah Resep (Cetak)",
-		desc: "Kustomisasi tampilan cetak Telaah Resep (portrait Envelope #10, info pasien/dokter)",
-		roles: ["admin", "apotek"]
 	},
 	{
 		key: "billingEditTools",

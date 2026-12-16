@@ -4183,7 +4183,7 @@ ${kop(m.code)}
    ditimpa di sini supaya margin semua halaman dossier konsisten. */
 @media print{body{background:#fff;padding:0}.bpjs-sep-sheet{width:100%;padding:0}}
 @media screen{body{background:#e5e7eb;padding:20px}.bpjs-sep-sheet{box-shadow:0 1px 4px rgba(0,0,0,.15)}}
-/* Telaah (RM.07) \u2014 grid 2 kolom ala telaahResepPrint.ts */
+/* Telaah (RM.07) \u2014 grid 2 kolom ala cetak resep */
 .t-main{display:grid;grid-template-columns:62% 38%;gap:8px;align-items:start}
 .t-left,.t-right{display:flex;flex-direction:column;gap:5px;min-width:0}
 .tm-card{padding:2px 0 4px;margin-bottom:4px;border-bottom:.5pt solid #333}

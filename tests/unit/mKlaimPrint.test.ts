@@ -306,7 +306,7 @@ describe('mKlaimPrint — replikasi Section RM.00', () => {
     expect(src).toContain('return buildResumeSection(sections);');
   });
 
-  it('RM.07 (Telaah): format telaahResepPrint tanpa data hardcoded', () => {
+  it('RM.07 (Telaah): format cetak resep tanpa data hardcoded', () => {
     const tel = src.slice(
       src.indexOf('function buildTelaahSection'),
       src.indexOf('function buildRadiologiSection'),
@@ -322,7 +322,7 @@ describe('mKlaimPrint — replikasi Section RM.00', () => {
     ]) {
       expect(tel).toContain(marker);
     }
-    // Grid 2 kolom ala telaahResepPrint + data pasien/dokter lengkap via pick().
+    // Grid 2 kolom ala cetak resep + data pasien/dokter lengkap via pick().
     expect(tel).toContain('<div class="t-main">');
     expect(tel).toContain('class="tm-card tm-card--small tm-card--left"');
     expect(tel).toContain('class="tm-card tm-card--right"');

@@ -94,7 +94,7 @@ Klik opsi popover
 
 ### Cetak
 
-- **Resep asli** (`src/features/resepAsliPrint.ts`) dan **telaah resep** (`src/features/telaahResepPrint.ts`): label lokal dibaca instan; bila lokal kosong atau semua hit hanya cermin, resolver pusat multi-id berjalan paralel sejak awal `apply()` dengan batas 3 dtk. Badge dipasang setelah header; safety-net 8 dtk menambah/menghapus badge bila jawaban pusat datang terlambat, dan `beforeprint` membaca lokal sinkron lalu memasang atau melepas badge agar cetak tidak pernah menunggu jaringan. Tanpa mark → tidak ada elemen tambahan, HTML cetak identik seperti sebelumnya. Bila satu resep ter-mark di beberapa slug, entri `markedAt` terbaru menang; seri → prioritas PRB > Iter 1x > Iter 2x (`farmasiPrintMark.ts`).
+- **Resep asli** (`src/features/resepAsliPrint.ts`): label lokal dibaca instan; bila lokal kosong atau semua hit hanya cermin, resolver pusat multi-id berjalan paralel sejak awal `apply()` dengan batas 3 dtk. Badge dipasang setelah header; safety-net 8 dtk menambah/menghapus badge bila jawaban pusat datang terlambat, dan `beforeprint` membaca lokal sinkron lalu memasang atau melepas badge agar cetak tidak pernah menunggu jaringan. Tanpa mark → tidak ada elemen tambahan, HTML cetak identik seperti sebelumnya. Bila satu resep ter-mark di beberapa slug, entri `markedAt` terbaru menang; seri → prioritas PRB > Iter 1x > Iter 2x (`farmasiPrintMark.ts`).
 - **Copy resep** (dokumen native MORBIS): badge merah disisipkan `farmasiPrintMark` ke root `.halaman` (fallback `body`) — lokal instan, lalu pusat multi-id 3 dtk; `beforeprint` menegaskan label lokal terbaru dan badge cermin yang sudah tidak ada di pusat dilepas.
 
 ## Opsi Konfigurasi
@@ -145,17 +145,17 @@ Ekstensi hanya menyimpan sisi klien; kebenaran pusat ada di repo server reports-
 
 ## File Terkait
 
-| File                                                    | Peran                                                                                                                                                                             |
-| ------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/features/farmasiMarks.ts`                          | Engine: mount dropdown, pilih eksklusif/toggle-off, badge, observer, drop cetak copy resep                                                                                        |
-| `src/features/shared/farmasiMarkApi.ts`                 | Rumah tunggal slug/label + path + `fetchFarmasiMarkBatch` + `fetchFarmasiMarkMapForIds` + `farmasiMarkToggleRequest`                                                              |
-| `src/features/shared/farmasiPrintMark.ts`               | Resolver label cetak lokal/pusat (`resolveFarmasiMarkLabelForPrint`) + pasang/lepas badge (`installFarmasiMarkPrintBadge`/`removeFarmasiMarkPrintBadge`) + `farmasiMarkPrintHtml` |
-| `src/features/shared/markStorage.ts`                    | Storage lokal per slug + tombstone unmark + resolusi lokal/pusat                                                                                                                  |
-| `src/features/shared/markOutbox.ts`                     | Antrean tulis durable di `chrome.storage.local` (enqueue/ack/fail/backoff/retry/updateInfo)                                                                                       |
-| `src/features/shared/markOutboxFlush.ts`                | Pengirim antrean di SW; routing endpoint farmasi-* vs casemix                                                                                                                     |
-| `src/features/resepAsliPrint.ts`, `telaahResepPrint.ts` | Cetak resep asli & telaah: label lokal instan, pusat multi-id, safety-net & `beforeprint`                                                                                         |
-| `src/background.ts`                                     | Config `farmasiMarks` (apotek/admin), handler `MARKS_FLUSH`, alarm flush                                                                                                          |
-| `src/features/shared/featureGate.ts`                    | Gerbang toggle/role untuk file fitur yang di-load manifest                                                                                                                        |
+| File                                      | Peran                                                                                                                                                                             |
+| ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/features/farmasiMarks.ts`            | Engine: mount dropdown, pilih eksklusif/toggle-off, badge, observer, drop cetak copy resep                                                                                        |
+| `src/features/shared/farmasiMarkApi.ts`   | Rumah tunggal slug/label + path + `fetchFarmasiMarkBatch` + `fetchFarmasiMarkMapForIds` + `farmasiMarkToggleRequest`                                                              |
+| `src/features/shared/farmasiPrintMark.ts` | Resolver label cetak lokal/pusat (`resolveFarmasiMarkLabelForPrint`) + pasang/lepas badge (`installFarmasiMarkPrintBadge`/`removeFarmasiMarkPrintBadge`) + `farmasiMarkPrintHtml` |
+| `src/features/shared/markStorage.ts`      | Storage lokal per slug + tombstone unmark + resolusi lokal/pusat                                                                                                                  |
+| `src/features/shared/markOutbox.ts`       | Antrean tulis durable di `chrome.storage.local` (enqueue/ack/fail/backoff/retry/updateInfo)                                                                                       |
+| `src/features/shared/markOutboxFlush.ts`  | Pengirim antrean di SW; routing endpoint farmasi-* vs casemix                                                                                                                     |
+| `src/features/resepAsliPrint.ts`          | Cetak resep asli: label lokal instan, pusat multi-id, safety-net & `beforeprint`                                                                                                  |
+| `src/background.ts`                       | Config `farmasiMarks` (apotek/admin), handler `MARKS_FLUSH`, alarm flush                                                                                                          |
+| `src/features/shared/featureGate.ts`      | Gerbang toggle/role untuk file fitur yang di-load manifest                                                                                                                        |
 
 ## Test Terkait
 

@@ -26,7 +26,7 @@ export const CENTRAL_TIMEOUT_MS = 25000;
  *  halaman — key override bisa ditulis JS apapun di origin itu).
  *  Nilai di luar daftar → diabaikan, pakai fallback. Cakupan allowlist
  *  ini HANYA jalur casemix/resume (resolveCasemixBase); pembaca
- *  farmasi (farmasiQueueSync, telaahResepPrint) TIDAK diubah agar alur
+ *  farmasi (farmasiQueueSync, resepAsliPrint) TIDAK diubah agar alur
  *  farmasi yang sudah berjalan + tes lintas env tidak terganggu. */
 const CASEMIX_ALLOWED_HOSTS = ['dev.rsudkotajambi.id', '103.147.236.138', 'localhost', '127.0.0.1'];
 const CASEMIX_ALLOWED_SUFFIX = '.rsudkotajambi.id';

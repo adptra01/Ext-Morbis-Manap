@@ -185,13 +185,6 @@ async function initExtension(): Promise<void> {
     );
   }
 
-  const trCfg = cfg?.features?.telaahResep;
-  if (trCfg?.enabled && window.ExtensionCore.isFeatureAllowed('telaahResep')) {
-    document.documentElement.setAttribute('data-ext-telaah', '1');
-  } else {
-    document.documentElement.removeAttribute('data-ext-telaah');
-  }
-
   const paCfg = cfg?.features?.paLabPrint;
   if (paCfg?.enabled && window.ExtensionCore.isFeatureAllowed('paLabPrint')) {
     document.documentElement.setAttribute('data-ext-pa-print', '1');

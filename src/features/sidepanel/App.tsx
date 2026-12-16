@@ -186,12 +186,6 @@ const FALLBACK_FEATURES: FeatureConfig[] = [
     roles: ['casemix', 'admin'],
   },
   {
-    key: 'telaahResep',
-    name: 'UI Telaah Resep (Cetak)',
-    desc: 'Kustomisasi tampilan cetak Telaah Resep (portrait Envelope #10, info pasien/dokter)',
-    roles: ['admin', 'apotek'],
-  },
-  {
     key: 'billingEditTools',
     name: 'Batal Verif & Edit Billing',
     desc: 'Batal verif, edit billing & verifikasi ulang langsung dari detail M-KLAIM',

@@ -60,7 +60,7 @@ whenFeatureEnabled('paLabPrint', function () {
    * "hasil_cetak_sama_v2" (A4 card putih, Roboto 9pt, kop flex, info
    * pasien grid 2 kolom, section underline, TTD kanan 300px).
    *
-   * Pola telaahResepPrint: EKSTRAK data dari DOM asli → REBUILD body
+   * Pola cetak resep: EKSTRAK data dari DOM asli → REBUILD body
    * memakai struktur/class prioritas → inject CSS prioritas VERBATIM.
    * Karena struktur DOM = struktur prioritas, styling dijamin identik.
    *

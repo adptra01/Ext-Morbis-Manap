@@ -1739,7 +1739,7 @@ ${table(
 }
 
 /** SECTION RM.07 — FORMULIR TELAAH RESEP, OBAT & EDUKASI FARMASI.
- *  Mengikuti format src/features/telaahResepPrint.ts (metadata 2 kolom,
+ *  Mengikuti format cetak resep src/features/resepAsliPrint.ts (metadata 2 kolom,
  *  daftar obat, tabel admin, checklist telaah, perubahan resep, paraf).
  *  Data diambil dari section hasil scrape — bukan hardcoded. */
 function buildTelaahSection(sections: Section[]): string {
@@ -1900,7 +1900,7 @@ function buildTelaahSection(sections: Section[]): string {
     '<tr><td>Paraf Pasien/Keluarga</td><td style="height:30px">&nbsp;</td></tr>' +
     '</tbody></table>';
 
-  // Baris metadata ala telaahResepPrint: label kiri + titik dua, nilai kanan.
+  // Baris metadata ala cetak resep: label kiri + titik dua, nilai kanan.
   const tm = (label: string, value: string, long = false): string =>
     `<div class="tm-row${long ? ' long' : ''}"><span class="tm-label">${esc(label)}:</span>` +
     `<span class="tm-val">${value && value.trim() && value !== '-' ? esc(value) : '-'}</span></div>`;
@@ -5236,7 +5236,7 @@ ${kop(m.code)}
    ditimpa di sini supaya margin semua halaman dossier konsisten. */
 @media print{body{background:#fff;padding:0}.bpjs-sep-sheet{width:100%;padding:0}}
 @media screen{body{background:#e5e7eb;padding:20px}.bpjs-sep-sheet{box-shadow:0 1px 4px rgba(0,0,0,.15)}}
-/* Telaah (RM.07) — grid 2 kolom ala telaahResepPrint.ts */
+/* Telaah (RM.07) — grid 2 kolom ala cetak resep */
 .t-main{display:grid;grid-template-columns:62% 38%;gap:8px;align-items:start}
 .t-left,.t-right{display:flex;flex-direction:column;gap:5px;min-width:0}
 .tm-card{padding:2px 0 4px;margin-bottom:4px;border-bottom:.5pt solid #333}
