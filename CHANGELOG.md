@@ -7,6 +7,16 @@
 
 ---
 
+## 2026-12-16
+
+### 🐛 fix
+
+- **antrol** — perbaiki typo ANTLR_POLL_INTERVAL_MS dan typecheck file watch (`eebb4dc`)
+
+### 🧹 chore
+
+- hapus fitur print telaah resep di penerimaan resep (`0f04270`)
+
 ## 2026-12-15
 
 ### ✨ feat
@@ -2587,4 +2597,4 @@
 
 - first commit (`a943d05`)
 
-<!-- changelog-upto: ffc830dc84bbfe0bef7e523c1221b6c8505fcb3b -->
+<!-- changelog-upto: 0f04270f3608a46aca78725e7dbacfd3e844d74b -->

@@ -553,6 +553,128 @@ var __morbis_feature = (() => {
     return true;
   }
 
+  // src/features/shared/resepPrintFormat.ts
+  function resepFormatEsc(s) {
+    return String(s ?? "").replace(
+      /[&<>"']/g,
+      (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]
+    );
+  }
+  function formatResepAntrian(v) {
+    return v ? resepFormatEsc(v.replace(/^(.*?)(\d+)$/, "$1\n$2")) : "-";
+  }
+  function buildResepPrintHeader(header) {
+    return '<header class="t-head"><img class="t-logo" alt="Logo" src="' + resepFormatEsc(header.logoSrc) + '"/><div class="t-bhead"><h1 class="t-hname">' + resepFormatEsc(header.hospitalName) + "</h1>" + (header.subHtml ? '<div class="t-hsub">' + header.subHtml + "</div>" : "") + '</div><div class="t-antrian">' + formatResepAntrian("") + "</div></header>";
+  }
+  function attachResepQueueNumber(page, resepId) {
+    if (!resepId) return;
+    void (async () => {
+      try {
+        let base = "http://dev.rsudkotajambi.id/rs";
+        try {
+          const ov = localStorage.getItem("ext-farmasi-app-base");
+          if (ov && /^https?:\/\//.test(ov)) base = ov.replace(/\/+$/, "");
+        } catch {
+        }
+        const resp = await fetch(base + "/api/queue/lookup?resep_id=" + encodeURIComponent(resepId), {
+          cache: "no-store",
+          credentials: "omit",
+          signal: AbortSignal.timeout(8e3)
+        });
+        if (!resp.ok) return;
+        const j = await resp.json();
+        if (j?.ok && j?.found && j?.queue?.queue_number) {
+          const el = page.querySelector(".t-antrian");
+          if (el && el.isConnected) {
+            el.textContent = j.queue.queue_number.replace(/^(.*?)(\d+)$/, "$1\n$2");
+          }
+        }
+      } catch {
+      }
+    })();
+  }
+  function buildResepMedListHtml(meds) {
+    const esc = resepFormatEsc;
+    return meds.map((m) => {
+      if (m.subMeds && m.subMeds.length) {
+        const lines = m.subMeds.map((s, i) => {
+          const jml2 = s.jml ? ", Jml: " + esc(s.jml) : "";
+          return '<div class="med-line' + (i > 0 ? " indent" : "") + '">' + (i === 0 ? '<span class="med-no">' + esc(m.no) + "</span> " : "") + '<span class="med-name">' + esc(s.name) + "</span>" + jml2 + "</div>";
+        }).join("");
+        const jadi = m.jml ? '<div class="med-jadiracik">Jml ' + esc(m.jml) + "</div>" : "";
+        const atr2 = m.aturan ? '<div class="med-aturan">' + esc(m.aturan) + "</div>" : "";
+        return '<div class="med">' + lines + jadi + atr2 + "</div>";
+      }
+      const jml = m.jml ? ", Jml: " + esc(m.jml) : "";
+      const atr = m.aturan ? '<div class="med-aturan">' + esc(m.aturan) + "</div>" : "";
+      const raw = m.raw ? ' style="font-family:monospace;font-size:10px;white-space:pre-wrap"' : "";
+      return '<div class="med"><div class="med-line"' + raw + '><span class="med-no">' + esc(m.no) + '</span> <span class="med-name">' + esc(m.name) + "</span>" + jml + "</div>" + atr + "</div>";
+    }).join("");
+  }
+  function normalizeResepPrintIds(ids) {
+    return normalizePrintIds(ids);
+  }
+  function startResepPrintMarkLabel(markIds, timeoutMs = 3e3) {
+    return resolveFarmasiMarkLabelForPrint(markIds, { timeoutMs });
+  }
+  function resepPrintMarkHtml(label) {
+    return farmasiMarkPrintHtml(label);
+  }
+  function wireResepPrintMarkBadge(page, markIds, anchorSelector = ".t-main") {
+    void resolveFarmasiMarkLabelForPrint(markIds, { timeoutMs: 8e3 }).then((label) => {
+      if (label) installFarmasiMarkPrintBadge(page, label, page.querySelector(anchorSelector));
+      else removeFarmasiMarkPrintBadge(page);
+    });
+    window.addEventListener("beforeprint", () => {
+      const label = resolveFarmasiMarkLabelForIds(markIds);
+      if (label) installFarmasiMarkPrintBadge(page, label, page.querySelector(anchorSelector));
+      else removeFarmasiMarkPrintBadge(page);
+    });
+  }
+  function installResepPrintFormatStyle() {
+    const SID = "ext-resep-print-format-style";
+    if (document.getElementById(SID)) return;
+    document.head.appendChild(
+      Object.assign(document.createElement("style"), {
+        id: SID,
+        textContent: [
+          "/* Format resep farmasi global: header + daftar obat */",
+          /* Header */
+          ".t-head{display:flex;align-items:center;padding-bottom:6px;border-bottom:1.5px solid #000;margin-bottom:8px;gap:10px}",
+          ".t-logo{width:50px;height:50px;object-fit:contain;object-position:left top;flex:none}",
+          ".t-bhead{flex:1;font-size:11px;min-width:0}",
+          ".t-hname{font-size:12px;font-weight:800;margin:0 0 2px;letter-spacing:-.01em}",
+          ".t-hsub{line-height:1.2;font-size:10px}",
+          ".t-antrian{flex:none;text-align:right;font-size:36px!important;font-weight:800;color:#198754;letter-spacing:-.02em;font-variant-numeric:tabular-nums;line-height:1;white-space:pre-line;min-width:0;overflow-wrap:anywhere}",
+          /* Daftar obat */
+          ".t-meds{margin-bottom:8px;font-size:11px;min-width:0}",
+          ".med{margin-bottom:6px}",
+          ".med-line{font-size:11px;line-height:1.35;text-align:left}",
+          ".med-line.indent{margin-left:0}",
+          ".med-no{font-weight:400}",
+          ".med-name{font-weight:600}",
+          ".med-jml{white-space:nowrap;font-weight:600;color:#047857}",
+          ".med-aturan{margin-left:0;font-size:10px;color:#374151;margin-top:1px}",
+          ".med-jadiracik{margin-top:3px;padding-top:1px;font-size:11px;font-weight:700}",
+          /* Density compact/ultra — header + daftar obat */
+          ".halaman.compact .t-head{padding-bottom:4px;margin-bottom:6px;gap:8px}",
+          ".halaman.compact .t-logo{width:45px;height:45px}",
+          ".halaman.compact .t-hname{font-size:11px!important}",
+          ".halaman.compact .t-antrian{font-size:30px!important}",
+          ".halaman.compact .t-meds{margin-bottom:4px}",
+          ".halaman.compact .med{margin-bottom:3px}",
+          ".halaman.ultra .t-head{padding-bottom:3px;margin-bottom:4px;gap:6px}",
+          ".halaman.ultra .t-logo{width:40px;height:40px}",
+          ".halaman.ultra .t-hname{font-size:10px!important}",
+          ".halaman.ultra .t-antrian{font-size:26px!important}",
+          ".halaman.ultra .t-meds{margin-bottom:2px}",
+          ".halaman.ultra .med{margin-bottom:2px}",
+          ".halaman.ultra .med-line{font-size:10px!important}"
+        ].join("\n")
+      })
+    );
+  }
+
   // src/shared/storage.ts
   var STORAGE_KEY2 = "extensionConfig";
   async function getConfig() {
@@ -578,7 +700,6 @@ var __morbis_feature = (() => {
           (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]
         );
       }
-      const formatAntrian = (v) => v ? esc(v.replace(/^(.*?)(\d+)$/, "$1\n$2")) : "-";
       const metaMap = /* @__PURE__ */ new Map();
       page.querySelectorAll("table").forEach((t) => {
         t.querySelectorAll("tr").forEach((tr) => {
@@ -595,8 +716,8 @@ var __morbis_feature = (() => {
       const params = new URLSearchParams(window.location.search);
       const idResepInput = page.querySelector('#id_resep, input[name="id_resep"]');
       const resepId = params.get("id") || params.get("id_resep") || idResepInput?.value?.trim() || "";
-      const markIds = normalizePrintIds([resepId, idResepInput?.value?.trim() ?? ""]);
-      const markLabelPromise = resolveFarmasiMarkLabelForPrint(markIds, { timeoutMs: 3e3 });
+      const markIds = normalizeResepPrintIds([resepId, idResepInput?.value?.trim() ?? ""]);
+      const markLabelPromise = startResepPrintMarkLabel(markIds);
       let noSep = "";
       let catatan = "";
       let diagnosisUtama = [];
@@ -805,21 +926,7 @@ var __morbis_feature = (() => {
           });
         }
       }
-      const medListHtml = meds.map((m) => {
-        if (m.subMeds && m.subMeds.length) {
-          const lines = m.subMeds.map((s, i) => {
-            const jml2 = s.jml ? ", Jml: " + esc(s.jml) : "";
-            return '<div class="med-line' + (i > 0 ? " indent" : "") + '">' + (i === 0 ? '<span class="med-no">' + esc(m.no) + "</span> " : "") + '<span class="med-name">' + esc(s.name) + "</span>" + jml2 + "</div>";
-          }).join("");
-          const jadi = m.jml ? '<div class="med-jadiracik">Jml ' + esc(m.jml) + "</div>" : "";
-          const atr2 = m.aturan ? '<div class="med-aturan">' + esc(m.aturan) + "</div>" : "";
-          return '<div class="med">' + lines + jadi + atr2 + "</div>";
-        }
-        const jml = m.jml ? ", Jml: " + esc(m.jml) : "";
-        const atr = m.aturan ? '<div class="med-aturan">' + esc(m.aturan) + "</div>" : "";
-        const raw = m.raw ? ' style="font-family:monospace;font-size:10px;white-space:pre-wrap"' : "";
-        return '<div class="med"><div class="med-line"' + raw + '><span class="med-no">' + esc(m.no) + '</span> <span class="med-name">' + esc(m.name) + "</span>" + jml + "</div>" + atr + "</div>";
-      }).join("");
+      const medListHtml = buildResepMedListHtml(meds);
       const chkForm = page.querySelector("#form_checklist_telaah_resep");
       const readCheck = (title) => {
         const rows = [];
@@ -876,34 +983,14 @@ var __morbis_feature = (() => {
       const adminHtml = '<table class="t-admin"><thead><tr>' + adminHeads.map((h) => '<th class="c">' + esc(h) + "</th>").join("") + "</tr></thead><tbody><tr>" + Array.from({ length: adminCols }).map(() => '<td class="blk"></td>').join("") + "</tr></tbody></table>";
       const lampiranHtml = '<table class="t-admin t-lampiran"><thead><tr><th class="c third">Srt. Rujuk Balik</th><th class="c third">Surat Iter</th><th class="c third">Hasil Lab</th></tr></thead><tbody><tr><td class="blk"></td><td class="blk"></td><td class="blk"></td></tr></tbody></table>';
       const bawahHtml = '<table class="t-check"><thead><tr><th class="c" colspan="2">Perubahan resep</th></tr><tr><th class="c half">Tertulis</th><th class="c half">Menjadi</th></tr></thead><tbody><tr><td class="blk4"></td><td class="blk4"></td></tr><tr><td class="c">Apoteker</td><td class="c">Disetujui Dokter</td></tr><tr><td class="blk4"></td><td class="blk4"></td></tr><tr><td class="c" colspan="2">Waktu Tunggu</td></tr><tr><td class="third">Masuk</td><td></td></tr><tr><td>Diserahkan</td><td></td></tr><tr><td class="twothird">Paraf Pasien/Keluarga</td><td class="blk3"></td></tr></tbody></table>';
-      const farmasiMarkHtml = farmasiMarkPrintHtml(await markLabelPromise);
-      const html = '<header class="t-head"><img class="t-logo" alt="Logo" src="' + esc("/assets/images/logo/Kota Jambi.png") + '"/><div class="t-bhead"><h1 class="t-hname">RSUD H. ABDUL MANAP</h1><div class="t-hsub">Jl. Sk. Rd. Syahbudin, Mayang Mangurai, Alam Barajo, Kota Jambi<br/>Telp: (0741) 5910190</div></div><div class="t-antrian">' + formatAntrian("") + "</div></header>" + farmasiMarkHtml + '<main class="t-main"><section class="t-left">' + patientMetaHtml + '<div class="t-meds">' + medListHtml + "</div>" + (catatan.trim() !== "" ? '<div class="t-catatan"><div class="t-catatan-title">Catatan</div><div class="t-catatan-body">' + esc(catatan).split("\n").map((l) => l.trim()).filter(Boolean).join("<br/>") + "</div></div>" : "") + adminHtml + lampiranHtml + '</section><section class="t-right">' + doctorMetaHtml + (telaahResep.length ? checkTable("Telaah Resep", telaahResep) : "") + (telaahObat.length ? checkTable("Telaah Obat", telaahObat) : "") + bawahHtml + '</section></main><footer class="t-footer">' + esc(footerText) + '</footer><div class="t-print no-print"><button type="button" class="t-btn" onclick="window.print()">Cetak</button></div>';
+      const farmasiMarkHtml = resepPrintMarkHtml(await markLabelPromise);
+      const html = buildResepPrintHeader({
+        logoSrc: "/assets/images/logo/Kota Jambi.png",
+        hospitalName: "RSUD H. ABDUL MANAP",
+        subHtml: "Jl. Sk. Rd. Syahbudin, Mayang Mangurai, Alam Barajo, Kota Jambi<br/>Telp: (0741) 5910190"
+      }) + farmasiMarkHtml + '<main class="t-main"><section class="t-left">' + patientMetaHtml + '<div class="t-meds">' + medListHtml + "</div>" + (catatan.trim() !== "" ? '<div class="t-catatan"><div class="t-catatan-title">Catatan</div><div class="t-catatan-body">' + esc(catatan).split("\n").map((l) => l.trim()).filter(Boolean).join("<br/>") + "</div></div>" : "") + adminHtml + lampiranHtml + '</section><section class="t-right">' + doctorMetaHtml + (telaahResep.length ? checkTable("Telaah Resep", telaahResep) : "") + (telaahObat.length ? checkTable("Telaah Obat", telaahObat) : "") + bawahHtml + '</section></main><footer class="t-footer">' + esc(footerText) + '</footer><div class="t-print no-print"><button type="button" class="t-btn" onclick="window.print()">Cetak</button></div>';
       page.innerHTML = html;
-      if (resepId) {
-        void (async () => {
-          try {
-            let base = "http://dev.rsudkotajambi.id/rs";
-            try {
-              const ov = localStorage.getItem("ext-farmasi-app-base");
-              if (ov && /^https?:\/\//.test(ov)) base = ov.replace(/\/+$/, "");
-            } catch {
-            }
-            const resp = await fetch(
-              base + "/api/queue/lookup?resep_id=" + encodeURIComponent(resepId),
-              { cache: "no-store", credentials: "omit", signal: AbortSignal.timeout(8e3) }
-            );
-            if (!resp.ok) return;
-            const j = await resp.json();
-            if (j?.ok && j?.found && j?.queue?.queue_number) {
-              const el = page.querySelector(".t-antrian");
-              if (el && el.isConnected) {
-                el.textContent = j.queue.queue_number.replace(/^(.*?)(\d+)$/, "$1\n$2");
-              }
-            }
-          } catch {
-          }
-        })();
-      }
+      attachResepQueueNumber(page, resepId);
       const TARGET = 866;
       const settle = () => {
         page.classList.remove("compact", "ultra");
@@ -919,6 +1006,7 @@ var __morbis_feature = (() => {
       settle();
       setTimeout(settle, 400);
       setTimeout(settle, 1500);
+      installResepPrintFormatStyle();
       const SID = "ext-resepAsli-style";
       if (!document.getElementById(SID)) {
         document.head.appendChild(
@@ -931,13 +1019,7 @@ var __morbis_feature = (() => {
               "@page{size:105mm 241mm;margin:0}",
               ".halaman *{box-sizing:border-box;font-size:11px!important}",
               ".halaman{font-family:Arial,Helvetica,sans-serif;font-size:11px;line-height:1.25;color:#000;background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}",
-              /* Header */
-              ".t-head{display:flex;align-items:center;padding-bottom:6px;border-bottom:1.5px solid #000;margin-bottom:8px;gap:10px}",
-              ".t-logo{width:50px;height:50px;object-fit:contain;object-position:left top;flex:none}",
-              ".t-bhead{flex:1;font-size:11px;min-width:0}",
-              ".t-hname{font-size:12px;font-weight:800;margin:0 0 2px;letter-spacing:-.01em}",
-              ".t-hsub{line-height:1.2;font-size:10px}",
-              ".t-antrian{flex:none;text-align:right;font-size:36px!important;font-weight:800;color:#198754;letter-spacing:-.02em;font-variant-numeric:tabular-nums;line-height:1;white-space:pre-line;min-width:0;overflow-wrap:anywhere}",
+              /* Header & obat: CSS global dari shared/resepPrintFormat */
               /* Metadata cards */
               ".tm-card{background:#fff;padding:2px 0 4px;margin-bottom:4px;font-size:11px;border-bottom:0.5pt solid #333}",
               ".tm-card--small .tm-label{font-size:9px!important}",
@@ -954,16 +1036,7 @@ var __morbis_feature = (() => {
               ".t-main{display:grid;grid-template-columns:62% 38%;gap:6px;align-items:start}",
               ".t-left,.t-right{display:flex;flex-direction:column;gap:5px;min-width:0}",
               ".t-right .t-check{margin-bottom:0}",
-              ".t-meds{margin-bottom:8px;font-size:11px;min-width:0}",
-              /* Med list */
-              ".med{margin-bottom:6px}",
-              ".med-line{font-size:11px;line-height:1.35;text-align:left}",
-              ".med-line.indent{margin-left:0}",
-              ".med-no{font-weight:400}",
-              ".med-name{font-weight:600}",
-              ".med-jml{white-space:nowrap;font-weight:600;color:#047857}",
-              ".med-aturan{margin-left:0;font-size:10px;color:#374151;margin-top:1px}",
-              ".med-jadiracik{margin-top:3px;padding-top:1px;font-size:11px;font-weight:700}",
+              /* Daftar obat: CSS global dari shared/resepPrintFormat */
               /* Catatan */
               ".t-catatan{margin-bottom:8px;border:1px solid #f87171;border-radius:4px;padding:4px 6px;background:#fef2f2}",
               ".t-catatan-title{font-weight:700;font-size:10px;color:#b91c1c;margin-bottom:2px}",
@@ -992,37 +1065,24 @@ var __morbis_feature = (() => {
               ".t-btn:hover{background:#f9fafb}",
               ".no-print{display:none}",
               "@media print{.no-print{display:none!important}}",
-              /* ADAPTIVE DENSITY — sama persis dengan telaahResepPrint */
-              ".halaman.compact .t-head{padding-bottom:4px;margin-bottom:6px;gap:8px}",
-              ".halaman.compact .t-logo{width:45px;height:45px}",
-              ".halaman.compact .t-hname{font-size:11px!important}",
-              ".halaman.compact .t-antrian{font-size:30px!important}",
+              /* ADAPTIVE DENSITY */
               ".halaman.compact .tm-card{padding:1px 0 2px;margin-bottom:2px}",
               ".halaman.compact .tm-col{gap:2px}",
               ".halaman.compact .tm-label{font-size:9px!important}",
               ".halaman.compact .tm-val{font-size:10px!important}",
               ".halaman.compact .t-main{gap:4px}",
               ".halaman.compact .t-left,.halaman.compact .t-right{gap:3px}",
-              ".halaman.compact .t-meds{margin-bottom:4px}",
-              ".halaman.compact .med{margin-bottom:3px}",
               ".halaman.compact .blk{height:30px}",
               ".halaman.compact .blk3{min-height:25px}",
               ".halaman.compact .blk4{height:30px}",
               ".halaman.compact .t-lampiran{margin-top:0}",
               ".halaman.compact .t-footer{margin-top:6px}",
-              ".halaman.ultra .t-head{padding-bottom:3px;margin-bottom:4px;gap:6px}",
-              ".halaman.ultra .t-logo{width:40px;height:40px}",
-              ".halaman.ultra .t-hname{font-size:10px!important}",
-              ".halaman.ultra .t-antrian{font-size:26px!important}",
               ".halaman.ultra .tm-card{padding:1px 0;margin-bottom:1px}",
               ".halaman.ultra .tm-col{gap:1px}",
               ".halaman.ultra .tm-label{font-size:8px!important}",
               ".halaman.ultra .tm-val{font-size:9px!important}",
               ".halaman.ultra .t-main{gap:3px}",
               ".halaman.ultra .t-left,.halaman.ultra .t-right{gap:2px}",
-              ".halaman.ultra .t-meds{margin-bottom:2px}",
-              ".halaman.ultra .med{margin-bottom:2px}",
-              ".halaman.ultra .med-line{font-size:10px!important}",
               ".halaman.ultra .blk{height:30px}",
               ".halaman.ultra .blk3{min-height:20px}",
               ".halaman.ultra .blk4{height:30px}",
@@ -1032,15 +1092,7 @@ var __morbis_feature = (() => {
           })
         );
       }
-      void resolveFarmasiMarkLabelForPrint(markIds, { timeoutMs: 8e3 }).then((label) => {
-        if (label) installFarmasiMarkPrintBadge(page, label, page.querySelector(".t-main"));
-        else removeFarmasiMarkPrintBadge(page);
-      });
-      window.addEventListener("beforeprint", () => {
-        const label = resolveFarmasiMarkLabelForIds(markIds);
-        if (label) installFarmasiMarkPrintBadge(page, label, page.querySelector(".t-main"));
-        else removeFarmasiMarkPrintBadge(page);
-      });
+      wireResepPrintMarkBadge(page, markIds);
     }
     apply();
   });

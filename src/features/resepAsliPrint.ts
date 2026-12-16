@@ -1,13 +1,16 @@
 import { whenFeatureEnabled } from './shared/featureGate.js';
 import { isResepAsliAllowed } from './shared/unitGate.js';
 import {
-  farmasiMarkPrintHtml,
-  installFarmasiMarkPrintBadge,
-  normalizePrintIds,
-  removeFarmasiMarkPrintBadge,
-  resolveFarmasiMarkLabelForIds,
-  resolveFarmasiMarkLabelForPrint,
-} from './shared/farmasiPrintMark.js';
+  attachResepQueueNumber,
+  buildResepMedListHtml,
+  buildResepPrintHeader,
+  installResepPrintFormatStyle,
+  normalizeResepPrintIds,
+  resepPrintMarkHtml,
+  startResepPrintMarkLabel,
+  wireResepPrintMarkBadge,
+  type ResepPrintMed,
+} from './shared/resepPrintFormat.js';
 import { getConfig } from '../shared/storage.js';
 whenFeatureEnabled('resepAsli', function () {
   'use strict';
@@ -16,6 +19,9 @@ whenFeatureEnabled('resepAsli', function () {
    * Gate fitur: hanya eksekusi bila fitur 'resepAsli' aktif (di-set oleh
    * init.js di world ISOLATED via data-ext-resepAsli).
    * Halaman target: /inventory/print/cetak-resep-asli?id=<ID> (rawat inap).
+   * Header, daftar obat, antrian, dan mark farmasi memakai format
+   * global `shared/resepPrintFormat` (persis format resep asli);
+   * tabel-tabel lain di bawahnya milik file ini.
    */
   async function apply() {
     const PAGE_GUARD = 'ext-resepAsli-proc';
@@ -42,10 +48,6 @@ whenFeatureEnabled('resepAsli', function () {
           ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] as string,
       );
     }
-
-    // Format nomor antrian header: "T-12" → "T-\n12" (baris kedua besar).
-    const formatAntrian = (v: string): string =>
-      v ? esc(v.replace(/^(.*?)(\d+)$/, '$1\n$2')) : '-';
 
     /** --- ekstraksi metadata dari tabel di halaman cetak --- */
     const metaMap = new Map<string, string>();
@@ -75,8 +77,8 @@ whenFeatureEnabled('resepAsli', function () {
     // Kandidat id mark farmasi (query + input cadangan). Promise dimulai di
     // sini — SEBELUM fetch envelope/detail — supaya jaringan pusat berjalan
     // paralel dengan pengumpulan data cetak.
-    const markIds = normalizePrintIds([resepId, idResepInput?.value?.trim() ?? '']);
-    const markLabelPromise = resolveFarmasiMarkLabelForPrint(markIds, { timeoutMs: 3000 });
+    const markIds = normalizeResepPrintIds([resepId, idResepInput?.value?.trim() ?? '']);
+    const markLabelPromise = startResepPrintMarkLabel(markIds);
 
     let noSep = '';
     let catatan = '';
@@ -284,14 +286,7 @@ whenFeatureEnabled('resepAsli', function () {
       JUMLAH_R_RESEP?: unknown;
     }
 
-    const meds: {
-      no: string;
-      name: string;
-      jml: string;
-      aturan: string;
-      subMeds?: { name: string; jml: string }[];
-      raw?: boolean;
-    }[] = [];
+    const meds: ResepPrintMed[] = [];
 
     // Halaman asli: baris aturan pakai sering berbentuk "- simm" / "- - 1x1 tab" / "- - -".
     const cleanAturan = (v: string): string => v.replace(/^(?:-\s*)+/, '').trim();
@@ -417,52 +412,8 @@ whenFeatureEnabled('resepAsli', function () {
       }
     }
 
-    const medListHtml = meds
-      .map((m) => {
-        if (m.subMeds && m.subMeds.length) {
-          const lines = m.subMeds
-            .map((s, i) => {
-              const jml = s.jml ? ', Jml: ' + esc(s.jml) : '';
-              return (
-                '<div class="med-line' +
-                (i > 0 ? ' indent' : '') +
-                '">' +
-                (i === 0 ? '<span class="med-no">' + esc(m.no) + '</span> ' : '') +
-                '<span class="med-name">' +
-                esc(s.name) +
-                '</span>' +
-                jml +
-                '</div>'
-              );
-            })
-            .join('');
-          const jadi = m.jml ? '<div class="med-jadiracik">Jml ' + esc(m.jml) + '</div>' : '';
-          const atr = m.aturan ? '<div class="med-aturan">' + esc(m.aturan) + '</div>' : '';
-          return '<div class="med">' + lines + jadi + atr + '</div>';
-        }
-        const jml = m.jml ? ', Jml: ' + esc(m.jml) : '';
-        const atr = m.aturan ? '<div class="med-aturan">' + esc(m.aturan) + '</div>' : '';
-        const raw = m.raw
-          ? ' style="font-family:monospace;font-size:10px;white-space:pre-wrap"'
-          : '';
-        return (
-          '<div class="med">' +
-          '<div class="med-line"' +
-          raw +
-          '>' +
-          '<span class="med-no">' +
-          esc(m.no) +
-          '</span> ' +
-          '<span class="med-name">' +
-          esc(m.name) +
-          '</span>' +
-          jml +
-          '</div>' +
-          atr +
-          '</div>'
-        );
-      })
-      .join('');
+    // Daftar obat: render format global (persis format resep asli).
+    const medListHtml = buildResepMedListHtml(meds);
 
     // --- Checklist Telaah Resep & Telaah Obat ---
     const chkForm = page.querySelector<HTMLFormElement>('#form_checklist_telaah_resep');
@@ -558,8 +509,7 @@ whenFeatureEnabled('resepAsli', function () {
         .join('') +
       '</tr></tbody></table>';
 
-    // Grid lampiran 3 kolom: Srt. Rujuk Balik | Surat Iter | Hasil Lab —
-    // sama seperti telaahResepPrint.
+    // Grid lampiran 3 kolom: Srt. Rujuk Balik | Surat Iter | Hasil Lab.
     const lampiranHtml =
       '<table class="t-admin t-lampiran">' +
       '<thead><tr>' +
@@ -590,22 +540,16 @@ whenFeatureEnabled('resepAsli', function () {
     // sesudah header (bukan di dalam .t-antrian: nomor antrian async menimpa
     // textContent elemen itu). Label bisa berasal dari lokal atau pusat
     // (mark buatan PC lain); promise-nya sudah berjalan sejak awal apply().
-    const farmasiMarkHtml = farmasiMarkPrintHtml(await markLabelPromise);
+    const farmasiMarkHtml = resepPrintMarkHtml(await markLabelPromise);
 
     // --- HTML ---
     const html =
-      '<header class="t-head">' +
-      '<img class="t-logo" alt="Logo" src="' +
-      esc('/assets/images/logo/Kota Jambi.png') +
-      '"/>' +
-      '<div class="t-bhead">' +
-      '<h1 class="t-hname">RSUD H. ABDUL MANAP</h1>' +
-      '<div class="t-hsub">Jl. Sk. Rd. Syahbudin, Mayang Mangurai, Alam Barajo, Kota Jambi<br/>Telp: (0741) 5910190</div>' +
-      '</div>' +
-      '<div class="t-antrian">' +
-      formatAntrian('') +
-      '</div>' +
-      '</header>' +
+      buildResepPrintHeader({
+        logoSrc: '/assets/images/logo/Kota Jambi.png',
+        hospitalName: 'RSUD H. ABDUL MANAP',
+        subHtml:
+          'Jl. Sk. Rd. Syahbudin, Mayang Mangurai, Alam Barajo, Kota Jambi<br/>Telp: (0741) 5910190',
+      }) +
       farmasiMarkHtml +
       '<main class="t-main">' +
       '<section class="t-left">' +
@@ -639,34 +583,8 @@ whenFeatureEnabled('resepAsli', function () {
 
     page.innerHTML = html;
 
-    // Non-blocking: fetch nomor antrian
-    if (resepId) {
-      void (async () => {
-        try {
-          let base = 'http://dev.rsudkotajambi.id/rs';
-          try {
-            const ov = localStorage.getItem('ext-farmasi-app-base');
-            if (ov && /^https?:\/\//.test(ov)) base = ov.replace(/\/+$/, '');
-          } catch {
-            /* noop */
-          }
-          const resp = await fetch(
-            base + '/api/queue/lookup?resep_id=' + encodeURIComponent(resepId),
-            { cache: 'no-store', credentials: 'omit', signal: AbortSignal.timeout(8000) },
-          );
-          if (!resp.ok) return;
-          const j = await resp.json();
-          if (j?.ok && j?.found && j?.queue?.queue_number) {
-            const el = page.querySelector<HTMLElement>('.t-antrian');
-            if (el && el.isConnected) {
-              el.textContent = j.queue.queue_number.replace(/^(.*?)(\d+)$/, '$1\n$2');
-            }
-          }
-        } catch {
-          /* noop */
-        }
-      })();
-    }
+    // Non-blocking: fetch nomor antrian (header global)
+    attachResepQueueNumber(page, resepId);
 
     // === ADAPTIVE DENSITY ===
     // Diukur ulang setelah font/gambar/data async siap — sekali ukur terlalu awal
@@ -687,6 +605,9 @@ whenFeatureEnabled('resepAsli', function () {
     setTimeout(settle, 400);
     setTimeout(settle, 1500);
 
+    // CSS format global (header + obat) + CSS body milik file ini.
+    installResepPrintFormatStyle();
+
     // === SELF-CONTAINED CSS ===
     const SID = 'ext-resepAsli-style';
     if (!document.getElementById(SID)) {
@@ -700,13 +621,7 @@ whenFeatureEnabled('resepAsli', function () {
             '@page{size:105mm 241mm;margin:0}',
             '.halaman *{box-sizing:border-box;font-size:11px!important}',
             '.halaman{font-family:Arial,Helvetica,sans-serif;font-size:11px;line-height:1.25;color:#000;background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}',
-            /* Header */
-            '.t-head{display:flex;align-items:center;padding-bottom:6px;border-bottom:1.5px solid #000;margin-bottom:8px;gap:10px}',
-            '.t-logo{width:50px;height:50px;object-fit:contain;object-position:left top;flex:none}',
-            '.t-bhead{flex:1;font-size:11px;min-width:0}',
-            '.t-hname{font-size:12px;font-weight:800;margin:0 0 2px;letter-spacing:-.01em}',
-            '.t-hsub{line-height:1.2;font-size:10px}',
-            '.t-antrian{flex:none;text-align:right;font-size:36px!important;font-weight:800;color:#198754;letter-spacing:-.02em;font-variant-numeric:tabular-nums;line-height:1;white-space:pre-line;min-width:0;overflow-wrap:anywhere}',
+            /* Header & obat: CSS global dari shared/resepPrintFormat */
             /* Metadata cards */
             '.tm-card{background:#fff;padding:2px 0 4px;margin-bottom:4px;font-size:11px;border-bottom:0.5pt solid #333}',
             '.tm-card--small .tm-label{font-size:9px!important}',
@@ -723,16 +638,7 @@ whenFeatureEnabled('resepAsli', function () {
             '.t-main{display:grid;grid-template-columns:62% 38%;gap:6px;align-items:start}',
             '.t-left,.t-right{display:flex;flex-direction:column;gap:5px;min-width:0}',
             '.t-right .t-check{margin-bottom:0}',
-            '.t-meds{margin-bottom:8px;font-size:11px;min-width:0}',
-            /* Med list */
-            '.med{margin-bottom:6px}',
-            '.med-line{font-size:11px;line-height:1.35;text-align:left}',
-            '.med-line.indent{margin-left:0}',
-            '.med-no{font-weight:400}',
-            '.med-name{font-weight:600}',
-            '.med-jml{white-space:nowrap;font-weight:600;color:#047857}',
-            '.med-aturan{margin-left:0;font-size:10px;color:#374151;margin-top:1px}',
-            '.med-jadiracik{margin-top:3px;padding-top:1px;font-size:11px;font-weight:700}',
+            /* Daftar obat: CSS global dari shared/resepPrintFormat */
             /* Catatan */
             '.t-catatan{margin-bottom:8px;border:1px solid #f87171;border-radius:4px;padding:4px 6px;background:#fef2f2}',
             '.t-catatan-title{font-weight:700;font-size:10px;color:#b91c1c;margin-bottom:2px}',
@@ -761,37 +667,24 @@ whenFeatureEnabled('resepAsli', function () {
             '.t-btn:hover{background:#f9fafb}',
             '.no-print{display:none}',
             '@media print{.no-print{display:none!important}}',
-            /* ADAPTIVE DENSITY — sama persis dengan telaahResepPrint */
-            '.halaman.compact .t-head{padding-bottom:4px;margin-bottom:6px;gap:8px}',
-            '.halaman.compact .t-logo{width:45px;height:45px}',
-            '.halaman.compact .t-hname{font-size:11px!important}',
-            '.halaman.compact .t-antrian{font-size:30px!important}',
+            /* ADAPTIVE DENSITY */
             '.halaman.compact .tm-card{padding:1px 0 2px;margin-bottom:2px}',
             '.halaman.compact .tm-col{gap:2px}',
             '.halaman.compact .tm-label{font-size:9px!important}',
             '.halaman.compact .tm-val{font-size:10px!important}',
             '.halaman.compact .t-main{gap:4px}',
             '.halaman.compact .t-left,.halaman.compact .t-right{gap:3px}',
-            '.halaman.compact .t-meds{margin-bottom:4px}',
-            '.halaman.compact .med{margin-bottom:3px}',
             '.halaman.compact .blk{height:30px}',
             '.halaman.compact .blk3{min-height:25px}',
             '.halaman.compact .blk4{height:30px}',
             '.halaman.compact .t-lampiran{margin-top:0}',
             '.halaman.compact .t-footer{margin-top:6px}',
-            '.halaman.ultra .t-head{padding-bottom:3px;margin-bottom:4px;gap:6px}',
-            '.halaman.ultra .t-logo{width:40px;height:40px}',
-            '.halaman.ultra .t-hname{font-size:10px!important}',
-            '.halaman.ultra .t-antrian{font-size:26px!important}',
             '.halaman.ultra .tm-card{padding:1px 0;margin-bottom:1px}',
             '.halaman.ultra .tm-col{gap:1px}',
             '.halaman.ultra .tm-label{font-size:8px!important}',
             '.halaman.ultra .tm-val{font-size:9px!important}',
             '.halaman.ultra .t-main{gap:3px}',
             '.halaman.ultra .t-left,.halaman.ultra .t-right{gap:2px}',
-            '.halaman.ultra .t-meds{margin-bottom:2px}',
-            '.halaman.ultra .med{margin-bottom:2px}',
-            '.halaman.ultra .med-line{font-size:10px!important}',
             '.halaman.ultra .blk{height:30px}',
             '.halaman.ultra .blk3{min-height:20px}',
             '.halaman.ultra .blk4{height:30px}',
@@ -802,19 +695,9 @@ whenFeatureEnabled('resepAsli', function () {
       );
     }
 
-    // Jaring pengaman: label pusat yang datang terlambat (mis. mark dibuat di
-    // PC lain, jaringan lambat) tetap dipasang setelah render. Render awal
-    // hanya menunggu maks 3 dtk; kesempatan kedua 8 dtk. beforeprint memakai
-    // pembacaan lokal sinkron agar cetak tidak pernah menunggu jaringan.
-    void resolveFarmasiMarkLabelForPrint(markIds, { timeoutMs: 8000 }).then((label) => {
-      if (label) installFarmasiMarkPrintBadge(page, label, page.querySelector('.t-main'));
-      else removeFarmasiMarkPrintBadge(page);
-    });
-    window.addEventListener('beforeprint', () => {
-      const label = resolveFarmasiMarkLabelForIds(markIds);
-      if (label) installFarmasiMarkPrintBadge(page, label, page.querySelector('.t-main'));
-      else removeFarmasiMarkPrintBadge(page);
-    });
+    // Jaring pengaman mark farmasi (format global): kesempatan kedua
+    // 8 dtk + beforeprint lokal sinkron.
+    wireResepPrintMarkBadge(page, markIds);
   }
 
   // --- register ---

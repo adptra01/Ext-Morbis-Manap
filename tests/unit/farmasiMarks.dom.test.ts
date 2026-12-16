@@ -478,4 +478,44 @@ describe('farmasiMarks DOM — Copy Resep', () => {
     await new Promise((r) => setTimeout(r, 0));
     expect(document.querySelector('.ext-farmasi-mark-wrap')).toBeNull();
   });
+
+  it('struktur native dikenali → rebuild format global (header + obat dedupe)', async () => {
+    document.body.innerHTML =
+      '<div class="halaman">' +
+      '<table>' +
+      '<tr><td>Tanggal Resep</td><td>: 15/12/2026</td></tr>' +
+      '<tr><td>No. RM</td><td>: 0001</td></tr>' +
+      '<tr><td>Nama Pasien</td><td>: PASIEN UJI</td></tr>' +
+      '<tr><td>Nama Dokter</td><td>: dr. Uji</td></tr>' +
+      '<tr><td>Unit Asal</td><td>: POLI UJI</td></tr>' +
+      '<tr><td>SIP</td><td>: SIP1</td></tr>' +
+      '<tr><td>Penjamin</td><td>: BPJS</td></tr>' +
+      '<tr><td>Diagnosa</td><td>: Hipertensi</td></tr>' +
+      '</table>' +
+      '<table>' +
+      '<tr><td>R/1</td><td></td><td></td></tr>' +
+      '<tr><td></td><td>Amlodipin Tablet 10 Mg Dosis: 1/1 Jml: 30</td><td></td></tr>' +
+      '<tr><td></td><td>1x10 mg malam</td><td></td></tr>' +
+      '<tr><td>R/1</td><td></td><td></td></tr>' +
+      '<tr><td></td><td>Amlodipin Tablet 10 Mg Dosis: 1/1 Jml: 30</td><td></td></tr>' +
+      '<tr><td></td><td>1x10 mg malam</td><td></td></tr>' +
+      '<tr><td>R/2</td><td></td><td></td></tr>' +
+      '<tr><td></td><td>Candesartan Tablet 16 mg Dosis: 1/1 Jml: 30</td><td></td></tr>' +
+      '<tr><td></td><td>1x16 mg malam</td><td></td></tr>' +
+      '</tbody></table>' +
+      '</div>';
+    vi.stubGlobal('fetch', async () => ({ ok: false, status: 404, json: async () => ({}) }));
+
+    await bootCopyPrint();
+
+    await vi.waitFor(() => expect(document.querySelector('.halaman .t-head')).not.toBeNull());
+    expect(document.querySelector('.t-antrian')).not.toBeNull();
+    const medsText = document.querySelector('.t-meds')?.textContent ?? '';
+    expect(document.querySelectorAll('.t-meds .med')).toHaveLength(2);
+    expect(medsText.match(/R\/1/g)).toHaveLength(1);
+    expect(medsText).toContain('Amlodipin Tablet 10 Mg Dosis: 1/1, Jml: 30');
+    expect(medsText).toContain('Candesartan Tablet 16 mg Dosis: 1/1, Jml: 30');
+    expect(document.body.textContent).toContain('dr. Uji');
+    expect(document.body.textContent).toContain('Hipertensi');
+  });
 });
