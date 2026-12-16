@@ -1847,7 +1847,11 @@ var __morbis_feature = (() => {
       ["No. RM", getMeta("No. RM"), ""],
       ["No. SEP", noSep || getMeta("No. SEP") || getMeta("No SEP") || getMeta("No.SEP") || "-", ""],
       ["No. Kartu", getMeta("No. Kartu") || getMeta("No.Kartu") || "-", ""],
-      ["Tgl. Lahir", getMeta("Tanggal Lahir") || getMeta("Tanggal lahir") || getMeta("Tgl. Lahir/Umur") || "-", ""],
+      [
+        "Tgl. Lahir",
+        getMeta("Tanggal Lahir") || getMeta("Tanggal lahir") || getMeta("Tgl. Lahir/Umur") || "-",
+        ""
+      ],
       ["Alergi & BB", alergiBB, ""],
       ["Alamat", getMeta("Alamat") || "-", "long"]
     ];
