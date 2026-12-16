@@ -11,6 +11,7 @@
 
 ### ✨ feat
 
+- **farmasi** — tambah mark farmasi TEST untuk pengujian user (`9c0c5c1`)
 - **farmasi** — format global resep (header/obat/antrian/mark) + rebuild copy resep (`6226782`)
 
 ### 🐛 fix
@@ -19,6 +20,7 @@
 
 ### 🧹 chore
 
+- rebuild dist 1.5.378 (`ff21b3b`)
 - hapus fitur print telaah resep di penerimaan resep (`9ae2cb4`)
 
 ## 2026-12-15
@@ -2601,4 +2603,4 @@
 
 - first commit (`a943d05`)
 
-<!-- changelog-upto: 6226782d7b29d87c2853123f41f4a3d4a096141f -->
+<!-- changelog-upto: 9c0c5c1afcb26cab12893073ef63a0196e551ef6 -->
