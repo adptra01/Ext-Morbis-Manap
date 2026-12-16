@@ -45,20 +45,7 @@ injectCSS(
   .ext-bt-btn:hover{opacity:.9}
   .ext-bt-batal{background:#dc3545}.ext-bt-edit{background:#0d6efd}.ext-bt-verif{background:#198754}
   .ext-bt-status{font-size:12px;color:#b91c1c;margin-top:8px;font-weight:600}
-  .ext-bt-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.5);justify-content:center;align-items:center;z-index:10000}
-  .ext-bt-modal{background:#fff;width:min(900px,94vw);border-radius:8px;box-shadow:0 5px 15px rgba(0,0,0,.3);overflow:hidden}
-  .ext-bt-modal-head{background:#f8f9fa;padding:15px 20px;border-bottom:1px solid #dee2e6;font-weight:700;display:flex;justify-content:space-between}
-  .ext-bt-modal-body{padding:10px;max-height:70vh;overflow:auto}
-  .ext-bt-search{display:flex;gap:6px;margin-bottom:10px}
-  .ext-bt-q{flex:1;min-width:180px;padding:6px;box-sizing:border-box}
-  .ext-bt-add,.ext-bt-cari{padding:6px 10px;background:#6c757d;color:#fff;border:none;border-radius:4px;cursor:pointer;font-weight:700;white-space:nowrap}
-  .ext-bt-table{width:100%;border-collapse:collapse;font-size:12px}
-  .ext-bt-table th,.ext-bt-table td{border:1px solid #ddd;padding:6px;text-align:left}
-  .ext-bt-table th{background:#f4f4f4}
-  .ext-bt-modal-foot{padding:15px 20px;background:#f8f9fa;border-top:1px solid #dee2e6;display:flex;justify-content:flex-end;gap:10px}
-  .ext-bt-modal-foot button{padding:8px 15px;border:none;border-radius:4px;cursor:pointer;font-weight:700;color:#fff}
-  .ext-bt-kembali{background:#6c757d}.ext-bt-simpan{background:#0d6efd}.ext-bt-simpanverif{background:#198754}
-  @media print{.ext-bt-anchor,.ext-bt-overlay{display:none!important}}
+  @media print{.ext-bt-anchor{display:none!important}}
 `,
 );
 
@@ -253,13 +240,7 @@ function createBtn(
 
 /** --- Batal verif / edit billing langsung dari detail M-KLAIM --- */
 
-import {
-  composeLayanan,
-  parseBillingRow,
-  tarifRowFields,
-  type BillingRowInfo,
-  type TarifOption,
-} from './shared/billingTools.js';
+import { parseBillingRow, type BillingRowInfo } from './shared/billingTools.js';
 
 interface BillingInfo extends BillingRowInfo {
   idVisit: string;
@@ -385,11 +366,11 @@ function billingVerifUrl(i: BillingInfo): string {
   );
 }
 
-/** --- Billing tools: toggle 💰 → panel → modal edit billing --- */
+/** --- Billing tools: toggle 💰 → panel (Edit Billing redirect ke halaman native) --- */
 
 let billingToolsMounted = false;
 let billingPanelState: BillingInfo | null = null;
-let billingEditCtx: { panel: HTMLElement } | null = null;
+/** Iframe tersembunyi sumber form asli (dipakai verifikasi BPJS). */
 let billingSourceFrame: HTMLIFrameElement | null = null;
 /** Guard reentrancy: double-click Simpan/Verif tidak boleh dua POST. */
 let billingBusy = false;
@@ -482,210 +463,8 @@ function loadSourceDoc(url: string, waitForRows = true): Promise<Document | null
   });
 }
 
-let billingTarifResults: TarifOption[] = [];
-let billingTarifTimer = 0;
-let billingTarifSeq = 0;
-let billingActiveRow: string | null = null;
-let billingSearchInput: HTMLInputElement | null = null;
-let billingTarifList: HTMLDataListElement | null = null;
-
-function billingNow(): string {
-  const d = new Date();
-  const p = (n: number) => String(n).padStart(2, '0');
-  return `${p(d.getDate())}/${p(d.getMonth() + 1)}/${d.getFullYear()} ${p(d.getHours())}:${p(
-    d.getMinutes(),
-  )}:${p(d.getSeconds())}`;
-}
-
 function billingNum(v: string): number {
   return Number(String(v).replace(/[^\d.-]/g, '')) || 0;
-}
-
-/** Tabel tindakan UI kita, field-nya diambil dari form billing asli. */
-function renderBillingRows(doc: Document, tbody: HTMLElement): void {
-  tbody.textContent = '';
-  const fields = Array.from(
-    doc.querySelectorAll<HTMLInputElement>('input[name^="billing["][name*="]["]'),
-  );
-  const rows = new Map<string, Map<string, HTMLInputElement>>();
-  fields.forEach((input) => {
-    const m = /^billing\[(\d+)\]\[(\w+)\]$/.exec(input.name);
-    if (!m) return;
-    if (!rows.has(m[1])) rows.set(m[1], new Map());
-    rows.get(m[1])!.set(m[2], input);
-  });
-
-  for (const [idx, f] of rows) {
-    const tr = buildBillingRow(idx, Object.fromEntries([...f].map(([k, v]) => [k, v.value])));
-    const cari = tr.querySelector<HTMLButtonElement>('.ext-bt-cari');
-    cari?.addEventListener('click', () => selectTarifTarget(idx));
-    tr.dataset.extBtSource = '1';
-    tbody.appendChild(tr);
-  }
-  if (!rows.size) {
-    const tr = document.createElement('tr');
-    const td = document.createElement('td');
-    td.colSpan = 7;
-    td.textContent = 'Belum ada baris tindakan — gunakan "Cari tindakan / tarif" di atas.';
-    tr.appendChild(td);
-    tbody.appendChild(tr);
-  }
-}
-
-/** Satu baris UI; semua field punya data-billing-name supaya ikut tergserialize. */
-function buildBillingRow(idx: string, values: Record<string, string>): HTMLTableRowElement {
-  const tr = document.createElement('tr');
-  tr.dataset.btIdx = idx;
-  const addInput = (name: string, cls: string, visible: boolean): void => {
-    const td = document.createElement('td');
-    const input = document.createElement('input');
-    input.type = visible ? 'text' : 'hidden';
-    input.value = values[name] ?? (name === 'frekuensi' ? '1' : name === 'diskon' ? '0' : '');
-    input.className = cls;
-    input.dataset.billingName = 'billing[' + idx + '][' + name + ']';
-    input.style.cssText = visible ? 'width:100%;box-sizing:border-box;' : '';
-    td.appendChild(input);
-    tr.appendChild(td);
-  };
-  addInput('layanan', 'ext-bt-layanan', true);
-
-  const searchCell = document.createElement('td');
-  const cari = document.createElement('button');
-  cari.type = 'button';
-  cari.textContent = 'Cari';
-  cari.className = 'ext-bt-cari';
-  cari.addEventListener('click', () => selectTarifTarget(idx));
-  searchCell.appendChild(cari);
-  tr.appendChild(searchCell);
-
-  addInput('waktu', 'ext-bt-waktu', true);
-  addInput('frekuensi', 'ext-bt-frek', true);
-  addInput('diskon', 'ext-bt-diskon', true);
-  Object.keys(values).forEach((n) => {
-    if (!['layanan', 'waktu', 'frekuensi', 'diskon'].includes(n)) addInput(n, '', false);
-  });
-
-  const price = document.createElement('td');
-  price.className = 'ext-bt-total';
-  price.textContent = values.total || values.harga || '-';
-  tr.appendChild(price);
-
-  const act = document.createElement('td');
-  const del = document.createElement('button');
-  del.type = 'button';
-  del.textContent = 'Hapus';
-  del.className = 'ext-bt-kembali';
-  del.style.cssText = 'padding:4px 8px;border:none;border-radius:4px;cursor:pointer;color:#fff;';
-  del.addEventListener('click', () => {
-    const source = document.querySelector<HTMLIFrameElement>('.ext-bt-source');
-    const doc = source?.contentDocument;
-    if (tr.dataset.extBtSource && doc) {
-      for (const el of Array.from(
-        doc.querySelectorAll<HTMLInputElement>('input[name^="billing[' + idx + ']"]'),
-      ))
-        el.disabled = true;
-    }
-    tr.remove();
-  });
-  act.appendChild(del);
-  tr.appendChild(act);
-  return tr;
-}
-
-function selectTarifTarget(idx: string): void {
-  billingActiveRow = idx;
-  if (billingSearchInput) {
-    billingSearchInput.value = '';
-    billingSearchInput.focus();
-  }
-}
-
-function addBillingRow(tbody: HTMLElement): void {
-  const idx = String(
-    1 +
-      Math.max(
-        0,
-        ...Array.from(tbody.querySelectorAll<HTMLTableRowElement>('tr[data-bt-idx]')).map((r) =>
-          Number(r.dataset.btIdx || 0),
-        ),
-      ),
-  );
-  const empty = tbody.querySelector('td[colspan]');
-  if (empty) empty.closest('tr')?.remove();
-  tbody.appendChild(
-    buildBillingRow(idx, {
-      waktu: billingNow(),
-      frekuensi: '1',
-      diskon: '0',
-      tarif: '',
-      induk_tarif: '',
-      harga: '',
-      total: '',
-    }),
-  );
-  selectTarifTarget(idx);
-}
-
-function applyTarif(tr: HTMLTableRowElement, t: TarifOption): void {
-  const idx = tr.dataset.btIdx || '';
-  const fields = tarifRowFields(t, idx, billingNow(), tr.dataset.extBtSource === '1');
-  for (const [name, value] of Object.entries(fields)) {
-    let input = tr.querySelector<HTMLInputElement>(`input[data-billing-name="${name}"]`);
-    if (!input) {
-      input = document.createElement('input');
-      input.type = 'hidden';
-      input.dataset.billingName = name;
-      tr.appendChild(input);
-    }
-    // Waktu asli tidak diubah saat ganti tindakan (sama seperti form asli).
-    if (name.endsWith('[waktu]') && input.value) continue;
-    input.value = value;
-  }
-  const total = tr.querySelector<HTMLElement>('.ext-bt-total');
-  if (total) total.textContent = String(t.TOTAL ?? '-');
-  billingActiveRow = null;
-}
-
-function tarifLabel(t: TarifOption, i: number): string {
-  // Kelas ditampilkan eksplisit (termasuk "Semua"/"Tanpa Kelas") dan harga
-  // diformat Rupiah — user minta dua info itu terlihat di autocomplete.
-  const kelas = t.KELAS?.trim() || 'Semua';
-  const harga = new Intl.NumberFormat('id-ID').format(billingNum(t.TOTAL || ''));
-  return (
-    composeLayanan(t, false) +
-    (t.KATEGORI ? ' — ' + t.KATEGORI : '') +
-    ' — Kelas: ' +
-    kelas +
-    ' — Rp ' +
-    harga +
-    ' [#' +
-    (t.ID_TARIF || i) +
-    ']'
-  );
-}
-
-async function searchTarif(q: string): Promise<void> {
-  if (!billingTarifList) return;
-  billingTarifList.textContent = '';
-  billingTarifResults = [];
-  const seq = ++billingTarifSeq;
-  if (q.trim().length < 2) return;
-  const p = new URLSearchParams({
-    q: q.trim(),
-    opsi: 'layananBillingSemua',
-    id_visit: extractParam('id_visit') || '',
-    idKelas: billingPanelState?.kelas || '',
-  });
-  const data = await getJson<TarifOption[]>('/admisi/search?' + p.toString());
-  // Respons lama dari query sebelumnya jangan menimpa hasil terbaru.
-  if (seq !== billingTarifSeq || !Array.isArray(data)) return;
-  billingTarifResults = data.slice(0, 20);
-  billingTarifResults.forEach((t, i) => {
-    const opt = document.createElement('option');
-    opt.value = tarifLabel(t, i);
-    opt.dataset.idx = String(i);
-    billingTarifList!.appendChild(opt);
-  });
 }
 
 async function refreshBillingPanel(
@@ -761,98 +540,6 @@ async function batalVerifFromPanel(
     await refreshBillingPanel(panel, group, infoEl);
   } catch (e) {
     billingStatus(panel, 'Batal verif gagal: ' + String(e));
-  }
-}
-
-function closeBillingEdit(): void {
-  const overlay = document.querySelector<HTMLElement>('.ext-bt-overlay');
-  if (overlay) overlay.style.display = 'none';
-  billingEditCtx = null;
-  // Jangan biarkan form billing/klaim lengkap tetap hidup di iframe hidden.
-  if (billingSourceFrame) billingSourceFrame.src = 'about:blank';
-}
-
-// eslint-disable-next-line @typescript-eslint/no-unused-vars -- modal editor tidak lagi dibuka sejak Edit Billing dialihkan ke halaman native; sengaja dibiarkan sampai user memutuskan.
-async function openEditFromPanel(panel: HTMLElement): Promise<void> {
-  const info = billingPanelState;
-  const overlay = document.querySelector<HTMLElement>('.ext-bt-overlay');
-  const tbody = document.querySelector<HTMLElement>('.ext-bt-rows');
-  if (!info || !overlay || !tbody) return;
-  billingEditCtx = { panel };
-  billingStatus(panel, 'Memuat form billing…');
-  const doc = await loadSourceDoc(billingEditUrl(info));
-  if (!doc) {
-    billingStatus(panel, 'Form billing gagal dimuat.');
-    return;
-  }
-  renderBillingRows(doc, tbody);
-  overlay.style.display = 'flex';
-  billingStatus(panel, '');
-}
-
-function serializeSourceForm(doc: Document): URLSearchParams {
-  const form = doc.getElementById('form_billing') as HTMLFormElement | null;
-  const body = new URLSearchParams();
-  if (!form) return body;
-  new FormData(form).forEach((v, k) => {
-    if (typeof v === 'string') body.append(k, v);
-  });
-  // Tulis nilai dari UI kita ke field asli; baris baru dibuat di form asli.
-  document
-    .querySelectorAll<HTMLInputElement>('.ext-bt-rows input[data-billing-name]')
-    .forEach((el) => {
-      const name = el.dataset.billingName;
-      if (!name || !el.value) return;
-      let target = doc.querySelector<HTMLInputElement>('input[name="' + name + '"]');
-      if (!target) {
-        target = doc.createElement('input');
-        target.type = 'hidden';
-        target.name = name;
-        (doc.getElementById('tblBilling') || form).appendChild(target);
-      }
-      target.disabled = false;
-      target.value = el.value;
-      body.set(name, el.value);
-    });
-  body.append('save', '1');
-  return body;
-}
-
-/** Simpan + (opsional) verifikasi BPJS klaim penuh — semua lewat fetch. */
-async function saveBillingEdit(andVerif: boolean): Promise<void> {
-  const ctx = billingEditCtx;
-  if (!ctx || billingBusy) return;
-  billingBusy = true;
-  try {
-    const doc = billingSourceFrame?.contentDocument;
-    if (!doc?.getElementById('form_billing')) {
-      billingStatus(ctx.panel, 'Form billing belum siap / tidak bisa diedit.');
-      return;
-    }
-    billingStatus(ctx.panel, 'Menyimpan billing…');
-    const r = await fetch('/billing/control/billing-edit', {
-      method: 'POST',
-      credentials: 'include',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: serializeSourceForm(doc).toString(),
-    });
-    const j = (await r.json()) as {
-      status?: string | number;
-      message?: string;
-      message_detail?: string;
-    };
-    const ok = String(j.status) === '1' || String(j.status) === '201';
-    if (!ok) {
-      billingStatus(ctx.panel, 'Simpan gagal: ' + String(j.message ?? j.message_detail ?? ''));
-      return;
-    }
-    closeBillingEdit();
-    billingStatus(ctx.panel, 'Billing tersimpan.');
-    if (andVerif) await verifFromPanel(ctx.panel, true);
-  } catch (e) {
-    billingStatus(ctx.panel, 'Simpan gagal: ' + String(e));
-  } finally {
-    billingBusy = false;
   }
 }
 
@@ -975,98 +662,13 @@ function mountBillingTools(bar: HTMLElement): void {
   anchor.append(fab, panel);
   bar.appendChild(anchor);
 
-  const overlay = document.createElement('div');
-  overlay.className = 'ext-bt-overlay';
-  const modal = document.createElement('div');
-  modal.className = 'ext-bt-modal';
-  const modalHead = document.createElement('div');
-  modalHead.className = 'ext-bt-modal-head';
-  const modalTitle = document.createElement('span');
-  modalTitle.textContent = 'Edit Billing Pasien';
-  const closeModal = document.createElement('span');
-  closeModal.style.cursor = 'pointer';
-  closeModal.textContent = '×';
-  modalHead.append(modalTitle, closeModal);
-  const modalBody = document.createElement('div');
-  modalBody.className = 'ext-bt-modal-body';
-
-  // Autocomplete tarif = endpoint yang sama dengan tombol "Cari" di form asli.
-  const searchBar = document.createElement('div');
-  searchBar.className = 'ext-bt-search';
-  const q = document.createElement('input');
-  q.type = 'text';
-  q.className = 'ext-bt-q';
-  q.placeholder = 'Cari tindakan / tarif…';
-  q.autocomplete = 'off';
-  q.setAttribute('list', 'ext-bt-tarif-list');
-  const list = document.createElement('datalist');
-  list.id = 'ext-bt-tarif-list';
-  billingSearchInput = q;
-  billingTarifList = list;
-  const add = document.createElement('button');
-  add.type = 'button';
-  add.className = 'ext-bt-add';
-  add.textContent = 'Tambah Tindakan';
-  add.addEventListener('click', () => addBillingRow(tbody));
-  searchBar.append(q, list, add);
-  modalBody.appendChild(searchBar);
-
-  const table = document.createElement('table');
-  table.className = 'ext-bt-table';
-  const thead = document.createElement('thead');
-  const hr = document.createElement('tr');
-  ['Tindakan', 'Cari', 'Waktu', 'Frek', 'Diskon', 'Total', ''].forEach((h) => {
-    const th = document.createElement('th');
-    th.textContent = h;
-    hr.appendChild(th);
-  });
-  thead.appendChild(hr);
-  const tbody = document.createElement('tbody');
-  tbody.className = 'ext-bt-rows';
-  table.append(thead, tbody);
-  modalBody.appendChild(table);
-  const foot = document.createElement('div');
-  foot.className = 'ext-bt-modal-foot';
-  const mkFoot = (text: string, cls: string, fn: () => void): void => {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = cls;
-    b.textContent = text;
-    b.addEventListener('click', fn);
-    foot.appendChild(b);
-  };
-  mkFoot('Kembali', 'ext-bt-kembali', closeBillingEdit);
-  mkFoot('Simpan', 'ext-bt-simpan', () => void saveBillingEdit(false));
-  mkFoot('Simpan & Verif Ulang', 'ext-bt-simpanverif', () => void saveBillingEdit(true));
-  modal.append(modalHead, modalBody, foot);
-  overlay.appendChild(modal);
-
   const source = document.createElement('iframe');
   source.className = 'ext-bt-source';
   source.title = 'Sumber form billing (internal)';
   source.style.cssText = 'display:none;';
   billingSourceFrame = source;
 
-  document.body.append(overlay, source);
-  q.addEventListener('input', () => {
-    window.clearTimeout(billingTarifTimer);
-    const value = q.value;
-    billingTarifTimer = window.setTimeout(() => void searchTarif(value), 200);
-  });
-  q.addEventListener('change', () => {
-    const opt = Array.from(billingTarifList?.options || []).find((o) => o.value === q.value);
-    const t = opt ? billingTarifResults[Number(opt.dataset.idx)] : undefined;
-    if (!t) return;
-    let tr = billingActiveRow
-      ? tbody.querySelector<HTMLTableRowElement>(`tr[data-bt-idx="${billingActiveRow}"]`)
-      : null;
-    if (!tr) {
-      addBillingRow(tbody);
-      tr = tbody.querySelector<HTMLTableRowElement>(`tr[data-bt-idx="${billingActiveRow}"]`);
-    }
-    if (tr) applyTarif(tr, t);
-    q.value = '';
-  });
+  document.body.append(source);
   fab.addEventListener('click', () => {
     const open = panel.style.display !== 'block';
     panel.style.display = open ? 'block' : 'none';
@@ -1074,10 +676,6 @@ function mountBillingTools(bar: HTMLElement): void {
   });
   closeHead.addEventListener('click', () => {
     panel.style.display = 'none';
-  });
-  closeModal.addEventListener('click', closeBillingEdit);
-  overlay.addEventListener('click', (e) => {
-    if (e.target === overlay) closeBillingEdit();
   });
 }
 

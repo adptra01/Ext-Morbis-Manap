@@ -36,7 +36,7 @@ export interface UsageLogEntry {
 export interface MorbisConfig {
   extensionEnabled: boolean;
   currentRole: string;
-  features: Record<string, { enabled: boolean; allowedRoles: string[] }>;
+  features: Record<string, { enabled: boolean; allowedRoles: string[]; mode?: string }>;
 }
 
 export interface MorbisGlobals {

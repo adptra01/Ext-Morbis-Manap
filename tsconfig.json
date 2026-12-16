@@ -39,6 +39,7 @@
     "src/features/farmasiMarks.ts",
     "src/features/antrolKirimWatch.ts",
     "src/features/fontInterGlobal.ts",
+    "src/features/toolbar.ts",
     "src/features/resumeValidator.ts",
     "src/features/fixJasaPelayanan.ts",
     "src/features/filterPersistence.ts",

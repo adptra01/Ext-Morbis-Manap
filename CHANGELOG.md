@@ -16,10 +16,12 @@
 
 ### 🐛 fix
 
+- **resep** — perbaiki format cetak global, font Inter global, dan staging pack (`b95b684`)
 - **antrol** — perbaiki typo ANTLR_POLL_INTERVAL_MS dan typecheck file watch (`00f46ed`)
 
 ### 🧹 chore
 
+- rebuild dist 1.5.381 (`22e84d8`)
 - rebuild dist farmasiMarks (`6b6c80b`)
 - rebuild dist manifest 1.5.379 (`853a365`)
 - rebuild dist 1.5.378 (`ff21b3b`)
@@ -2605,4 +2607,4 @@
 
 - first commit (`a943d05`)
 
-<!-- changelog-upto: 6b6c80bad727d15d56bdda943c4f239c476ad180 -->
+<!-- changelog-upto: 22e84d858cd647ec6c1b607d030dfe108290221f -->
