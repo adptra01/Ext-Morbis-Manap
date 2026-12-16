@@ -19,8 +19,13 @@
 - **resep** — perbaiki format cetak global, font Inter global, dan staging pack (`b95b684`)
 - **antrol** — perbaiki typo ANTLR_POLL_INTERVAL_MS dan typecheck file watch (`00f46ed`)
 
+### ♻️ refactor
+
+- **billing** — hapus modal editor billing yang tidak terpakai (`01f2230`)
+
 ### 🧹 chore
 
+- rebuild dist 1.5.382 (`df791b9`)
 - rebuild dist 1.5.381 (`22e84d8`)
 - rebuild dist farmasiMarks (`6b6c80b`)
 - rebuild dist manifest 1.5.379 (`853a365`)
@@ -2607,4 +2612,4 @@
 
 - first commit (`a943d05`)
 
-<!-- changelog-upto: 22e84d858cd647ec6c1b607d030dfe108290221f -->
+<!-- changelog-upto: df791b99feecea81e5fbd9d11dd3d8704d4ec543 -->

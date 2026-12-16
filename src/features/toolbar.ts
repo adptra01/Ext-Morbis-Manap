@@ -248,14 +248,12 @@ interface BillingInfo extends BillingRowInfo {
   pasien: string;
   /** billing-edit mengembalikan false bila sudah dibayar / tidak bisa diedit. */
   editable: boolean;
-  kelas: string;
 }
 
 interface BillingEditData {
   ID_BILLING?: string;
   ID_PASIEN?: string;
   NAMA_PAS?: string;
-  KELAS?: string;
 }
 
 async function getJson<T>(url: string): Promise<T | null> {
@@ -324,7 +322,6 @@ async function fetchBillingInfo(): Promise<BillingInfo | null> {
         extractParam('nama') ||
         '',
       editable: false,
-      kelas: '',
     };
   }
   return {
@@ -334,7 +331,6 @@ async function fetchBillingInfo(): Promise<BillingInfo | null> {
     idPasien: String(data.ID_PASIEN || ''),
     pasien: String(data.NAMA_PAS || ''),
     editable: true,
-    kelas: String(data.KELAS || ''),
   };
 }
 
@@ -544,9 +540,9 @@ async function batalVerifFromPanel(
 }
 
 /** Verifikasi BPJS klaim penuh: form asli di-load silent, klaim = total tagihan. */
-async function verifFromPanel(panel: HTMLElement, skipGuard = false): Promise<void> {
+async function verifFromPanel(panel: HTMLElement): Promise<void> {
   const info = billingPanelState;
-  if (!info || (billingBusy && !skipGuard)) return;
+  if (!info || billingBusy) return;
   billingBusy = true;
   try {
     // Guard yang sama dengan tombol "Verif Billing" di halaman asli.

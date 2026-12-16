@@ -361,7 +361,6 @@ var __morbis_feature = (() => {
       if (!marks || typeof marks !== "object" || Array.isArray(marks)) continue;
       const byId = {};
       for (const [id, value] of Object.entries(marks)) {
-        if (!value || typeof value !== "object" || Array.isArray(value)) continue;
         const markedAt = parseCentralMarkedAt(value);
         byId[id] = markedAt === void 0 ? {} : { markedAt };
       }

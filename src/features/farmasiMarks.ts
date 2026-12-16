@@ -1952,7 +1952,9 @@ function runSalinanPrint(): void {
   } catch {
     /* query tak terbaca — host tetap null */
   }
-  if (!host || host.getAttribute('ext-salinan-proc')) return;
+  // Hanya root cetak yang boleh diproses/ditandai: body-only (halaman native lain)
+  // harus benar-benar no-op, termasuk tanpa marker `ext-salinan-proc` di body.
+  if (!host || !isPrintRoot(host) || host.getAttribute('ext-salinan-proc')) return;
   host.setAttribute('ext-salinan-proc', '1');
 
   let parsed: CopyParsedPage | null = null;
@@ -1990,7 +1992,9 @@ function runSalinanHeaderOnly(resepId: string, gen: number): void {
     }
   };
   const host = hostNow();
-  if (!host) return;
+  // Header global hanya untuk root cetak: CSS header di-scope ke `.halaman`/`.page`,
+  // jadi host body-only akan mendapat header tanpa styling. Jangan sentuh halaman native.
+  if (!host || !isPrintRoot(host)) return;
 
   const idResepInput = host.querySelector<HTMLInputElement>('#id_resep, input[name="id_resep"]');
   const markIds = normalizeResepPrintIds([resepId, idResepInput?.value?.trim() ?? '']);

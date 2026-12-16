@@ -714,7 +714,6 @@ var __morbis_feature = (() => {
       if (!marks || typeof marks !== "object" || Array.isArray(marks)) continue;
       const byId = {};
       for (const [id, value] of Object.entries(marks)) {
-        if (!value || typeof value !== "object" || Array.isArray(value)) continue;
         const markedAt = parseCentralMarkedAt(value);
         byId[id] = markedAt === void 0 ? {} : { markedAt };
       }
@@ -2278,7 +2277,7 @@ var __morbis_feature = (() => {
       host = document.querySelector(".halaman") || document.querySelector(".page") || document.body || null;
     } catch {
     }
-    if (!host || host.getAttribute("ext-salinan-proc")) return;
+    if (!host || !isPrintRoot(host) || host.getAttribute("ext-salinan-proc")) return;
     host.setAttribute("ext-salinan-proc", "1");
     let parsed = null;
     try {
@@ -2306,7 +2305,7 @@ var __morbis_feature = (() => {
       }
     };
     const host = hostNow();
-    if (!host) return;
+    if (!host || !isPrintRoot(host)) return;
     const idResepInput = host.querySelector('#id_resep, input[name="id_resep"]');
     const markIds = normalizeResepPrintIds([resepId, idResepInput?.value?.trim() ?? ""]);
     const markLabelPromise = startResepPrintMarkLabel(markIds);

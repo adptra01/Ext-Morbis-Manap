@@ -581,6 +581,27 @@ describe('farmasiMarks DOM — Copy Resep', () => {
     expect(document.querySelector('.t-meds')).toBeNull();
   });
 
+  it('salinan resep tanpa root cetak (body-only) → header TIDAK disuntik, body native utuh', async () => {
+    document.body.innerHTML =
+      '<center>SALINAN RESEP</center>' +
+      '<div class="head-nota"><table>' +
+      '<tr><td>Nama Pasien</td><td>: PASIEN UJI</td></tr>' +
+      '</table></div>';
+    vi.stubGlobal('fetch', async () => ({ ok: false, status: 404, json: async () => ({}) }));
+    setUrl('http://localhost/inventory/print/cetak-resep?id_resep=244889');
+    vi.resetModules();
+    await import('../../src/features/farmasiMarks.js');
+
+    // Beri kesempatan alur async (resolusi label mark) berjalan sebelum menegaskan.
+    await new Promise((r) => setTimeout(r, 0));
+    expect(document.querySelector('.t-head')).toBeNull();
+    expect(document.querySelector('.ext-farmasi-mark-wrap')).toBeNull();
+    // Body-only benar-benar no-op: marker `ext-salinan-proc` tidak menempel di body.
+    expect(document.body.hasAttribute('ext-salinan-proc')).toBe(false);
+    expect(document.querySelector('center')?.textContent).toBe('SALINAN RESEP');
+    expect(document.querySelector('.head-nota')?.textContent).toContain('PASIEN UJI');
+  });
+
   it('struktur native dikenali → rebuild format global (header + obat dedupe)', async () => {
     document.body.innerHTML =
       '<div class="halaman">' +

@@ -202,7 +202,8 @@ export async function fetchFarmasiMarkMapForIds(
     if (!marks || typeof marks !== 'object' || Array.isArray(marks)) continue;
     const byId: Record<string, FarmasiMarkCentralHit> = {};
     for (const [id, value] of Object.entries(marks)) {
-      if (!value || typeof value !== 'object' || Array.isArray(value)) continue;
+      // Key yang ADA di marks = hit (samakan dengan hasFarmasiMark/fetchFarmasiMarkBatch);
+      // markedAt hanya diisi bila value object non-array dengan marked_at valid.
       const markedAt = parseCentralMarkedAt(value);
       byId[id] = markedAt === undefined ? {} : { markedAt };
     }

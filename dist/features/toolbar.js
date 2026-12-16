@@ -1491,8 +1491,7 @@ var __morbis_feature = (() => {
         idVisit,
         idPasien: norm,
         pasien: document.querySelector("#nama")?.value?.trim() || extractParam2("nama") || "",
-        editable: false,
-        kelas: ""
+        editable: false
       };
     }
     return {
@@ -1501,8 +1500,7 @@ var __morbis_feature = (() => {
       idVisit,
       idPasien: String(data.ID_PASIEN || ""),
       pasien: String(data.NAMA_PAS || ""),
-      editable: true,
-      kelas: String(data.KELAS || "")
+      editable: true
     };
   }
   function billingEditUrl(i) {
@@ -1660,9 +1658,9 @@ var __morbis_feature = (() => {
       billingStatus(panel, "Batal verif gagal: " + String(e));
     }
   }
-  async function verifFromPanel(panel, skipGuard = false) {
+  async function verifFromPanel(panel) {
     const info = billingPanelState;
-    if (!info || billingBusy && !skipGuard) return;
+    if (!info || billingBusy) return;
     billingBusy = true;
     try {
       try {

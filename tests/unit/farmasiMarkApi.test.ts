@@ -256,7 +256,7 @@ describe('farmasiMarkApi — fetchFarmasiMarkMapForIds (batch cetak)', () => {
     }
   });
 
-  it('maks 100 id; marked_at invalid / nilai non-object diabaikan', async () => {
+  it('maks 100 id; marked_at invalid / nilai non-object tetap hit {} tanpa markedAt', async () => {
     const urls: string[] = [];
     vi.stubGlobal('fetch', async (url: string) => {
       urls.push(String(url));
@@ -274,7 +274,19 @@ describe('farmasiMarkApi — fetchFarmasiMarkMapForIds (batch cetak)', () => {
     expect(new URL(urls[0], 'http://localhost').searchParams.get('ids')?.split(',')).toHaveLength(
       100,
     );
+    expect(map?.['farmasi-prb']).toEqual({ R1: {}, R2: {}, R3: {} });
+    expect(map?.['farmasi-iter1']).toEqual({ R1: {}, R2: {}, R3: {} });
+  });
+
+  it('{ R1: null } → { R1: {} }, konsisten dengan batch yang menganggap R1 bertanda', async () => {
+    vi.stubGlobal('fetch', async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({ ok: true, marks: { R1: null } }),
+    }));
+    const map = await fetchFarmasiMarkMapForIds(['R1']);
     expect(map?.['farmasi-prb']).toEqual({ R1: {} });
-    expect(map?.['farmasi-iter1']).toEqual({ R1: {} });
+    const batch = await fetchFarmasiMarkBatch('R1');
+    expect(batch).toEqual(Object.fromEntries(FARMASI_MARK_SLUGS.map((slug) => [slug, true])));
   });
 });
