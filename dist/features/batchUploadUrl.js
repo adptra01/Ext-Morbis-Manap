@@ -24,6 +24,8 @@ var __morbis_feature = (() => {
     bytesEqual: () => bytesEqual,
     currentDocumentVisit: () => currentDocumentVisit,
     findDuplicateByName: () => findDuplicateByName,
+    findExistingDuplicate: () => findExistingDuplicate,
+    moveDocumentToVisit: () => moveDocumentToVisit,
     normalizeDocName: () => normalizeDocName,
     parseDocumentRowsFromHtml: () => parseDocumentRowsFromHtml,
     resolveNorm: () => resolveNorm,
@@ -1720,9 +1722,7 @@ ${xrefOffset}
       const idDokumen = tr.querySelector("[id-dokumen]")?.getAttribute("id-dokumen") || "";
       if (!idDokumen) return;
       const link = tr.querySelector('a[href*="/assets/dokumen-pasien/"]');
-      const cells = Array.from(tr.querySelectorAll("td")).map(
-        (td) => (td.textContent || "").trim()
-      );
+      const cells = Array.from(tr.querySelectorAll("td")).map((td) => (td.textContent || "").trim());
       out.push({
         idDokumen,
         namaFile: cells[1] || "",
@@ -1783,11 +1783,20 @@ ${xrefOffset}
         cache: "no-store",
         signal: _getBatchAbortSignal()
       });
-      if (!response.ok) return null;
+      if (!response.ok) {
+        console.warn(
+          "[Batch Upload] Daftar dokumen tidak terbaca (HTTP " + response.status + ") \u2014 dedupe tidak aktif untuk batch ini"
+        );
+        return null;
+      }
       const docs = parseDocumentRowsFromHtml(await response.text());
       _existingDocsCache = { idVisit, docs };
       return docs;
-    } catch {
+    } catch (e) {
+      console.warn(
+        "[Batch Upload] Daftar dokumen gagal dimuat \u2014 dedupe tidak aktif:",
+        e.message
+      );
       return null;
     }
   }
@@ -1804,7 +1813,7 @@ ${xrefOffset}
         signal: _getBatchAbortSignal()
       });
       const len = res.headers.get("content-length");
-      if (res.ok && len !== null) size = Number(len) || null;
+      if (res.ok && len !== null && Number.isFinite(Number(len))) size = Number(len);
     } catch {
       size = null;
     }
@@ -1826,14 +1835,16 @@ ${xrefOffset}
       return null;
     }
   }
+  async function compareDocBytes(doc, buffers, sizes) {
+    const size = await getExistingDocSize(doc);
+    if (size !== null && !sizes.has(size)) return "different";
+    const bytes = await fetchExistingDocBytes(doc);
+    if (!bytes) return "unknown";
+    return buffers.some((b) => bytesEqual(b, bytes)) ? "same" : "different";
+  }
   async function findExistingDuplicate(idVisit, candidates) {
     const docs = await getExistingDocuments(idVisit);
     if (!docs || !docs.length) return null;
-    const byName = findDuplicateByName(
-      docs,
-      candidates.map((c) => c.name)
-    );
-    if (byName) return byName;
     const buffers = [];
     for (const c of candidates) {
       try {
@@ -1843,12 +1854,16 @@ ${xrefOffset}
     }
     if (!buffers.length) return null;
     const sizes = new Set(buffers.map((b) => b.length));
+    const wanted = new Set(candidates.map((c) => normalizeDocName(c.name)).filter(Boolean));
     for (const doc of docs) {
-      const size = await getExistingDocSize(doc);
-      if (size === null || !sizes.has(size)) continue;
-      const bytes = await fetchExistingDocBytes(doc);
-      if (!bytes) continue;
-      if (buffers.some((b) => bytesEqual(b, bytes))) return doc;
+      if (!wanted.has(normalizeDocName(doc.namaFile))) continue;
+      const cmp = await compareDocBytes(doc, buffers, sizes);
+      if (cmp === "same") return { doc, verified: true };
+      if (cmp === "unknown") return { doc, verified: false };
+    }
+    for (const doc of docs) {
+      const cmp = await compareDocBytes(doc, buffers, sizes);
+      if (cmp === "same") return { doc, verified: true };
     }
     return null;
   }
@@ -2031,19 +2046,26 @@ ${xrefOffset}
       if (dedupeMoveEnabled()) {
         const candidates = sourceFile ? [file, sourceFile] : [file];
         const dup = await findExistingDuplicate(idVisitStr, candidates);
+        if (dup && !dup.verified) {
+          return {
+            success: false,
+            unverified: true,
+            error: `Nama dokumen sama (${dup.doc.namaFile}) tapi isinya tidak bisa diverifikasi \u2014 tidak dipindah & tidak di-upload. Cek manual halaman dokumen pasien.`
+          };
+        }
         if (dup) {
-          updateStatus(`Dokumen sudah ada (${dup.namaFile}) \u2014 pindahkan kunjungan...`);
-          const moved = await moveDocumentToVisit(norm, dup.idDokumen, idVisitStr);
+          updateStatus(`Dokumen sudah ada (${dup.doc.namaFile}) \u2014 pindahkan kunjungan...`);
+          const moved = await moveDocumentToVisit(norm, dup.doc.idDokumen, idVisitStr);
           if (moved.ok) {
             return {
               success: true,
               moved: true,
-              info: `Sudah ada: ${dup.namaFile} \u2192 ${moved.message} (tidak di-upload ulang)`
+              info: `Sudah ada: ${dup.doc.namaFile} \u2192 ${moved.message} (tidak di-upload ulang)`
             };
           }
           return {
             success: false,
-            error: `Dokumen sudah ada (${dup.namaFile}) tapi gagal dipindah: ${moved.message}`
+            error: `Dokumen sudah ada (${dup.doc.namaFile}) tapi gagal dipindah: ${moved.message}`
           };
         }
       }
@@ -2078,6 +2100,7 @@ ${xrefOffset}
       };
       const verification = _getBatchAbortSignal().aborted ? { status: "unknown", detail: "batch dibatalkan" } : await verifyDocumentUpload(idVisitStr, file.name, [keterangan], rowsBefore);
       if (verification.status === "saved") {
+        resetDedupeCache();
         if (!verdict.ok) {
           console.warn(
             "[Batch Upload] Respons server terlihat gagal, tapi dokumen ADA di daftar dokumen \u2014 dianggap sukses.",
@@ -2291,6 +2314,8 @@ ${xrefOffset}
     if (isProcessing) return;
     isProcessing = true;
     resetBatchAbort();
+    resetDocRowsCache();
+    resetDedupeCache();
     toggleUIProcessingState(true);
     const firstItem = batchQueue[0];
     updateStatus("Testing single upload...");
@@ -2301,7 +2326,9 @@ ${xrefOffset}
       if (result.success) {
         firstItem.status = "success";
         firstItem.info = result.moved ? result.info : void 0;
-        updateStatus(result.moved ? "Test sukses: dokumen sudah ada \u2192 kunjungan dipindah." : "Test sukses! Detail di console.");
+        updateStatus(
+          result.moved ? "Test sukses: dokumen sudah ada \u2192 kunjungan dipindah." : "Test sukses! Detail di console."
+        );
       } else if (result.unverified) {
         firstItem.status = "warning";
         firstItem.error = result.error;
