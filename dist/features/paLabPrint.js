@@ -1015,10 +1015,9 @@ var __morbis_feature = (() => {
               const parsed = parseSideItem(it);
               const text = parsed.text || "Tidak ada";
               const marker = parsed.marker;
-              const level = marker === "---" || marker === "--" ? marker === "---" ? 2 : 1 : parsed.indent;
               const displayMarker = marker === "---" || marker === "--" ? "-" : marker;
-              const indent = level > 0 ? ` style="margin-left:${level * 18}pt;"` : "";
               const prefix = marker ? displayMarker + " " : "";
+              const indent = ' style="margin-left:22pt;"';
               return "<div" + indent + "><b>" + esc(prefix) + applyInlineMarkdown(esc(text)) + "</b></div>";
             }).join("");
             hasilDoc += '<p style="margin:12pt 0 0 0;font-size:' + r.judul.fs + "pt;line-height:" + r.judul.lh + ';"><b><u>' + label + '</u></b></p><div style="margin:0 0 6pt 0;font-size:' + r.isi.fs + "pt;line-height:" + r.isi.lh + ';font-weight:bold;text-align:justify;">' + bodyHtml + "</div>";

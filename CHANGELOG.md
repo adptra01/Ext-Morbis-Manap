@@ -15,10 +15,12 @@
 
 ### 🐛 fix
 
+- **ext** — base SW dari storage, allowlist host LAN, diagnostik popup, salinan header-only (`3d54c40`)
 - **farmasi** — konsistensi presence mark, guard root salinan, rapikan toolbar (`5d722f3`)
 
 ### 🧹 chore
 
+- rebuild dist 1.5.385 (`994b596`)
 - rebuild dist 1.5.384 (`645ee0b`)
 - rebuild dist 1.5.383 (`24670e3`)
 
@@ -2627,4 +2629,4 @@
 
 - first commit (`a943d05`)
 
-<!-- changelog-upto: 645ee0b54a6d4c16de3c18b1cd5c358c7310fd98 -->
+<!-- changelog-upto: 994b596fae4a01315dacf005aea412fc230ba8fa -->

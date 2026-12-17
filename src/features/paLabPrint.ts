@@ -1229,11 +1229,11 @@ whenFeatureEnabled('paLabPrint', function () {
               const parsed = parseSideItem(it);
               const text = parsed.text || 'Tidak ada';
               const marker = parsed.marker;
-              const level =
-                marker === '---' || marker === '--' ? (marker === '---' ? 2 : 1) : parsed.indent;
               const displayMarker = marker === '---' || marker === '--' ? '-' : marker;
-              const indent = level > 0 ? ` style="margin-left:${level * 18}pt;"` : '';
               const prefix = marker ? displayMarker + ' ' : '';
+              // Text setelah bullet dengan indent konsisten seperti Word (margin-left: 22pt).
+              // Semua item mulai setelah '- ' dengan jarak 22pt dari kiri agar rata dengan Word.
+              const indent = ' style="margin-left:22pt;"';
               return (
                 '<div' +
                 indent +
