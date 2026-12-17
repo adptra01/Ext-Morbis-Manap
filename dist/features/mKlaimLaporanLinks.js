@@ -73,12 +73,19 @@ var __morbis_feature = (() => {
   // src/features/shared/casemixApi.ts
   var CASEMIX_BASE_FALLBACK = "http://dev.rsudkotajambi.id/rs";
   var BASE_OVERRIDE_KEY = "ext-farmasi-app-base";
-  var CASEMIX_ALLOWED_HOSTS = ["dev.rsudkotajambi.id", "103.147.236.138", "localhost", "127.0.0.1"];
+  var CASEMIX_ALLOWED_HOSTS = [
+    "dev.rsudkotajambi.id",
+    "103.147.236.138",
+    "192.168.8.4",
+    "localhost",
+    "127.0.0.1"
+  ];
   var CASEMIX_ALLOWED_SUFFIX = ".rsudkotajambi.id";
   var CASEMIX_HTTPS_REQUIRED = true;
   var CASEMIX_HTTP_ALLOWED_HOSTS = [
     "dev.rsudkotajambi.id",
     "103.147.236.138",
+    "192.168.8.4",
     "localhost",
     "127.0.0.1"
   ];

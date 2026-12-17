@@ -8,6 +8,7 @@ import { StatusCard } from './StatusCard';
 import { FeaturesPanel } from './FeaturesPanel';
 import { DomainPanel } from './DomainPanel';
 import { UsageLogPanel } from './UsageLogPanel';
+import { SyncDiagnosticsCard } from './SyncDiagnosticsCard';
 import { getVersionBadge } from '../shared/version';
 import { cn } from '../ui/lib/utils';
 
@@ -357,6 +358,7 @@ export function App() {
                   Reset Default
                 </Button>
               </div>
+              <SyncDiagnosticsCard />
               <div className="mt-3">
                 <UsageLogPanel />
               </div>

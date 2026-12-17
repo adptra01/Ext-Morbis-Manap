@@ -82,6 +82,35 @@ describe('ensureCasemixBase', () => {
   });
 });
 
+describe('requestCentral di service worker (tanpa localStorage)', () => {
+  beforeEach(() => resetCasemixBasePin());
+  afterEach(() => {
+    resetCasemixBasePin();
+    vi.unstubAllGlobals();
+  });
+
+  it('memakai cermin chrome.storage.local, bukan base fallback', async () => {
+    // SW tidak punya localStorage halaman; override per-PC dicerminkan ke
+    // chrome.storage.local (mirrorBaseOverride). Sebelum diperbaiki,
+    // resolveCasemirForBackground tidak pernah dipanggil sehingga request SW
+    // selalu ke fallback dan mark PC ber-override tak sampai ke server benar.
+    const MIRROR = 'https://prod.rsudkotajambi.id/rs';
+    vi.stubGlobal('localStorage', undefined);
+    vi.stubGlobal('chrome', {
+      storage: { local: { get: async () => ({ 'ext-farmasi-app-base': MIRROR }) } },
+    });
+    const calls: string[] = [];
+    const f = vi.fn().mockImplementation((url: unknown) => {
+      calls.push(String(url));
+      return Promise.resolve({ ok: true });
+    }) as unknown as typeof fetch;
+
+    const res = await requestCentral('/api/farmasi/mark/farmasi-test/list?ids=1', {}, f);
+    expect(res?.ok).toBe(true);
+    expect(calls[0].startsWith(MIRROR)).toBe(true);
+  });
+});
+
 describe('requestCentral fallback', () => {
   beforeEach(() => resetCasemixBasePin());
   afterEach(() => {

@@ -497,7 +497,7 @@ describe('farmasiMarks DOM — Copy Resep', () => {
     expect(document.querySelector('.ext-farmasi-mark-wrap')).toBeNull();
   });
 
-  it('salinan resep: rebuild format global (header + kartu pasien/dokter + obat)', async () => {
+  it('salinan resep: hanya header global ditambah, body native (pasien/dokter/obat) utuh', async () => {
     document.body.innerHTML =
       '<div class="halaman">' +
       '<center>SALINAN RESEP</center>' +
@@ -540,21 +540,19 @@ describe('farmasiMarks DOM — Copy Resep', () => {
     expect(host?.firstElementChild?.classList.contains('t-head')).toBe(true);
     expect(document.querySelector('.t-antrian')).not.toBeNull();
     expect(host?.getAttribute('ext-salinan-proc')).toBe('1');
-    // Kartu pasien/dokter format resep asli: pasien (P), dokter+unit, SEP/kartu/tgl lahir.
-    const leftCard = document.querySelector('.tm-card--left')?.textContent ?? '';
-    expect(leftCard).toContain('PASIEN UJI (P)');
-    expect(leftCard).toContain('0082R0031');
-    expect(leftCard).toContain('0000160339893');
-    expect(leftCard).toContain('15/05/1974');
-    expect(leftCard).toContain('Rheumatic heart disease');
-    const rightCard = document.querySelector('.tm-card--right')?.textContent ?? '';
-    expect(rightCard).toContain('dr. Uji');
-    expect(rightCard).toContain('KLINIK JANTUNG');
-    // Obat dirender format global (bukan tabel native).
-    const medsText = document.querySelector('.t-meds')?.textContent ?? '';
-    expect(document.querySelectorAll('.t-meds .med')).toHaveLength(2);
-    expect(medsText).toContain('Lansoprazol Kapsul 30 mg Kapsul, Jml: 7');
-    expect(medsText).toContain('1x1 pagi AC');
+    // TIDAK ada tabel tambahan dari ekstensi.
+    expect(document.querySelector('.tm-card')).toBeNull();
+    expect(document.querySelector('.t-meds')).toBeNull();
+    expect(document.querySelector('.t-admin')).toBeNull();
+    // Info pasien & dokter tetap dari body native salinan.
+    const native = host?.textContent ?? '';
+    expect(native).toContain('SALINAN RESEP');
+    expect(native).toContain('PASIEN UJI');
+    expect(native).toContain('dr. Uji');
+    expect(native).toContain('Lansoprazol Kapsul 30 mg Kapsul Jml. 7');
+    expect(native).toContain('1x1 pagi AC');
+    // Tabel native (metadata + obat + footer) tidak diubah jumlahnya.
+    expect(document.querySelectorAll('.halaman table')).toHaveLength(2);
   });
 
   it('salinan resep tanpa obat terpars → header saja, body native utuh', async () => {
@@ -697,7 +695,7 @@ describe('farmasiMarks DOM — Copy Resep', () => {
     expect(heads).toEqual(['Hitung', 'Timbang', 'Kemas', 'Paraf']);
   });
 
-  it('salinan resep berakar .page: rebuild tetap jalan (host .page diterima)', async () => {
+  it('salinan resep berakar .page: header global ditambah, body native utuh', async () => {
     document.body.innerHTML =
       '<div class="page">' +
       '<table><tr><td>Nama Pasien</td><td>: PASIEN UJI</td></tr></table>' +
@@ -716,8 +714,11 @@ describe('farmasiMarks DOM — Copy Resep', () => {
       },
       { timeout: 3000, interval: 50 },
     );
-    expect(document.querySelector('.page .t-meds .med')).not.toBeNull();
-    expect(document.querySelector('.page .tm-card--left')).not.toBeNull();
+    // Hanya header: tidak ada rebuild tabel/obat/kartu metadata.
+    expect(document.querySelector('.page .t-meds')).toBeNull();
+    expect(document.querySelector('.page .tm-card')).toBeNull();
+    // Info pasien native tetap ada.
+    expect(document.querySelector('.page')?.textContent).toContain('PASIEN UJI');
     expect(document.querySelector('.page')?.getAttribute('ext-salinan-proc')).toBe('1');
   });
 });

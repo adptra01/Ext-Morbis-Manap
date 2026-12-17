@@ -286,7 +286,13 @@ var __morbis_feature = (() => {
     }
   }
   var FALLBACK_CANDIDATES = ["http://dev.rsudkotajambi.id/rs", "http://103.147.236.138/rs"];
-  var FARMASI_ALLOWED_HOSTS = ["dev.rsudkotajambi.id", "103.147.236.138", "localhost", "127.0.0.1"];
+  var FARMASI_ALLOWED_HOSTS = [
+    "dev.rsudkotajambi.id",
+    "103.147.236.138",
+    "192.168.8.4",
+    "localhost",
+    "127.0.0.1"
+  ];
   var FARMASI_ALLOWED_SUFFIXES = [".rsudkotajambi.id", ".ddev.site"];
   function isAllowedFarmasiBase(url) {
     try {

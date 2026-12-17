@@ -1,4 +1,4 @@
-import { C as __toESM, S as require_react, _ as RotateCcw, a as SelectTrigger, b as createLucideIcon, c as Switch, d as ErrorBoundary, f as require_jsx_runtime, g as Search, h as X, i as SelectItem, l as Button, m as sendMessage, n as Select, o as SelectValue, p as MessageTypes, r as SelectContent, s as Input, t as getVersionBadge, u as cn, v as RefreshCw, x as require_client, y as Plus } from "./chunks/version-Bt8xD-sl.js";
+import { C as __toESM, S as require_react, _ as RotateCcw, a as SelectTrigger, b as createLucideIcon, c as Switch, d as ErrorBoundary, f as require_jsx_runtime, g as Search, h as X, i as SelectItem, l as Button, m as sendMessage, n as Select, o as SelectValue, p as MessageTypes, r as SelectContent, s as Input, t as getVersionBadge, u as cn, v as RefreshCw, x as require_client, y as Plus } from "./chunks/version-DRRDN48E.js";
 //#region node_modules/lucide-react/dist/esm/icons/zap.mjs
 /**
 * @license lucide-react v1.49.0 - ISC
@@ -679,6 +679,109 @@ function UsageLogPanel() {
 	});
 }
 //#endregion
+//#region src/popup/diagnosticsBase.ts
+/** Base farmasi default (sama dengan CASEMIX_BASE_FALLBACK di shared/casemixApi). */
+var DEFAULT_FARMASI_BASE = "http://dev.rsudkotajambi.id/rs";
+/**
+* Normalisasi nilai cermin `ext-farmasi-app-base` (chrome.storage.local):
+* trim + buang trailing slash; kosong/ bukan string = base default.
+* Dipakai panel diagnostik popup agar menampilkan base yang SAMA dengan
+* yang dipakai service worker (bukan localStorage halaman).
+*/
+function resolveMirrorBase(value) {
+	const raw = typeof value === "string" ? value.trim() : "";
+	if (!raw) return DEFAULT_FARMASI_BASE;
+	return raw.replace(/\/+$/, "");
+}
+//#endregion
+//#region src/popup/SyncDiagnosticsCard.tsx
+/**
+* Diagnostik sinkronisasi mark farmasi: base URL yang benar-benar dipakai,
+* tes koneksi ke endpoint mark (slug TEST, ids=0 → tidak menyentuh pasien),
+* dan kirim paksa antrean outbox mark lewat service worker.
+* Base dibaca dari cermin chrome.storage.local (sumber yang sama dengan SW),
+* bukan localStorage halaman yang tidak ada di konteks background.
+*/
+var MIRROR_KEY = "ext-farmasi-app-base";
+function SyncDiagnosticsCard() {
+	const [base, setBase] = (0, import_react.useState)(DEFAULT_FARMASI_BASE);
+	const [testing, setTesting] = (0, import_react.useState)(false);
+	const [testResult, setTestResult] = (0, import_react.useState)(null);
+	const [flushing, setFlushing] = (0, import_react.useState)(false);
+	const [flushResult, setFlushResult] = (0, import_react.useState)(null);
+	(0, import_react.useEffect)(() => {
+		chrome.storage.local.get(MIRROR_KEY).then((v) => setBase(resolveMirrorBase(v?.[MIRROR_KEY]))).catch(() => void 0);
+	}, []);
+	const testConnection = (0, import_react.useCallback)(async () => {
+		setTesting(true);
+		setTestResult(null);
+		const ctrl = new AbortController();
+		const timer = setTimeout(() => ctrl.abort(), 1e4);
+		try {
+			const res = await fetch(base + "/api/farmasi/mark/farmasi-test/list?ids=0", {
+				cache: "no-store",
+				signal: ctrl.signal
+			});
+			const body = (await res.text()).replace(/\s+/g, " ").slice(0, 90);
+			setTestResult(`HTTP ${res.status} ${body}`);
+		} catch (e) {
+			setTestResult("Gagal: " + e.message);
+		} finally {
+			clearTimeout(timer);
+			setTesting(false);
+		}
+	}, [base]);
+	const flushMarks = (0, import_react.useCallback)(async () => {
+		setFlushing(true);
+		setFlushResult(null);
+		try {
+			const r = await sendMessage({ type: MessageTypes.MARKS_FLUSH });
+			setFlushResult(r?.ok === false ? "Gagal: " + (r.error || "service worker menolak") : `terkirim ${r?.sent ?? 0}, gagal ${r?.failed ?? 0}, sisa ${r?.pending ?? 0}`);
+		} catch (e) {
+			setFlushResult("Gagal: " + e.message);
+		} finally {
+			setFlushing(false);
+		}
+	}, []);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "mt-3 rounded-lg border border-border p-3",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "text-md-xs font-medium text-foreground",
+				children: "Sinkronisasi Mark Farmasi"
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+				className: "mt-1 text-[10px] text-muted-foreground break-all",
+				children: ["Base: ", base]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "mt-2 flex flex-wrap gap-2",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+					variant: "secondary",
+					size: "xs",
+					onClick: testConnection,
+					disabled: testing,
+					children: testing ? "Menguji…" : "Test koneksi"
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+					variant: "secondary",
+					size: "xs",
+					onClick: flushMarks,
+					disabled: flushing,
+					children: flushing ? "Mengirim…" : "Kirim antrean mark"
+				})]
+			}),
+			testResult && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+				className: "mt-1 text-[10px] text-foreground break-all",
+				children: ["Test: ", testResult]
+			}),
+			flushResult && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+				className: "mt-1 text-[10px] text-foreground break-all",
+				children: ["Flush: ", flushResult]
+			})
+		]
+	});
+}
+//#endregion
 //#region src/popup/App.tsx
 async function loadAll() {
 	try {
@@ -994,6 +1097,7 @@ function App() {
 								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(RotateCcw, { className: "size-3.5" }), "Reset Default"]
 							})
 						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SyncDiagnosticsCard, {}),
 						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 							className: "mt-3",
 							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsageLogPanel, {})

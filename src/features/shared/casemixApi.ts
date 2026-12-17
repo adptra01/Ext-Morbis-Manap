@@ -28,7 +28,16 @@ export const CENTRAL_TIMEOUT_MS = 25000;
  *  ini HANYA jalur casemix/resume (resolveCasemixBase); pembaca
  *  farmasi (farmasiQueueSync, resepAsliPrint) TIDAK diubah agar alur
  *  farmasi yang sudah berjalan + tes lintas env tidak terganggu. */
-const CASEMIX_ALLOWED_HOSTS = ['dev.rsudkotajambi.id', '103.147.236.138', 'localhost', '127.0.0.1'];
+// 192.168.8.4 = host MORBIS LAN RS (sudah dipercaya di PROXY_ALLOWED_HOSTS &
+// manifest host_permissions) agar override base ke server internal tidak
+// diabaikan saat PC RS memakainya.
+const CASEMIX_ALLOWED_HOSTS = [
+  'dev.rsudkotajambi.id',
+  '103.147.236.138',
+  '192.168.8.4',
+  'localhost',
+  '127.0.0.1',
+];
 const CASEMIX_ALLOWED_SUFFIX = '.rsudkotajambi.id';
 
 /* ── Kill switch PHI (keamanan client-side) ──
@@ -44,6 +53,7 @@ export const CASEMIX_HTTPS_REQUIRED = true;
 export const CASEMIX_HTTP_ALLOWED_HOSTS = [
   'dev.rsudkotajambi.id',
   '103.147.236.138',
+  '192.168.8.4',
   'localhost',
   '127.0.0.1',
 ];
@@ -236,7 +246,23 @@ export async function requestCentral(
   init: RequestInit,
   fetcher: typeof fetch = fetch,
 ): Promise<Response | null> {
-  const first = effectiveCasemixBase();
+  // Service worker TIDAK punya localStorage halaman: override base per-PC
+  // dibaca dari cermin chrome.storage.local (resolveCasemixBaseForBackground).
+  // Sebelumnya fungsi itu tidak pernah dipanggil, sehingga antrean mark dari
+  // SW selalu memakai base fallback dan mark PC ber-override tidak pernah
+  // sampai ke server yang benar (hanya lokal yang terlihat).
+  const hasPageStorage = ((): boolean => {
+    try {
+      return typeof localStorage !== 'undefined';
+    } catch {
+      return false;
+    }
+  })();
+  const first = hasPageStorage
+    ? effectiveCasemixBase()
+    : pinnedFallbackBase
+      ? CASEMIX_BASE_FALLBACK
+      : await resolveCasemixBaseForBackground();
   const locked = casemixTransportBlockReason(first);
   if (locked) {
     console.warn('[casemixApi]', locked, '— request dilewati:', path);

@@ -1928,10 +1928,9 @@ async function runCopyPrintRebuild(
 }
 
 /**
- * Cabang halaman salinan resep: coba rebuild format global seperti copy
- * resep (header + kartu pasien/dokter + obat global, mengikuti format
- * resep asli); bila struktur tak dikenali → header global saja di atas
- * body native yang utuh.
+ * Cabang halaman salinan resep: HANYA header global farmasi yang ditambahkan
+ * di atas body native. Body (metadata, obat, tabel-tabel server) tidak
+ * di-rebuild dan tidak diberi tabel tambahan dari ekstensi.
  */
 function runSalinanPrint(): void {
   const gen = runGen;
@@ -1957,26 +1956,11 @@ function runSalinanPrint(): void {
   if (!host || !isPrintRoot(host) || host.getAttribute('ext-salinan-proc')) return;
   host.setAttribute('ext-salinan-proc', '1');
 
-  let parsed: CopyParsedPage | null = null;
-  try {
-    if (isPrintRoot(host)) parsed = parseCopyPage(host);
-  } catch {
-    parsed = null;
-  }
-  if (parsed && parsed.meds.length) {
-    void runCopyPrintRebuild(parsed, resepId, gen)
-      .then((ok) => {
-        if (!ok && started && gen === runGen) runSalinanHeaderOnly(resepId, gen);
-      })
-      .catch(() => {
-        if (started && gen === runGen) runSalinanHeaderOnly(resepId, gen);
-      });
-    return;
-  }
+  // Hanya header: tanpa rebuild body/tabel.
   runSalinanHeaderOnly(resepId, gen);
 }
 
-/** Header global saja di atas body native salinan (fallback rebuild). */
+/** Header global saja di atas body native salinan. */
 function runSalinanHeaderOnly(resepId: string, gen: number): void {
   if (!started || gen !== runGen) return;
   const hostNow = (): Element | null => {

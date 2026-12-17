@@ -60,7 +60,14 @@ const FALLBACK_CANDIDATES = ['http://dev.rsudkotajambi.id/rs', 'http://103.147.2
  *  TIDAK disaring agar tes lintas env + alur farmasi tak terganggu.
  *  `*.ddev.site` lolos karena wildcard DNS-nya selalu resolve ke 127.0.0.1
  *  (dipakai untuk tes lintas env, lihat header file). */
-const FARMASI_ALLOWED_HOSTS = ['dev.rsudkotajambi.id', '103.147.236.138', 'localhost', '127.0.0.1'];
+// 192.168.8.4 = host MORBIS LAN RS (sama dengan CASEMIX/PROXY allowlist).
+const FARMASI_ALLOWED_HOSTS = [
+  'dev.rsudkotajambi.id',
+  '103.147.236.138',
+  '192.168.8.4',
+  'localhost',
+  '127.0.0.1',
+];
 const FARMASI_ALLOWED_SUFFIXES = ['.rsudkotajambi.id', '.ddev.site'];
 
 export function isAllowedFarmasiBase(url: string): boolean {

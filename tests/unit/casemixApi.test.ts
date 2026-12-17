@@ -52,6 +52,8 @@ describe('casemixApi allowlist base', () => {
     expect(isAllowedCasemixBase('http://dev.rsudkotajambi.id/rs')).toBe(true);
     expect(isAllowedCasemixBase('https://dev.rsudkotajambi.id/rs/')).toBe(true);
     expect(isAllowedCasemixBase('http://103.147.236.138/rs')).toBe(true);
+    // Host MORBIS LAN RS juga diterima (override base internal).
+    expect(isAllowedCasemixBase('http://192.168.8.4/rs')).toBe(true);
     expect(isAllowedCasemixBase('http://localhost:8787/rs')).toBe(true);
     expect(isAllowedCasemixBase('http://127.0.0.1/rs')).toBe(true);
     expect(isAllowedCasemixBase('https://prod.rsudkotajambi.id/rs')).toBe(true);

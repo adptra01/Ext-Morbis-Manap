@@ -603,12 +603,19 @@ var __morbis_feature = (() => {
   var CASEMIX_BASE_FALLBACK = "http://dev.rsudkotajambi.id/rs";
   var BASE_OVERRIDE_KEY = "ext-farmasi-app-base";
   var CENTRAL_TIMEOUT_MS = 25e3;
-  var CASEMIX_ALLOWED_HOSTS = ["dev.rsudkotajambi.id", "103.147.236.138", "localhost", "127.0.0.1"];
+  var CASEMIX_ALLOWED_HOSTS = [
+    "dev.rsudkotajambi.id",
+    "103.147.236.138",
+    "192.168.8.4",
+    "localhost",
+    "127.0.0.1"
+  ];
   var CASEMIX_ALLOWED_SUFFIX = ".rsudkotajambi.id";
   var CASEMIX_HTTPS_REQUIRED = true;
   var CASEMIX_HTTP_ALLOWED_HOSTS = [
     "dev.rsudkotajambi.id",
     "103.147.236.138",
+    "192.168.8.4",
     "localhost",
     "127.0.0.1"
   ];
@@ -655,6 +662,18 @@ var __morbis_feature = (() => {
     } catch {
     }
   }
+  async function resolveCasemixBaseForBackground() {
+    try {
+      const local = globalThis.chrome?.storage?.local;
+      if (local) {
+        const raw = await local.get(BASE_OVERRIDE_KEY);
+        const ov = raw?.[BASE_OVERRIDE_KEY];
+        if (typeof ov === "string" && isAllowedCasemixBase(ov)) return ov.replace(/\/+$/, "");
+      }
+    } catch {
+    }
+    return CASEMIX_BASE_FALLBACK;
+  }
   function readOverrideBase() {
     try {
       const ov = localStorage.getItem(BASE_OVERRIDE_KEY);
@@ -694,7 +713,14 @@ var __morbis_feature = (() => {
     }
   }
   async function requestCentral(path, init, fetcher = fetch) {
-    const first = effectiveCasemixBase();
+    const hasPageStorage = (() => {
+      try {
+        return typeof localStorage !== "undefined";
+      } catch {
+        return false;
+      }
+    })();
+    const first = hasPageStorage ? effectiveCasemixBase() : pinnedFallbackBase ? CASEMIX_BASE_FALLBACK : await resolveCasemixBaseForBackground();
     const locked = casemixTransportBlockReason(first);
     if (locked) {
       console.warn("[casemixApi]", locked, "\u2014 request dilewati:", path);

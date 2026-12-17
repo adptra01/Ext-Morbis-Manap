@@ -9,12 +9,17 @@
 
 ## 2026-12-17
 
+### ✨ feat
+
+- **batch** — dedupe upload dokumen & jadwal update berkala saat online (`3738a8a`)
+
 ### 🐛 fix
 
 - **farmasi** — konsistensi presence mark, guard root salinan, rapikan toolbar (`5d722f3`)
 
 ### 🧹 chore
 
+- rebuild dist 1.5.384 (`645ee0b`)
 - rebuild dist 1.5.383 (`24670e3`)
 
 ## 2026-12-16
@@ -2622,4 +2627,4 @@
 
 - first commit (`a943d05`)
 
-<!-- changelog-upto: 24670e3b5d320d4fe71d639dea6434569bc20b08 -->
+<!-- changelog-upto: 645ee0b54a6d4c16de3c18b1cd5c358c7310fd98 -->
