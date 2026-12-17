@@ -21,7 +21,13 @@ var __morbis_feature = (() => {
   // src/features/batchUploadUrl.ts
   var batchUploadUrl_exports = {};
   __export(batchUploadUrl_exports, {
-    resolveNorm: () => resolveNorm
+    bytesEqual: () => bytesEqual,
+    currentDocumentVisit: () => currentDocumentVisit,
+    findDuplicateByName: () => findDuplicateByName,
+    normalizeDocName: () => normalizeDocName,
+    parseDocumentRowsFromHtml: () => parseDocumentRowsFromHtml,
+    resolveNorm: () => resolveNorm,
+    serializeEditDocumentForm: () => serializeEditDocumentForm
   });
 
   // src/features/shared/types.ts
@@ -1072,6 +1078,10 @@ ${xrefOffset}
           <label><input type="radio" name="ext-upload-mode" value="file" checked> Upload File (dari komputer)</label>
           <label><input type="radio" name="ext-upload-mode" value="auto"> Auto-Crawl Rekam Medis</label>
         </div>
+        <label style="display:flex;align-items:flex-start;gap:8px;font-size:13px;color:#334155;margin:10px 0;cursor:pointer;">
+          <input type="checkbox" id="ext-dedupe-move" checked style="margin-top:3px;">
+          <span>Jika dokumen sudah ada: <strong>pindahkan ke kunjungan ini</strong> (jangan upload ulang / menumpuk). Matikan untuk tetap upload seperti biasa.</span>
+        </label>
         <div id="ext-file-section">
           <div id="ext-dropzone" style="border:2px dashed #cbd5e1;border-radius:8px;padding:28px 20px;text-align:center;cursor:pointer;background:#f8fafc;transition:background .15s,border-color .15s;">
             <div style="font-size:14px;color:#475569;font-weight:600;margin-bottom:6px;">Seret banyak file ke sini, atau klik untuk memilih</div>
@@ -1275,6 +1285,7 @@ ${xrefOffset}
             ${item.status !== "pending" ? renderItemBadge(item) : ""}
           </div>
           ${modeText}
+          ${item.info ? `<div style="font-size:11px;color:#065f46;margin-top:4px;">\u2139\uFE0F ${escHtml(item.info)}</div>` : ""}
           <input type="text" class="ext-keterangan-input" data-index="${i}" value="${escHtml(item.keterangan || "")}" placeholder="Keterangan dokumen..." ${isProcessing ? "disabled" : ""}>
           ${item.error ? `<div style="font-size: 11px; color: ${item.status === "warning" ? "#92400e" : "#dc2626"}; margin-top: 4px;"><strong>${item.status === "warning" ? "Perhatian" : "Error"}:</strong> ${escHtml(item.error)}</div>` : ""}
         </div>
@@ -1700,6 +1711,217 @@ ${xrefOffset}
       return null;
     }
   }
+  function parseDocumentRowsFromHtml(html) {
+    const doc = new DOMParser().parseFromString(html, "text/html");
+    const table = findDocumentTable(doc);
+    if (!table) return [];
+    const out = [];
+    table.querySelectorAll("tr").forEach((tr) => {
+      const idDokumen = tr.querySelector("[id-dokumen]")?.getAttribute("id-dokumen") || "";
+      if (!idDokumen) return;
+      const link = tr.querySelector('a[href*="/assets/dokumen-pasien/"]');
+      const cells = Array.from(tr.querySelectorAll("td")).map(
+        (td) => (td.textContent || "").trim()
+      );
+      out.push({
+        idDokumen,
+        namaFile: cells[1] || "",
+        href: link?.getAttribute("href") || "",
+        jenis: cells[2] || "",
+        keterangan: cells[3] || "",
+        tglFile: cells[4] || "",
+        tglUpload: cells[5] || ""
+      });
+    });
+    return out;
+  }
+  function normalizeDocName(name) {
+    const base = String(name ?? "").split(/[\\/]/).pop() || "";
+    return base.trim().toLowerCase();
+  }
+  function findDuplicateByName(docs, names) {
+    const wanted = new Set(names.map(normalizeDocName).filter(Boolean));
+    if (!wanted.size) return null;
+    for (const doc of docs) {
+      if (wanted.has(normalizeDocName(doc.namaFile))) return doc;
+    }
+    return null;
+  }
+  function bytesEqual(a, b) {
+    if (a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+    return true;
+  }
+  function serializeEditDocumentForm(doc, idVisit) {
+    const form = doc.getElementById("data-form");
+    const body = new URLSearchParams();
+    if (!form) return body;
+    new FormData(form).forEach((v, k) => {
+      if (typeof v === "string") body.append(k, v);
+    });
+    body.set("id-visit", idVisit);
+    return body;
+  }
+  function currentDocumentVisit(doc) {
+    const sel = doc.querySelector("#id-visit");
+    return (sel?.value || "").trim();
+  }
+  var _existingDocsCache = null;
+  var _existingDocSizeCache = /* @__PURE__ */ new Map();
+  function resetDedupeCache() {
+    _existingDocsCache = null;
+    _existingDocSizeCache.clear();
+  }
+  async function getExistingDocuments(idVisit) {
+    if (_existingDocsCache && _existingDocsCache.idVisit === idVisit) {
+      return _existingDocsCache.docs;
+    }
+    try {
+      const targetUrl = `${window.location.origin}/admisi/pelaksanaan_pelayanan/dokumen-pasien?id_visit=${encodeURIComponent(idVisit)}&id_kunjungan=`;
+      const response = await fetch(targetUrl, {
+        credentials: "same-origin",
+        cache: "no-store",
+        signal: _getBatchAbortSignal()
+      });
+      if (!response.ok) return null;
+      const docs = parseDocumentRowsFromHtml(await response.text());
+      _existingDocsCache = { idVisit, docs };
+      return docs;
+    } catch {
+      return null;
+    }
+  }
+  async function getExistingDocSize(doc) {
+    if (!doc.href) return null;
+    const cached = _existingDocSizeCache.get(doc.idDokumen);
+    if (cached !== void 0) return cached;
+    let size = null;
+    try {
+      const res = await fetch(doc.href, {
+        method: "HEAD",
+        credentials: "same-origin",
+        cache: "no-store",
+        signal: _getBatchAbortSignal()
+      });
+      const len = res.headers.get("content-length");
+      if (res.ok && len !== null) size = Number(len) || null;
+    } catch {
+      size = null;
+    }
+    _existingDocSizeCache.set(doc.idDokumen, size);
+    return size;
+  }
+  async function fetchExistingDocBytes(doc) {
+    if (!doc.href) return null;
+    try {
+      const res = await fetch(doc.href, {
+        credentials: "same-origin",
+        cache: "no-store",
+        signal: _getBatchAbortSignal()
+      });
+      if (!res.ok) return null;
+      const buf = new Uint8Array(await res.arrayBuffer());
+      return buf.length ? buf : null;
+    } catch {
+      return null;
+    }
+  }
+  async function findExistingDuplicate(idVisit, candidates) {
+    const docs = await getExistingDocuments(idVisit);
+    if (!docs || !docs.length) return null;
+    const byName = findDuplicateByName(
+      docs,
+      candidates.map((c) => c.name)
+    );
+    if (byName) return byName;
+    const buffers = [];
+    for (const c of candidates) {
+      try {
+        buffers.push(new Uint8Array(await c.arrayBuffer()));
+      } catch {
+      }
+    }
+    if (!buffers.length) return null;
+    const sizes = new Set(buffers.map((b) => b.length));
+    for (const doc of docs) {
+      const size = await getExistingDocSize(doc);
+      if (size === null || !sizes.has(size)) continue;
+      const bytes = await fetchExistingDocBytes(doc);
+      if (!bytes) continue;
+      if (buffers.some((b) => bytesEqual(b, bytes))) return doc;
+    }
+    return null;
+  }
+  async function moveDocumentToVisit(norm, idDokumen, idVisit) {
+    const formUrl = `${window.location.origin}/admisi/pelaksanaan_pelayanan/dokumen-pasien/form-edit-tanggal-dokumen?id-pasien=${encodeURIComponent(norm)}&id-dokumen=${encodeURIComponent(idDokumen)}`;
+    const loadForm = async () => {
+      try {
+        const r = await fetch(formUrl, {
+          credentials: "same-origin",
+          cache: "no-store",
+          signal: _getBatchAbortSignal()
+        });
+        if (!r.ok) return null;
+        return new DOMParser().parseFromString(await r.text(), "text/html");
+      } catch {
+        return null;
+      }
+    };
+    const doc = await loadForm();
+    if (!doc || !doc.getElementById("data-form")) {
+      return { ok: false, message: "form edit dokumen tidak tersedia" };
+    }
+    const before = currentDocumentVisit(doc);
+    if (before === idVisit) {
+      return { ok: true, message: "sudah di kunjungan ini (dilewati)" };
+    }
+    const body = serializeEditDocumentForm(doc, idVisit);
+    try {
+      const res = await fetchWithRetry(
+        "/admisi/pelaksanaan_pelayanan/dokumen-pasien/control?sub=edit-tanggal-file",
+        {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/x-www-form-urlencoded" },
+          body: body.toString(),
+          signal: _getBatchAbortSignal()
+        },
+        1
+      );
+      const text = await res.text().catch(() => "");
+      let status = "";
+      let message = "";
+      try {
+        const j = JSON.parse(text);
+        status = String(j.status ?? "");
+        message = String(j.message ?? "");
+      } catch {
+      }
+      if (!res.ok || status !== "success") {
+        return {
+          ok: false,
+          message: message || `server menolak (${res.status}) ${text.slice(0, 120)}`
+        };
+      }
+      const afterDoc = await loadForm();
+      const after = afterDoc ? currentDocumentVisit(afterDoc) : "";
+      if (after !== idVisit) {
+        return {
+          ok: false,
+          message: `tersimpan tapi kunjungan belum berubah (${after || "tidak terbaca"})`
+        };
+      }
+      _existingDocsCache = null;
+      _existingDocSizeCache.clear();
+      return { ok: true, message: message || `dipindah dari kunjungan ${before || "-"}` };
+    } catch (e) {
+      return { ok: false, message: e.message };
+    }
+  }
+  function dedupeMoveEnabled() {
+    const el = document.getElementById("ext-dedupe-move");
+    return el ? el.checked : true;
+  }
   async function getDocRowsSnapshot(idVisit, options = {}) {
     if (_getBatchAbortSignal().aborted) return null;
     const cached = _docRowsCache;
@@ -1787,11 +2009,14 @@ ${xrefOffset}
       const uploadName = rewriteUploadFilename(metadata, metadata.keterangan);
       updateStatus(`Download: ${escHtml(metadata.filename)}...`);
       let file;
+      let sourceFile = null;
       if (metadata.file) {
         file = new File([metadata.file], uploadName, { type: metadata.file.type });
+        sourceFile = metadata.file;
         updateStatus(`Konversi ke PDF: ${escHtml(metadata.filename)}...`);
       } else {
         file = await fetchFileFromUrl(metadata.url, uploadName);
+        sourceFile = new File([file], metadata.filename, { type: file.type });
         updateStatus(`Konversi ke PDF: ${escHtml(metadata.filename)}...`);
       }
       file = await convertFileToPdf(file);
@@ -1803,6 +2028,25 @@ ${xrefOffset}
         };
       }
       metadata.norm = norm;
+      if (dedupeMoveEnabled()) {
+        const candidates = sourceFile ? [file, sourceFile] : [file];
+        const dup = await findExistingDuplicate(idVisitStr, candidates);
+        if (dup) {
+          updateStatus(`Dokumen sudah ada (${dup.namaFile}) \u2014 pindahkan kunjungan...`);
+          const moved = await moveDocumentToVisit(norm, dup.idDokumen, idVisitStr);
+          if (moved.ok) {
+            return {
+              success: true,
+              moved: true,
+              info: `Sudah ada: ${dup.namaFile} \u2192 ${moved.message} (tidak di-upload ulang)`
+            };
+          }
+          return {
+            success: false,
+            error: `Dokumen sudah ada (${dup.namaFile}) tapi gagal dipindah: ${moved.message}`
+          };
+        }
+      }
       const formData = new FormData();
       formData.append("id_visit", idVisitStr);
       formData.append("norm", norm);
@@ -1906,6 +2150,7 @@ ${xrefOffset}
     if (isProcessing) return;
     resetBatchAbort();
     resetDocRowsCache();
+    resetDedupeCache();
     isProcessing = true;
     toggleUIProcessingState(true);
     const startBtn = document.getElementById("ext-start-upload-btn");
@@ -1966,6 +2211,7 @@ ${xrefOffset}
         const result = await processAndUploadSingleUrl(metadata, currentIdVisit2);
         if (result.success) {
           metadata.status = "success";
+          metadata.info = result.moved ? result.info : void 0;
           successCount++;
         } else if (result.unverified) {
           metadata.status = "warning";
@@ -2021,6 +2267,7 @@ ${xrefOffset}
             if (item.status === "error" || item.status === "warning") {
               item.status = "pending";
               item.error = void 0;
+              item.info = void 0;
             }
           });
           updatePreview(batchQueue);
@@ -2053,7 +2300,8 @@ ${xrefOffset}
       const result = await processAndUploadSingleUrl(firstItem, idVisitStr);
       if (result.success) {
         firstItem.status = "success";
-        updateStatus("Test sukses! Detail di console.");
+        firstItem.info = result.moved ? result.info : void 0;
+        updateStatus(result.moved ? "Test sukses: dokumen sudah ada \u2192 kunjungan dipindah." : "Test sukses! Detail di console.");
       } else if (result.unverified) {
         firstItem.status = "warning";
         firstItem.error = result.error;

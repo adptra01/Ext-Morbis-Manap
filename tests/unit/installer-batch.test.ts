@@ -633,7 +633,21 @@ describe('Install_Morbis_Ext.bat - penjadwal update digabung sebagai mode', () =
     expect(body).toMatch(
       /"%SystemRoot%\\System32\\schtasks\.exe" \/Create \/F \/TN "Morbis Ext Update"/i,
     );
-    expect(body).toMatch(/\/SC DAILY\s+\/ST 09:00/);
+    // Berkala tiap 30 menit (bukan jam tetap): pull hanya jalan saat online.
+    expect(body).toMatch(/\/SC MINUTE\s+\/MO 30/);
+    expect(body).not.toMatch(/\/SC DAILY\s+\/ST/);
+  });
+
+  it('mode pull melewati diri saat internet belum stabil (bukan gagal)', () => {
+    const pull = bodyOf('PULL');
+    // Cek jaringan sebelum menyentuh repo, lalu keluar sukses.
+    expect(pull).toMatch(/curl\.exe" -s -m 10 -o nul "https:\/\/github\.com"/);
+    expect(pull).toMatch(/if not defined NET_OK \(/);
+    const guard = pull.slice(pull.indexOf('if not defined NET_OK'));
+    expect(guard.slice(0, 200)).toMatch(/exit \/B 0/);
+    expect(guard.slice(0, 200)).not.toMatch(/goto :PULL_FAIL/);
+    // Penjagaan ada SEBELUM log mulai/retry repo.
+    expect(pull.indexOf('NET_OK')).toBeLessThan(pull.indexOf('PULL mulai repo'));
   });
 
   it('mendaftarkan protokol morbisext://update untuk tombol Update', () => {

@@ -18,7 +18,7 @@ REM    [1] Pasang / Perbarui  - policy browser, perlu PC "managed"
 REM    [2] Verifikasi         - cek policy tanpa mengubah apa pun
 REM    [3] Pasang manual      - unpacked, untuk PC tanpa policy
 REM    [4] Uninstall          - hapus policy
-REM    [5] Jadwalkan update   - tarik update harian 09:00
+REM    [5] Jadwalkan update   - tarik update berkala tiap 30 menit saat online
 REM    [6] Pulihkan policy    - kembalikan dari backup .reg
 REM  pull = mode MESIN untuk tugas terjadwal (tanpa nomor menu,
 REM         dipanggil sebagai "Install_Morbis_Ext.bat pull").
@@ -80,7 +80,7 @@ set "TOOL_DIR=%LOCALAPPDATA%\Morbis"
 set "LOGFILE=%TOOL_DIR%\morbis-utilitas.log"
 set "BACKUP_DIR=%TOOL_DIR%\backup"
 if not exist "%TOOL_DIR%" mkdir "%TOOL_DIR%" >nul 2>&1
-REM Rotasi sederhana: mode "pull" jalan tiap hari, jadi tanpa rotasi file
+REM Rotasi sederhana: mode "pull" jalan berkala, jadi tanpa rotasi file
 REM membengkak tanpa batas. Kalau log sudah lewat 512KB, geser ke
 REM -prev.log (satu generasi; cukup untuk forensik kemarin vs hari ini).
 for %%L in ("!LOGFILE!") do if exist "%%L" if %%~zL GTR 524288 (
@@ -114,7 +114,7 @@ echo      (butuh 1 klik REFRESH saat ada versi baru).
 echo.
 echo  [4] UNINSTALL           (hapus policy dari semua browser)
 echo.
-echo  [5] JADWALKAN UPDATE     (tarik versi baru tiap hari 09:00)
+echo  [5] JADWALKAN UPDATE     (tarik versi baru tiap 30 menit saat online)
 echo      Untuk mode [3] saja, jadi Anda tidak perlu
 echo      menjalankan skrip update secara manual.
 echo.
@@ -168,7 +168,7 @@ echo Gunakan angka 0-6, atau install / verify / manual / schedule / pull / resto
 call :Hold
 exit /B 1
 
-REM "pull" adalah mode MESIN: dipanggil schtasks tiap hari. Lihat catatan
+REM "pull" adalah mode MESIN: dipanggil schtasks berkala tiap 30 menit. Lihat catatan
 REM di :Hold - mode ini tidak boleh menahan tombol apa pun.
 :DISPATCH_PULL
 set "NOPAUSE=1"
@@ -246,7 +246,7 @@ REM  Dulu beberapa akhir memakai "timeout /t N" buta: jendela menutup
 REM  sendiri setelah N detik walau user belum selesai membaca, dan
 REM  user bisa menekan tombol apa pun untuk membatalkan hitungannya.
 REM
-REM  PENTING: mode "pull" dipanggil schtasks tiap hari dengan sesi
+REM  PENTING: mode "pull" dipanggil schtasks berkala dengan sesi
 REM  konsol NYATA. Kalau mode mesin ini menahan tombol apa pun, task
 REM  akan menggantung selamanya tanpa pernah dilaporkan selesai. Karena
 REM  itu NOPAUSE dipaksa aktif untuk "pull" - bukan sekadar opsional.
@@ -299,7 +299,7 @@ echo  - chrome://extensions akan menampilkan "Dimuat sebagai
 echo    unpacked" dan extension bisa dinonaktifkan user.
 echo  - Auto-update TIDAK jalan; perlu klik REFRESH di
 echo    chrome://extensions setiap ada versi baru (tugas terjadwal
-echo    sudah menarik file terbaru-nya tiap jam 09:00).
+echo    sudah menarik file terbaru-nya berkala saat online).
 echo.
 pause
 
@@ -334,7 +334,7 @@ echo    (bukan folder di dalam, bukan folder dist)
 echo 3. Pastikan kartu MORBIS Ext muncul, TIDAK ada label "blocked"
 echo 4. Supaya update harian tetap jalan, jalankan mode [5]
 echo    "Jadwalkan update" dari skrip ini (sekali saja).
-echo      Menarik file baru tiap hari 09:00; Anda tetap klik
+echo      Menarik file baru berkala saat online; Anda tetap klik
 echo      REFRESH di chrome://extensions untuk memakainya.
 echo.
 call :Hold
@@ -343,7 +343,7 @@ exit /B 0
 REM ============================================================
 REM  Jalur A - Penjadwal update harian.
 REM  Yang dijadwalkan adalah mode [6] "pull" milik file ini sendiri:
-REM  menarik branch main ke %USERPROFILE%\morbis-ext tiap hari 09:00.
+REM  menarik branch main ke %USERPROFILE%\morbis-ext berkala saat online.
 REM  CATATAN: skrip yang dijalankan task adalah SALINAN file ini di
 REM  %LOCALAPPDATA%\Morbis\morbis-utilitas.bat - bukan installer yang
 REM  sedang berjalan dan bukan file di dalam folder clone. Alasannya,
@@ -358,8 +358,8 @@ echo     JADWALKAN UPDATE HARIAN
 echo     RSUD H. ABDUL MANAP
 echo ===================================================
 echo.
-echo Membuat tugas Windows "Morbis Ext Update": setiap hari
-echo pukul 09:00 file di !USERPROFILE!\morbis-ext ditarik
+echo Membuat tugas Windows "Morbis Ext Update": setiap 30 menit
+echo (saat internet stabil) file di !USERPROFILE!\morbis-ext ditarik
 echo ulang dari branch main.
 echo.
 echo Syarat:
@@ -380,15 +380,18 @@ if not exist "!TOOL_DIR!" mkdir "!TOOL_DIR!" >nul 2>&1
 copy /Y "%~f0" "!TOOL!" >nul 2>&1
 if not exist "!TOOL!" goto :SCHED_FAIL
 
-"%SystemRoot%\System32\schtasks.exe" /Create /F /TN "Morbis Ext Update" /TR "\"!TOOL!\" pull" /SC DAILY /ST 09:00
+REM Berkala tiap 30 menit (bukan jam tetap): pull hanya jalan saat
+REM internet stabil - lihat penjagaan jaringan di :PULL. PC yang baru
+REM online setelah lama mati langsung tertangkap di siklus berikutnya.
+"%SystemRoot%\System32\schtasks.exe" /Create /F /TN "Morbis Ext Update" /TR "\"!TOOL!\" pull" /SC MINUTE /MO 30
 if errorlevel 1 goto :SCHED_FAIL
 REM Stability "run task as soon as possible after a scheduled start is
 REM missed" TIDAK bisa diset lewat flag schtasks, hanya lewat XML.
-REM Tanpa itu, PC yang mati/hibernate jam 09:00 langsung kehilangan
+REM Tanpa itu, PC yang mati/hibernate saat jadwal langsung kehilangan
 REM update hari itu - dan tidak ada yang mengetahuinya.
 REM Ekspor task yang baru dibuat, suntik <StartWhenAvailable>true</...>
 REM ke dalam XML, lalu import ulang. Kalau gagal, task tetap ada
-REM dengan jadwal 09:00 (lebih baik daripada tidak ada task sama
+REM dengan jadwal 30 menit (lebih baik daripada tidak ada task sama
 REM sekali), hanya tanpa fitur catch-up.
 set "TASK_TMP=%TEMP%\morbis-task.xml"
 "%SystemRoot%\System32\schtasks.exe" /Query /TN "Morbis Ext Update" /XML > "!TASK_TMP!" 2>nul
@@ -399,12 +402,12 @@ if exist "!TASK_TMP!" (
     if not errorlevel 1 (
         "%SystemRoot%\System32\schtasks.exe" /Create /F /TN "Morbis Ext Update" /XML "!TASK_TMP!" >nul 2>&1
         if errorlevel 1 (
-            echo    CATATAN: catch-up saat terlewat GAGAL di-setup, jadwal 09:00 tetap aktif.
+            echo    CATATAN: catch-up saat terlewat GAGAL di-setup, jadwal berkala tetap aktif.
         ) else (
             echo    Catch-up update terlewat: AKTIF
         )
     ) else (
-        echo    CATATAN: catch-up update terlewat GAGAL di-setup, jadwal 09:00 tetap aktif.
+        echo    CATATAN: catch-up update terlewat GAGAL di-setup, jadwal berkala tetap aktif.
     )
     del "!TASK_TMP!" >nul 2>&1
 )
@@ -426,7 +429,7 @@ if errorlevel 1 (
 
 echo.
 echo ===== SUKSES =====
-echo Tugas "Morbis Ext Update" dibuat: tiap hari pukul 09:00.
+echo Tugas "Morbis Ext Update" dibuat: tiap 30 menit (saat online).
 echo File versi baru ditarik otomatis dari branch main.
 echo.
 echo Utilitas tersimpan di:
@@ -438,7 +441,7 @@ echo    setelah file tertarik (ekstensi unpacked tidak bisa
 echo    di-reload otomatis oleh Chromium).
 echo  - Tugas HANYA bisa jalan kalau user sedang LOGGED ON,
 echo    karena kredensial PC tidak disimpan sama sekali.
-echo    Kalau PC menyala SETELAH 09:00, catch-up ("run as soon
+echo    Kalau PC baru online setelah jadwal, catch-up ("run as soon
 echo    as possible after a missed start") TIDAK berjalan.
 echo.
 echo    Untuk berjalan tanpa user login sama sekali, task harus
@@ -448,7 +451,7 @@ echo.
 echo Log utilisitas (kirim ke admin kalau ada masalah):
 echo   !LOGFILE!
 echo.
-call :Log "SCHEDULE sukses - task harian 09:00 dibuat"
+call :Log "SCHEDULE sukses - task berkala 30 menit dibuat"
 call :Hold
 exit /B 0
 
@@ -478,6 +481,22 @@ REM  Branch main berisi file ekstensi siap pakai di akar repo,
 REM  jadi TIDAK butuh Node/npm - hanya Git.
 REM ============================================================
 :PULL
+REM Task berjalan BERKALA (tiap 30 menit), bukan jam tetap: update
+REM dikerjakan begitu komputer punya internet yang stabil. Bila jaringan
+REM belum siap, lewati diam-diam tanpa menyentuh repo - percobaan berikut
+REM tinggal menunggu jadwal 30 menit berikutnya (bukan kegagalan).
+set "NET_OK="
+if exist "%SystemRoot%\System32\curl.exe" (
+    "%SystemRoot%\System32\curl.exe" -s -m 10 -o nul "https://github.com" >nul 2>&1
+    if not errorlevel 1 set "NET_OK=1"
+) else (
+    "%SystemRoot%\System32\ping.exe" -n 1 -w 3000 github.com >nul 2>&1
+    if not errorlevel 1 set "NET_OK=1"
+)
+if not defined NET_OK (
+    call :Log "PULL dilewati - internet stabil belum tersedia"
+    exit /B 0
+)
 if not defined PULL_QUIET cls
 echo ===================================================
 echo     TARIK VERSI TERBARU
@@ -1290,7 +1309,7 @@ REM ============================================================
 REM  SUBROUTINE: log_ke_file
 REM
 REM  Awalnya semua output hanya ke console. Untuk mode "pull" yang
-REM  jalan sendiri jam 09:00 lewat schtasks, tidak ada yang melihat
+REM  jalan sendiri berkala lewat schtasks, tidak ada yang melihat
 REM  console-nya sama sekali - kalau gagal, tidak ada bukti apa pun
 REM  yang bisa dikirim ke admin.
 REM

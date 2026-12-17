@@ -47,6 +47,8 @@ interface BatchItem {
   tglUploadTabel?: string;
   selected?: boolean;
   error?: string;
+  /** Catatan sukses non-upload (mis. dokumen duplikat dipindah kunjungan). */
+  info?: string;
 }
 
 function formatDateYMD(date: Date): string {
@@ -325,6 +327,10 @@ function showBatchUploadModal(): void {
           <label><input type="radio" name="ext-upload-mode" value="file" checked> Upload File (dari komputer)</label>
           <label><input type="radio" name="ext-upload-mode" value="auto"> Auto-Crawl Rekam Medis</label>
         </div>
+        <label style="display:flex;align-items:flex-start;gap:8px;font-size:13px;color:#334155;margin:10px 0;cursor:pointer;">
+          <input type="checkbox" id="ext-dedupe-move" checked style="margin-top:3px;">
+          <span>Jika dokumen sudah ada: <strong>pindahkan ke kunjungan ini</strong> (jangan upload ulang / menumpuk). Matikan untuk tetap upload seperti biasa.</span>
+        </label>
         <div id="ext-file-section">
           <div id="ext-dropzone" style="border:2px dashed #cbd5e1;border-radius:8px;padding:28px 20px;text-align:center;cursor:pointer;background:#f8fafc;transition:background .15s,border-color .15s;">
             <div style="font-size:14px;color:#475569;font-weight:600;margin-bottom:6px;">Seret banyak file ke sini, atau klik untuk memilih</div>
@@ -572,6 +578,7 @@ function updatePreview(items: BatchItem[]): void {
             ${item.status !== 'pending' ? renderItemBadge(item) : ''}
           </div>
           ${modeText}
+          ${item.info ? `<div style="font-size:11px;color:#065f46;margin-top:4px;">ℹ️ ${escHtml(item.info)}</div>` : ''}
           <input type="text" class="ext-keterangan-input" data-index="${i}" value="${escHtml(item.keterangan || '')}" placeholder="Keterangan dokumen..." ${isProcessing ? 'disabled' : ''}>
           ${item.error ? `<div style="font-size: 11px; color: ${item.status === 'warning' ? '#92400e' : '#dc2626'}; margin-top: 4px;"><strong>${item.status === 'warning' ? 'Perhatian' : 'Error'}:</strong> ${escHtml(item.error)}</div>` : ''}
         </div>
@@ -1144,6 +1151,333 @@ async function fetchVisitDocumentRows(idVisit: string): Promise<string[] | null>
   }
 }
 
+/* ── Dedupe: dokumen sudah ada → pindahkan kunjungan, bukan upload ulang ──
+ * Mengikuti mekanisme edit native MORBIS:
+ * GET  /admisi/pelaksanaan_pelayanan/dokumen-pasien/form-edit-tanggal-dokumen
+ *      ?id-pasien=<norm>&id-dokumen=<id>
+ * POST /admisi/pelaksanaan_pelayanan/dokumen-pasien/control?sub=edit-tanggal-file
+ *      (data form #data-form; id-visit diganti kunjungan yang dibuka). */
+
+/** Satu baris tabel dokumen-pasien (kolom + id dokumen dari tombol Edit). */
+export interface ExistingDocument {
+  idDokumen: string;
+  namaFile: string;
+  href: string;
+  jenis: string;
+  keterangan: string;
+  tglFile: string;
+  tglUpload: string;
+}
+
+/** Parse baris dokumen (ber-id) dari HTML halaman dokumen-pasien. */
+export function parseDocumentRowsFromHtml(html: string): ExistingDocument[] {
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  const table = findDocumentTable(doc);
+  if (!table) return [];
+  const out: ExistingDocument[] = [];
+  table.querySelectorAll('tr').forEach((tr) => {
+    const idDokumen = tr.querySelector('[id-dokumen]')?.getAttribute('id-dokumen') || '';
+    if (!idDokumen) return;
+    const link = tr.querySelector('a[href*="/assets/dokumen-pasien/"]');
+    const cells = Array.from(tr.querySelectorAll('td')).map((td) => (td.textContent || '').trim());
+    out.push({
+      idDokumen,
+      namaFile: cells[1] || '',
+      href: link?.getAttribute('href') || '',
+      jenis: cells[2] || '',
+      keterangan: cells[3] || '',
+      tglFile: cells[4] || '',
+      tglUpload: cells[5] || '',
+    });
+  });
+  return out;
+}
+
+/** Nama file dokumen dinormalisasi (basename, lowercase, trim). */
+export function normalizeDocName(name: string): string {
+  const base =
+    String(name ?? '')
+      .split(/[\\/]/)
+      .pop() || '';
+  return base.trim().toLowerCase();
+}
+
+/** Cari dokumen yang nama filenya sama (dua kandidat nama sekaligus). */
+export function findDuplicateByName(
+  docs: readonly ExistingDocument[],
+  names: readonly string[],
+): ExistingDocument | null {
+  const wanted = new Set(names.map(normalizeDocName).filter(Boolean));
+  if (!wanted.size) return null;
+  for (const doc of docs) {
+    if (wanted.has(normalizeDocName(doc.namaFile))) return doc;
+  }
+  return null;
+}
+
+/** Perbandingan byte persis (tanpa Web Crypto: MORBIS berjalan di HTTP biasa). */
+export function bytesEqual(a: Uint8Array, b: Uint8Array): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+}
+
+/**
+ * Serialisasi form edit native (#data-form) untuk submit:
+ * semua field dipertahankan, id-visit diganti kunjungan yang dibuka.
+ */
+export function serializeEditDocumentForm(doc: Document, idVisit: string): URLSearchParams {
+  const form = doc.getElementById('data-form') as HTMLFormElement | null;
+  const body = new URLSearchParams();
+  if (!form) return body;
+  new FormData(form).forEach((v, k) => {
+    if (typeof v === 'string') body.append(k, v);
+  });
+  body.set('id-visit', idVisit);
+  return body;
+}
+
+/** Kunjungan yang saat ini tercatat pada dokumen (select #id-visit di form edit). */
+export function currentDocumentVisit(doc: Document): string {
+  const sel = doc.querySelector<HTMLSelectElement>('#id-visit');
+  return (sel?.value || '').trim();
+}
+
+/** Cache daftar dokumen & ukuran file per kunjungan selama satu batch. */
+let _existingDocsCache: { idVisit: string; docs: ExistingDocument[] } | null = null;
+const _existingDocSizeCache = new Map<string, number | null>();
+
+/** Reset cache dedupe di setiap batch baru. */
+function resetDedupeCache(): void {
+  _existingDocsCache = null;
+  _existingDocSizeCache.clear();
+}
+
+/** Daftar dokumen pasien (sekali per kunjungan per batch). null = tak terbaca. */
+async function getExistingDocuments(idVisit: string): Promise<ExistingDocument[] | null> {
+  if (_existingDocsCache && _existingDocsCache.idVisit === idVisit) {
+    return _existingDocsCache.docs;
+  }
+  try {
+    const targetUrl = `${window.location.origin}/admisi/pelaksanaan_pelayanan/dokumen-pasien?id_visit=${encodeURIComponent(idVisit)}&id_kunjungan=`;
+    const response = await fetch(targetUrl, {
+      credentials: 'same-origin',
+      cache: 'no-store',
+      signal: _getBatchAbortSignal(),
+    });
+    if (!response.ok) {
+      console.warn(
+        '[Batch Upload] Daftar dokumen tidak terbaca (HTTP ' +
+          response.status +
+          ') — dedupe tidak aktif untuk batch ini',
+      );
+      return null;
+    }
+    const docs = parseDocumentRowsFromHtml(await response.text());
+    _existingDocsCache = { idVisit, docs };
+    return docs;
+  } catch (e) {
+    console.warn(
+      '[Batch Upload] Daftar dokumen gagal dimuat — dedupe tidak aktif:',
+      (e as Error).message,
+    );
+    return null;
+  }
+}
+
+/** Ukuran file dokumen di server (HEAD; cache per id). null = tak diketahui. */
+async function getExistingDocSize(doc: ExistingDocument): Promise<number | null> {
+  if (!doc.href) return null;
+  const cached = _existingDocSizeCache.get(doc.idDokumen);
+  if (cached !== undefined) return cached;
+  let size: number | null = null;
+  try {
+    const res = await fetch(doc.href, {
+      method: 'HEAD',
+      credentials: 'same-origin',
+      cache: 'no-store',
+      signal: _getBatchAbortSignal(),
+    });
+    const len = res.headers.get('content-length');
+    // 0 tetap 0 (file kosong), hanya header yang TIDAK ADA yang dianggap unknown.
+    if (res.ok && len !== null && Number.isFinite(Number(len))) size = Number(len);
+  } catch {
+    size = null;
+  }
+  _existingDocSizeCache.set(doc.idDokumen, size);
+  return size;
+}
+
+/** Unduh isi dokumen server sebagai byte (null bila gagal / bukan file). */
+async function fetchExistingDocBytes(doc: ExistingDocument): Promise<Uint8Array | null> {
+  if (!doc.href) return null;
+  try {
+    const res = await fetch(doc.href, {
+      credentials: 'same-origin',
+      cache: 'no-store',
+      signal: _getBatchAbortSignal(),
+    });
+    if (!res.ok) return null;
+    const buf = new Uint8Array(await res.arrayBuffer());
+    return buf.length ? buf : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Hasil pencocokan duplikat: `verified` = isi byte terbukti sama. */
+export interface DuplicateMatch {
+  doc: ExistingDocument;
+  verified: boolean;
+}
+
+/** Bandingkan isi dokumen server dengan kandidat: same / different / unknown. */
+async function compareDocBytes(
+  doc: ExistingDocument,
+  buffers: readonly Uint8Array[],
+  sizes: ReadonlySet<number>,
+): Promise<'same' | 'different' | 'unknown'> {
+  const size = await getExistingDocSize(doc);
+  if (size !== null && !sizes.has(size)) return 'different';
+  const bytes = await fetchExistingDocBytes(doc);
+  if (!bytes) return 'unknown';
+  return buffers.some((b) => bytesEqual(b, bytes)) ? 'same' : 'different';
+}
+
+/**
+ * Cari dokumen existing yang isinya SAMA dengan kandidat upload.
+ * Kandidat: file final yang akan di-upload plus file sumbernya.
+ *
+ * Nama file yang sama HANYA kandidat, bukan bukti: isinya dibandingkan
+ * (ukuran + byte persis). Nama sama tapi isi beda → bukan duplikat (jangan
+ * sampai memindah dokumen yang salah). Bila isi tidak bisa diverifikasi,
+ * hasil `verified:false` dikembalikan agar pemanggil TIDAK memindah dan
+ * TIDAK upload diam-diam (perlu perhatian operator).
+ */
+export async function findExistingDuplicate(
+  idVisit: string,
+  candidates: readonly File[],
+): Promise<DuplicateMatch | null> {
+  const docs = await getExistingDocuments(idVisit);
+  if (!docs || !docs.length) return null;
+
+  const buffers: Uint8Array[] = [];
+  for (const c of candidates) {
+    try {
+      buffers.push(new Uint8Array(await c.arrayBuffer()));
+    } catch {
+      /* file tak terbaca — lewati kandidat ini */
+    }
+  }
+  if (!buffers.length) return null;
+  const sizes = new Set(buffers.map((b) => b.length));
+
+  // 1) Nama sama → verifikasi isi dulu.
+  const wanted = new Set(candidates.map((c) => normalizeDocName(c.name)).filter(Boolean));
+  for (const doc of docs) {
+    if (!wanted.has(normalizeDocName(doc.namaFile))) continue;
+    const cmp = await compareDocBytes(doc, buffers, sizes);
+    if (cmp === 'same') return { doc, verified: true };
+    if (cmp === 'unknown') return { doc, verified: false };
+    // 'different' → bukan dokumen yang sama, lanjut.
+  }
+
+  // 2) Nama beda tapi isi sama (mis. nama file sudah di-rewrite server).
+  for (const doc of docs) {
+    const cmp = await compareDocBytes(doc, buffers, sizes);
+    if (cmp === 'same') return { doc, verified: true };
+  }
+  return null;
+}
+
+/**
+ * Pindahkan dokumen existing ke kunjungan `idVisit` lewat form edit native
+ * (tanggal file dipertahankan). Sukses hanya bila form edit berikutnya
+ * benar-benar menunjukkan id-visit yang baru.
+ */
+export async function moveDocumentToVisit(
+  norm: string,
+  idDokumen: string,
+  idVisit: string,
+): Promise<{ ok: boolean; message: string }> {
+  const formUrl =
+    `${window.location.origin}/admisi/pelaksanaan_pelayanan/dokumen-pasien/form-edit-tanggal-dokumen` +
+    `?id-pasien=${encodeURIComponent(norm)}&id-dokumen=${encodeURIComponent(idDokumen)}`;
+  const loadForm = async (): Promise<Document | null> => {
+    try {
+      const r = await fetch(formUrl, {
+        credentials: 'same-origin',
+        cache: 'no-store',
+        signal: _getBatchAbortSignal(),
+      });
+      if (!r.ok) return null;
+      return new DOMParser().parseFromString(await r.text(), 'text/html');
+    } catch {
+      return null;
+    }
+  };
+
+  const doc = await loadForm();
+  if (!doc || !doc.getElementById('data-form')) {
+    return { ok: false, message: 'form edit dokumen tidak tersedia' };
+  }
+  const before = currentDocumentVisit(doc);
+  if (before === idVisit) {
+    return { ok: true, message: 'sudah di kunjungan ini (dilewati)' };
+  }
+
+  const body = serializeEditDocumentForm(doc, idVisit);
+  try {
+    const res = await fetchWithRetry(
+      '/admisi/pelaksanaan_pelayanan/dokumen-pasien/control?sub=edit-tanggal-file',
+      {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: body.toString(),
+        signal: _getBatchAbortSignal(),
+      },
+      1,
+    );
+    const text = await res.text().catch(() => '');
+    let status = '';
+    let message = '';
+    try {
+      const j = JSON.parse(text) as { status?: string; message?: string };
+      status = String(j.status ?? '');
+      message = String(j.message ?? '');
+    } catch {
+      /* respons bukan JSON */
+    }
+    if (!res.ok || status !== 'success') {
+      return {
+        ok: false,
+        message: message || `server menolak (${res.status}) ${text.slice(0, 120)}`,
+      };
+    }
+    // Verifikasi: form edit harus kini menunjuk kunjungan baru.
+    const afterDoc = await loadForm();
+    const after = afterDoc ? currentDocumentVisit(afterDoc) : '';
+    if (after !== idVisit) {
+      return {
+        ok: false,
+        message: `tersimpan tapi kunjungan belum berubah (${after || 'tidak terbaca'})`,
+      };
+    }
+    _existingDocsCache = null; // daftar dokumen berubah
+    _existingDocSizeCache.clear();
+    return { ok: true, message: message || `dipindah dari kunjungan ${before || '-'}` };
+  } catch (e) {
+    return { ok: false, message: (e as Error).message };
+  }
+}
+
+/** Opsi modal: pindahkan dokumen duplikat alih-alih upload ulang (default aktif). */
+function dedupeMoveEnabled(): boolean {
+  const el = document.getElementById('ext-dedupe-move') as HTMLInputElement | null;
+  return el ? el.checked : true;
+}
+
 /**
  * Snapshot baris daftar dokumen. Hasil "sesudah" upload item sebelumnya dipakai
  * ulang sebagai baseline item berikutnya (TTL 1 menit) → satu request per item,
@@ -1303,7 +1637,14 @@ function describeServerFailure(body: string, statusText: string): string {
 async function processAndUploadSingleUrl(
   metadata: BatchItem,
   idVisitStr: string,
-): Promise<{ success: boolean; unverified?: boolean; result?: string; error?: string }> {
+): Promise<{
+  success: boolean;
+  unverified?: boolean;
+  result?: string;
+  error?: string;
+  moved?: boolean;
+  info?: string;
+}> {
   try {
     const uploadName = rewriteUploadFilename(metadata, metadata.keterangan);
     updateStatus(`Download: ${escHtml(metadata.filename)}...`);
@@ -1311,15 +1652,18 @@ async function processAndUploadSingleUrl(
     // (bukan pdf.js halaman yang rapuh — dulu error 'Invalid PDF structure'
     // dan fallback-nya meng-upload placeholder teks sebagai dokumen palsu).
     let file: File;
+    let sourceFile: File | null = null;
     if (metadata.file) {
       // Upload langsung dari file lokal (tanpa fetch URL).
       // Pakai nama hasil rewrite (sama seperti cabang URL) agar verifikasi &
       // penyimpanan server memakai nama yang sama; nama asli bisa memuat
       // spasi/karakter aneh dan dua file kembar menimpa satu sama lain.
       file = new File([metadata.file], uploadName, { type: metadata.file.type });
+      sourceFile = metadata.file;
       updateStatus(`Konversi ke PDF: ${escHtml(metadata.filename)}...`);
     } else {
       file = await fetchFileFromUrl(metadata.url, uploadName);
+      sourceFile = new File([file], metadata.filename, { type: file.type });
       updateStatus(`Konversi ke PDF: ${escHtml(metadata.filename)}...`);
     }
     file = await convertFileToPdf(file);
@@ -1334,6 +1678,40 @@ async function processAndUploadSingleUrl(
       };
     }
     metadata.norm = norm;
+
+    // Dokumen sudah ada (nama/isi sama) → jangan tambah baris duplikat:
+    // pindahkan dokumen lama ke kunjungan yang sedang dibuka (mekanisme
+    // edit native MORBIS), kecuali opsi dedupe dimatikan di modal.
+    if (dedupeMoveEnabled()) {
+      const candidates = sourceFile ? [file, sourceFile] : [file];
+      const dup = await findExistingDuplicate(idVisitStr, candidates);
+      if (dup && !dup.verified) {
+        // Nama sama tapi isi tidak bisa dibuktikan: jangan pindah (bisa salah
+        // dokumen) dan jangan upload (bisa menumpuk) — beri tahu operator.
+        return {
+          success: false,
+          unverified: true,
+          error:
+            `Nama dokumen sama (${dup.doc.namaFile}) tapi isinya tidak bisa diverifikasi ` +
+            '— tidak dipindah & tidak di-upload. Cek manual halaman dokumen pasien.',
+        };
+      }
+      if (dup) {
+        updateStatus(`Dokumen sudah ada (${dup.doc.namaFile}) — pindahkan kunjungan...`);
+        const moved = await moveDocumentToVisit(norm, dup.doc.idDokumen, idVisitStr);
+        if (moved.ok) {
+          return {
+            success: true,
+            moved: true,
+            info: `Sudah ada: ${dup.doc.namaFile} → ${moved.message} (tidak di-upload ulang)`,
+          };
+        }
+        return {
+          success: false,
+          error: `Dokumen sudah ada (${dup.doc.namaFile}) tapi gagal dipindah: ${moved.message}`,
+        };
+      }
+    }
 
     const formData = new FormData();
     formData.append('id_visit', idVisitStr);
@@ -1387,6 +1765,8 @@ async function processAndUploadSingleUrl(
       : await verifyDocumentUpload(idVisitStr, file.name, [keterangan], rowsBefore);
 
     if (verification.status === 'saved') {
+      // Baris baru ada di server → snapshot dedupe item berikutnya harus segar.
+      resetDedupeCache();
       if (!verdict.ok) {
         console.warn(
           '[Batch Upload] Respons server terlihat gagal, tapi dokumen ADA di daftar dokumen — dianggap sukses.',
@@ -1472,6 +1852,7 @@ async function runBatchQueue(): Promise<void> {
   // after a cancel does not begin already-aborted.
   resetBatchAbort();
   resetDocRowsCache();
+  resetDedupeCache();
 
   isProcessing = true;
   toggleUIProcessingState(true);
@@ -1547,6 +1928,7 @@ async function runBatchQueue(): Promise<void> {
       const result = await processAndUploadSingleUrl(metadata, currentIdVisit);
       if (result.success) {
         metadata.status = 'success';
+        metadata.info = result.moved ? result.info : undefined;
         successCount++;
       } else if (result.unverified) {
         // Terkirim, tapi tidak bisa dibuktikan tersimpan (daftar dokumen tidak
@@ -1626,6 +2008,7 @@ async function runBatchQueue(): Promise<void> {
           if (item.status === 'error' || item.status === 'warning') {
             item.status = 'pending';
             item.error = undefined;
+            item.info = undefined;
           }
         });
         updatePreview(batchQueue);
@@ -1651,6 +2034,8 @@ async function testSingleUpload(): Promise<void> {
   if (isProcessing) return;
   isProcessing = true;
   resetBatchAbort();
+  resetDocRowsCache();
+  resetDedupeCache();
   toggleUIProcessingState(true);
 
   const firstItem = batchQueue[0];
@@ -1663,7 +2048,12 @@ async function testSingleUpload(): Promise<void> {
     const result = await processAndUploadSingleUrl(firstItem, idVisitStr);
     if (result.success) {
       firstItem.status = 'success';
-      updateStatus('Test sukses! Detail di console.');
+      firstItem.info = result.moved ? result.info : undefined;
+      updateStatus(
+        result.moved
+          ? 'Test sukses: dokumen sudah ada → kunjungan dipindah.'
+          : 'Test sukses! Detail di console.',
+      );
     } else if (result.unverified) {
       firstItem.status = 'warning';
       firstItem.error = result.error;

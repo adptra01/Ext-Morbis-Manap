@@ -7,6 +7,16 @@
 
 ---
 
+## 2026-12-17
+
+### 🐛 fix
+
+- **farmasi** — konsistensi presence mark, guard root salinan, rapikan toolbar (`5d722f3`)
+
+### 🧹 chore
+
+- rebuild dist 1.5.383 (`24670e3`)
+
 ## 2026-12-16
 
 ### ✨ feat
@@ -2612,4 +2622,4 @@
 
 - first commit (`a943d05`)
 
-<!-- changelog-upto: df791b99feecea81e5fbd9d11dd3d8704d4ec543 -->
+<!-- changelog-upto: 24670e3b5d320d4fe71d639dea6434569bc20b08 -->
