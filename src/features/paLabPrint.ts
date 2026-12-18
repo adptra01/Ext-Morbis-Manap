@@ -52,7 +52,20 @@ whenFeatureEnabled('paLabPrint', function () {
   // juga dimuat di halaman input (untuk freeText di atas) — tanpa gate
   // ini apply() akan me-rebuild body form input (merusak halaman)!
   const isPrintPage = window.location.pathname.includes('/laboratorium/print/');
-  if (!isPrintPage) return;
+
+  // Aktifkan Tiptap editor di halaman input (bukan cetak print)
+  if (!isPrintPage) {
+    if (window.location.pathname.includes('/laboratorium/input-hasil/')) {
+      const startRte = () => mountPaRichEditors();
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', startRte);
+      } else {
+        startRte();
+      }
+      window.setInterval(startRte, 2000);
+    }
+    return;
+  }
 
   /**
    * paLabPrint.ts — Redesign halaman cetak Laporan Hasil Pemeriksaan
@@ -605,7 +618,6 @@ whenFeatureEnabled('paLabPrint', function () {
       const ntSec = normTitle(title);
       let rawHtml: string | undefined;
       const extraRich: Record<string, string> = {};
-      const RAW_HTML_SECTIONS = ['catatan', 'saran'];
       if (RICH_SECTIONS.includes(ntSec)) {
         const splitMap = splitRichHtmlByMarkers(tmp.innerHTML, title);
         const candidate = splitMap[ntSec] ?? '';
@@ -1210,16 +1222,74 @@ whenFeatureEnabled('paLabPrint', function () {
       let hasilDoc = '';
       // Word menghapus <div> kosong meski diberi &nbsp; — ubah spacer baris
       // kosong menjadi paragraf dengan tinggi eksplisit agar tidak hilang.
-      const toWordRichHtml = (html: string): string =>
-        html
-          .replace(
-            /<(?:div|span)\b[^>]*class="[^"]*\brich-blank-line\b[^"]*"[^>]*>[\s\S]*?<\/(?:div|span)>/gi,
-            '<br>&nbsp;<br>',
-          )
-          .replace(
-            /<ol\b([^>]*?)class="([^"]*\brich-roman\b[^"]*)"([^>]*)>/gi,
-            '<ol$1class="$2"$3 type="I" style="list-style-type:upper-roman;margin:0 0 6px 0;padding-left:22px;">',
-          );
+      const toWordRichHtml = (html: string, fs: number, lh: number, boldAll: boolean): string => {
+        const root = document.createElement('div');
+        root.innerHTML = html.replace(
+          /<(?:div|span)\b[^>]*class="[^"]*\brich-blank-line\b[^"]*"[^>]*>[\s\S]*?<\/(?:div|span)>/gi,
+          '<br>&nbsp;<br>',
+        );
+
+        const cellStyle = `vertical-align:top;font-family:Arial,sans-serif;font-size:${fs}pt;line-height:${lh};${boldAll ? 'font-weight:bold;' : ''}`;
+
+        const formatListMarker = (
+          listEl: HTMLOListElement | HTMLUListElement,
+          idx: number,
+        ): string => {
+          if (listEl.tagName === 'UL') {
+            return listEl.getAttribute('data-bullet') === 'disc' ? '•' : '-';
+          }
+          const start = parseInt(listEl.getAttribute('start') || '1', 10) || 1;
+          const n = start + idx;
+          const t =
+            listEl.getAttribute('type') || (listEl.classList.contains('rich-roman') ? 'I' : '1');
+          if (t === 'I') return `${n}.`;
+          if (t === 'i') return `${n}.`.toLowerCase();
+          if (t === 'A') return `${n}.`.toUpperCase();
+          if (t === 'a') return `${n}.`;
+          return `${n}.`;
+        };
+
+        const convertList = (listEl: HTMLOListElement | HTMLUListElement): string => {
+          let tbl =
+            '<table border="0" width="100%" cellspacing="0" cellpadding="0" style="width:100%;border-collapse:collapse;table-layout:fixed;mso-table-lspace:0pt;mso-table-rspace:0pt;margin:2pt 0 4pt 0;">';
+          const items = Array.from(listEl.children).filter((c) => c.tagName === 'LI');
+          const colPt =
+            listEl.tagName === 'UL'
+              ? Math.round(fs * 1.15)
+              : Math.max(Math.round(fs * 1.9), Math.round(fs * (items.length >= 3 ? 2.4 : 2.0)));
+
+          items.forEach((li, idx) => {
+            let tr = '<tr>';
+            const markerHTML = `${boldAll ? '<b>' : ''}${formatListMarker(listEl, idx)}${boldAll ? '</b>' : ''}`;
+            const tdMark = `<td style="width:${colPt}pt;padding:0 0 3pt 0;${cellStyle}">${markerHTML}</td>`;
+            const tdBody = `<td style="padding:0 0 3pt 0;${cellStyle}text-align:justify;">`;
+
+            let bodyHtml = '';
+            Array.from(li.childNodes).forEach((child) => {
+              if (child.tagName === 'OL' || child.tagName === 'UL') {
+                bodyHtml += convertList(child);
+              } else if (child.tagName === 'P') {
+                const p = child.cloneNode(true) as HTMLElement;
+                p.style.cssText = `margin:0 0 2pt 0;${boldAll ? 'font-weight:bold;' : ''}`;
+                bodyHtml += '<p>' + p.innerHTML + '</p>';
+              } else {
+                bodyHtml += child.cloneNode(true).outerHTML;
+              }
+            });
+
+            tr += tdMark;
+            tr += `${tdBody}${bodyHtml}</td>`;
+            tr += '</tr>';
+            tbl += tr;
+          });
+          return tbl;
+        };
+
+        root.querySelectorAll(':scope > ol, :scope > ul').forEach((el) => {
+          el.outerHTML = convertList(el as HTMLOListElement | HTMLUListElement);
+        });
+        return root.innerHTML;
+      };
       for (const s of sections) {
         if (isSide(s.title)) {
           const rows = s.items.length ? s.items : ['Tidak ada'];
@@ -1312,7 +1382,7 @@ whenFeatureEnabled('paLabPrint', function () {
             ';text-align:justify;' +
             (boldAll ? 'font-weight:bold;' : '') +
             '">' +
-            toWordRichHtml(s.rawHtml) +
+            toWordRichHtml(s.rawHtml, fs, lh, boldAll) +
             '</div>';
           continue;
         }
