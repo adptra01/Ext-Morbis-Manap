@@ -10,12 +10,14 @@ import {
   type PaTypo,
 } from './shared/paTypo.js';
 import {
+  normalizeCombinedDashItems,
   parseIndentedListLine,
   shouldRestoreInitialRomanMarker,
   splitListMarker,
 } from './shared/paList.js';
 import { decodePaEntities } from './shared/paEntities.js';
 import { applyInlineMarkdown } from './shared/paInline.js';
+import { mountPaRichEditors } from './shared/paRichEditor.js';
 whenFeatureEnabled('paLabPrint', function () {
   'use strict';
 
@@ -751,6 +753,12 @@ whenFeatureEnabled('paLabPrint', function () {
     sections.length = 0;
     sections.push(...splitSections);
 
+    // "I. - …" diikuti baris dash ("- …", "  -- …") → ratakan ke satu level
+    // dash agar sejajar di bawah dash item Romawi (cetak & export Word).
+    sections.forEach((s) => {
+      if (s.rawHtml === undefined) s.items = normalizeCombinedDashItems(s.items, s.para);
+    });
+
     sections.forEach((s, i) => ((s as { _i?: number })._i = i));
     sections.sort((a, b) => {
       const ai = (a as { _i?: number })._i ?? 0;
@@ -1395,7 +1403,12 @@ whenFeatureEnabled('paLabPrint', function () {
           const isTripleDash = mk?.[0] === '---';
           const isDoubleDash = mk?.[0] === '--';
           const isSingleDash = mk !== null && /^[-•–—*]$/.test(mk[0]);
-          const isSubDash = hasRomanSibling && parsed.indentLevel === 0 && isSingleDash;
+          const isSubDash =
+            hasRomanSibling &&
+            isSingleDash &&
+            !isDoubleDash &&
+            !isTripleDash &&
+            parsed.indentLevel <= 1;
           const effectiveIndent = isTripleDash
             ? hasRomanSibling
               ? 3
@@ -1617,7 +1630,15 @@ whenFeatureEnabled('paLabPrint', function () {
                 const isTripleDash = mk?.[0] === '---';
                 const isDoubleDash = mk?.[0] === '--';
                 const isSingleDash = mk !== null && /^[-•–—*]$/.test(mk[0]);
-                const isSubDash = hasRomanSibling && parsed.indentLevel === 0 && isSingleDash;
+                // "- " di bawah item Romawi: sejajarkan dengan posisi dash
+                // pada baris "I. - ..." (1 level indent). Jangan menjorok
+                // lebih dalam walau ada spasi ekstra.
+                const isSubDash =
+                  hasRomanSibling &&
+                  isSingleDash &&
+                  !isDoubleDash &&
+                  !isTripleDash &&
+                  parsed.indentLevel <= 1;
                 const effectiveIndent =
                   s.bare || isIcdo
                     ? 0

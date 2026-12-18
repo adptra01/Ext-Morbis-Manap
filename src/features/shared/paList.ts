@@ -62,3 +62,37 @@ export function splitListMarker(text: string): [marker: string, rest: string] | 
   if (rest === '') return null;
   return [m[1], rest];
 }
+
+const DASH_MARKER_RE = /^[-•–—*](?:\s|$)/;
+
+/**
+ * Baris dash di bawah item bernomor yang sudah memuat dash ("I. - …")
+ * diratakan menjadi satu level dash agar sejajar di bawah dash tersebut.
+ * Berlaku sampai item bernomor baru, paragraf baru (baris kosong), atau
+ * baris non-dash. Spasi/bertingkat ekstra (mis. "  -- …") ikut dinormalkan
+ * karena hasil penomoran editor lama bisa menyisakan level lebih dalam.
+ */
+export function normalizeCombinedDashItems(items: string[], para: number[] = []): string[] {
+  let combined = false;
+  return items.map((it, i) => {
+    if (para.includes(i)) combined = false;
+    const { trimmed: rawTrimmed } = parseIndentedListLine(it);
+    const trimmed = rawTrimmed.trimStart();
+    if (!trimmed.trim()) {
+      combined = false;
+      return it;
+    }
+    const mk = splitListMarker(trimmed);
+    if (mk && /^[\dIVXLCa-z]+[.)]$/i.test(mk[0])) {
+      combined = DASH_MARKER_RE.test(mk[1]);
+      return it;
+    }
+    const dashLike = mk ? /^(-{1,3}|[•–—*])$/.test(mk[0]) : DASH_MARKER_RE.test(trimmed);
+    if (combined && dashLike) {
+      const rest = mk ? mk[1] : trimmed.replace(/^[-•–—*]\s+/, '');
+      return rest ? '- ' + rest : '-';
+    }
+    if (!dashLike) combined = false;
+    return it;
+  });
+}

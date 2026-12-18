@@ -7,10 +7,18 @@
 
 ---
 
+## 2026-12-18
+
+### ✨ feat
+
+- implement Tiptap v3 rich text editor for PA laboratorium input sections (final verification) (`eb57de4`)
+- implement Tiptap v3 rich text editor for PA laboratorium input sections (`f94e43a`)
+
 ## 2026-12-17
 
 ### ✨ feat
 
+- **paLabPrint** — bullet points indent konsisten seperti Word (margin-left: 22pt)\n\n- Cetak Catatan/Saran: gunakan margin-left 22pt tetap untuk semua item\n- Mendorong cetak dan Word export memiliki jarak kiri yang sama\n- Tidak mengubah body native (pasien/dokter/obat) dan header (`dc54a51`)
 - **batch** — dedupe upload dokumen & jadwal update berkala saat online (`3738a8a`)
 
 ### 🐛 fix
@@ -2629,4 +2637,4 @@
 
 - first commit (`a943d05`)
 
-<!-- changelog-upto: 994b596fae4a01315dacf005aea412fc230ba8fa -->
+<!-- changelog-upto: eb57de41bce69fa6ca678df4172725bd82600038 -->

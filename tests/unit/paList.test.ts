@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+  normalizeCombinedDashItems,
   parseIndentedListLine,
   shouldRestoreInitialRomanMarker,
   splitListMarker,
@@ -65,5 +66,55 @@ describe('paList — splitListMarker', () => {
     expect(parseIndentedListLine('>> abc')).toEqual({ indentLevel: 2, trimmed: 'abc' });
     expect(parseIndentedListLine('  > abc')).toEqual({ indentLevel: 2, trimmed: 'abc' });
     expect(splitListMarker('> abc')).toBeNull();
+  });
+});
+
+describe('paList — normalizeCombinedDashItems', () => {
+  it('dash setelah "I. - …" diratakan sejajar', () => {
+    expect(
+      normalizeCombinedDashItems([
+        'I. - Endometriosis ovarium kanan',
+        '- Salpingitis kronik non spesifik',
+      ]),
+    ).toEqual(['I. - Endometriosis ovarium kanan', '- Salpingitis kronik non spesifik']);
+    expect(
+      normalizeCombinedDashItems([
+        'I. - Endometriosis ovarium kanan',
+        '  -- Salpingitis kronik non spesifik',
+      ]),
+    ).toEqual(['I. - Endometriosis ovarium kanan', '- Salpingitis kronik non spesifik']);
+    expect(
+      normalizeCombinedDashItems([
+        'I. - Endometriosis ovarium kanan',
+        '   -    Salpingitis kronik non spesifik',
+      ]),
+    ).toEqual(['I. - Endometriosis ovarium kanan', '- Salpingitis kronik non spesifik']);
+    expect(
+      normalizeCombinedDashItems([
+        'I. - Endometriosis ovarium kanan',
+        '- Salpingitis kronik non spesifik',
+        'I. - Kista endometriosis ovarium kiri',
+        '  -- Salpingitis kronik non spesifik disertai kista paratuba',
+      ]),
+    ).toEqual([
+      'I. - Endometriosis ovarium kanan',
+      '- Salpingitis kronik non spesifik',
+      'I. - Kista endometriosis ovarium kiri',
+      '- Salpingitis kronik non spesifik disertai kista paratuba',
+    ]);
+  });
+
+  it('tanpa dash di item Romawi, nested dash tidak diubah', () => {
+    const items = ['I. Spesimen satu', '- Papilla mamma', '-- Sub-poin'];
+    expect(normalizeCombinedDashItems(items)).toEqual(items);
+  });
+
+  it('paragraf baru atau item non-dash mengakhiri konteks', () => {
+    expect(normalizeCombinedDashItems(['I. - A', '- B', 'Teks bebas', '-- C'], [0, 2])).toEqual([
+      'I. - A',
+      '- B',
+      'Teks bebas',
+      '-- C',
+    ]);
   });
 });

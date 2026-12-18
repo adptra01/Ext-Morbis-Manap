@@ -1,4 +1,6 @@
 import { Editor } from '@tiptap/core';
+import { Fragment } from '@tiptap/pm/model';
+import { TextSelection } from '@tiptap/pm/state';
 import StarterKit from '@tiptap/starter-kit';
 import { BulletList, OrderedList } from '@tiptap/extension-list';
 import { decodePaEntities } from './paEntities.js';
@@ -76,16 +78,390 @@ function escapeHtml(s: string): string {
   );
 }
 
-function toInitialHtml(raw: string): string {
-  const decoded = decodePaEntities(decodePaEntities(raw)).replace(/\r\n?/g, '\n');
-  if (!decoded.trim()) return '';
-  if (/<(?:p|div|ol|ul|li|b|strong|i|em|u|br|blockquote)\b/i.test(decoded)) {
-    return decoded;
+function toRoman(n: number): string {
+  const table: Array<[number, string]> = [
+    [1000, 'M'],
+    [900, 'CM'],
+    [500, 'D'],
+    [400, 'CD'],
+    [100, 'C'],
+    [90, 'XC'],
+    [50, 'L'],
+    [40, 'XL'],
+    [10, 'X'],
+    [9, 'IX'],
+    [5, 'V'],
+    [4, 'IV'],
+    [1, 'I'],
+  ];
+  let v = Math.max(1, Math.floor(n));
+  let out = '';
+  for (const [num, sym] of table) {
+    while (v >= num) {
+      out += sym;
+      v -= num;
+    }
   }
-  return decoded
-    .split(/\n{2,}/)
-    .map((para) => `<p>${escapeHtml(para).replace(/\n/g, '<br>')}</p>`)
-    .join('');
+  return out;
+}
+
+/** Ubah marker inline gaya PA (*tebal*, _miring_, __garis bawah__) jadi tag. */
+function inlineMarkersToHtml(text: string): string {
+  return escapeHtml(text)
+    .replace(/\*\*\*(.+?)\*\*\*/g, '<strong><em>$1</em></strong>')
+    .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+    .replace(/(?<!\*)\*(?!\s)([^*\n]+?)(?<!\s)\*(?!\*)/g, '<strong>$1</strong>')
+    .replace(/__(.+?)__/g, '<u>$1</u>')
+    .replace(/(?<!_)_(?!\s)([^_\n]+?)(?<!\s)_(?!_)/g, '<em>$1</em>');
+}
+
+function romanToNumber(s: string): number {
+  const vals: Record<string, number> = { I: 1, V: 5, X: 10, L: 50, C: 100, D: 500, M: 1000 };
+  let total = 0;
+  const up = s.toUpperCase();
+  for (let i = 0; i < up.length; i++) {
+    const cur = vals[up[i]] ?? 0;
+    const next = vals[up[i + 1]] ?? 0;
+    total += cur < next ? -cur : cur;
+  }
+  return total || 1;
+}
+
+function markerToNumber(mk: string, type: string): number {
+  if (type === 'I' || type === 'i') return romanToNumber(mk);
+  if (type === 'A') return mk.toUpperCase().charCodeAt(0) - 64;
+  if (type === 'a') return mk.toLowerCase().charCodeAt(0) - 96;
+  return parseInt(mk, 10) || 1;
+}
+
+type ListKind = 'ol' | 'ul';
+
+interface ListFrame {
+  el: HTMLElement;
+  kind: ListKind;
+  type: string;
+  level: number;
+  lastLi: HTMLElement | null;
+  start: number;
+  count: number;
+}
+
+/**
+ * Marker teks PA → HTML Tiptap (untuk tampilan WYSIWYG).
+ * Mendukung: I./II. (romawi), 1. (angka), a. (huruf), - / -- / --- (dash),
+ * • (titik), > (indent manual), marker inline, dan baris kosong.
+ * Data HTML lama dari versi sebelumnya dibiarkan apa adanya.
+ */
+export function markersToHtml(raw: string): string {
+  const decoded = decodePaEntities(decodePaEntities(raw || '')).replace(/\r\n?/g, '\n');
+  if (!decoded.trim()) return '';
+  if (/<(?:p|div|ol|ul|li|h[1-6]|blockquote)\b/i.test(decoded)) return decoded;
+
+  const root = document.createElement('div');
+  const listStack: ListFrame[] = [];
+  let paraLines: string[] = [];
+
+  const flushPara = (): void => {
+    if (!paraLines.length) return;
+    const p = document.createElement('p');
+    p.innerHTML = paraLines.join('<br>');
+    root.appendChild(p);
+    paraLines = [];
+  };
+
+  const closeLists = (): void => {
+    listStack.length = 0;
+  };
+
+  const attachList = (kind: ListKind, type: string, level: number, ordinal: number): ListFrame => {
+    const matches = (top: ListFrame): boolean =>
+      top.level === level &&
+      top.kind === kind &&
+      top.type === type &&
+      (kind !== 'ol' || top.start + top.count === ordinal);
+    while (listStack.length) {
+      const top = listStack[listStack.length - 1];
+      if (top.level < level) break;
+      if (matches(top)) return top;
+      listStack.pop();
+    }
+    const top = listStack[listStack.length - 1];
+    if (top && matches(top)) return top;
+
+    const el = document.createElement(kind);
+    if (kind === 'ol') {
+      el.setAttribute('type', type);
+      if (type === 'I') el.className = 'rich-roman';
+      if (ordinal > 1) el.setAttribute('start', String(ordinal));
+    } else if (type === 'disc') {
+      el.setAttribute('data-bullet', 'disc');
+    } else {
+      el.setAttribute('data-bullet', 'dash');
+      el.className = 'pa-dash-list';
+    }
+    if (top && top.lastLi) top.lastLi.appendChild(el);
+    else root.appendChild(el);
+    const frame: ListFrame = {
+      el,
+      kind,
+      type,
+      level,
+      lastLi: null,
+      start: kind === 'ol' ? ordinal : 1,
+      count: 0,
+    };
+    listStack.push(frame);
+    return frame;
+  };
+
+  const addListItem = (
+    kind: ListKind,
+    type: string,
+    level: number,
+    html: string,
+    ordinal = 1,
+  ): void => {
+    const frame = attachList(kind, type, level, ordinal);
+    const li = document.createElement('li');
+    li.innerHTML = html;
+    frame.el.appendChild(li);
+    frame.lastLi = li;
+    frame.count++;
+  };
+
+  const makeQuote = (depth: number, html: string): void => {
+    let parent: HTMLElement = root;
+    for (let d = 0; d < depth; d++) {
+      const bq = document.createElement('blockquote');
+      parent.appendChild(bq);
+      parent = bq;
+    }
+    const p = document.createElement('p');
+    p.innerHTML = html;
+    parent.appendChild(p);
+  };
+
+  for (const rawLine of decoded.split('\n')) {
+    const line = rawLine.replace(/\t/g, '  ');
+    const trimmed = line.trimStart();
+    const leading = line.length - trimmed.length;
+    const indentLevel = Math.floor(leading / 2);
+
+    if (!trimmed.trim()) {
+      flushPara();
+      closeLists();
+      root.appendChild(document.createElement('p'));
+      continue;
+    }
+
+    const quoteMatch = trimmed.match(/^(>{1,3})\s+(.*)$/);
+    if (quoteMatch) {
+      flushPara();
+      closeLists();
+      makeQuote(indentLevel + quoteMatch[1].length, inlineMarkersToHtml(quoteMatch[2]));
+      continue;
+    }
+
+    const dashMatch = trimmed.match(/^(-{1,3})(?:\s+(.*)|\s*)$/);
+    if (dashMatch) {
+      flushPara();
+      const level = indentLevel + dashMatch[1].length - 1;
+      addListItem('ul', 'dash', level, inlineMarkersToHtml(dashMatch[2] ?? ''));
+      continue;
+    }
+
+    const discMatch = trimmed.match(/^([•–—*])(?:\s+(.*)|\s*)$/);
+    if (discMatch) {
+      flushPara();
+      const type = discMatch[1] === '•' ? 'disc' : 'dash';
+      addListItem('ul', type, indentLevel, inlineMarkersToHtml(discMatch[2] ?? ''));
+      continue;
+    }
+
+    const ordMatch = trimmed.match(/^([IVXLC]+|\d+|[a-zA-Z])[.)](?:\s+(.*)|\s*)$/);
+    if (ordMatch) {
+      flushPara();
+      const mk = ordMatch[1];
+      let type = '1';
+      if (/^[IVXLC]+$/.test(mk)) type = 'I';
+      else if (/^\d+$/.test(mk)) type = '1';
+      else if (/^[a-z]$/.test(mk)) type = 'a';
+      else if (/^[A-Z]$/.test(mk)) type = 'A';
+      addListItem(
+        'ol',
+        type,
+        indentLevel,
+        inlineMarkersToHtml(ordMatch[2] ?? ''),
+        markerToNumber(mk, type),
+      );
+      continue;
+    }
+
+    closeLists();
+    if (indentLevel > 0) {
+      flushPara();
+      makeQuote(indentLevel, inlineMarkersToHtml(trimmed));
+    } else {
+      paraLines.push(inlineMarkersToHtml(trimmed));
+    }
+  }
+
+  flushPara();
+  return root.innerHTML;
+}
+
+function wrapInline(inner: string, open: string, close: string): string {
+  if (!inner.trim()) return inner;
+  const m = inner.match(/^(\s*)([\s\S]*?)(\s*)$/);
+  const lead = m ? m[1] : '';
+  const core = m ? m[2] : inner;
+  const trail = m ? m[3] : '';
+  if (!core) return inner;
+  return lead + open + core + close + trail;
+}
+
+function inlineHtmlToMarkers(node: Node): string {
+  if (node.nodeType === Node.TEXT_NODE) return (node.nodeValue || '').replace(/\u00a0/g, ' ');
+  if (node.nodeType !== Node.ELEMENT_NODE) return '';
+  const el = node as HTMLElement;
+  const tag = el.tagName;
+  if (tag === 'BR') return '\n';
+  const inner = Array.from(el.childNodes).map(inlineHtmlToMarkers).join('');
+  switch (tag) {
+    case 'STRONG':
+    case 'B':
+      return inner
+        .split('\n')
+        .map((seg) => wrapInline(seg, '*', '*'))
+        .join('\n');
+    case 'EM':
+    case 'I':
+      return inner
+        .split('\n')
+        .map((seg) => wrapInline(seg, '_', '_'))
+        .join('\n');
+    case 'U':
+      return inner
+        .split('\n')
+        .map((seg) => wrapInline(seg, '__', '__'))
+        .join('\n');
+    default:
+      return inner;
+  }
+}
+
+/**
+ * HTML Tiptap → marker teks PA (format yang sudah dicerna pipeline cetak &
+ * export Word, jadi output tetap rapi seperti Word tanpa ubah pipeline).
+ */
+export function htmlToMarkers(html: string): string {
+  const wrap = document.createElement('div');
+  wrap.innerHTML = html || '';
+  const lines: string[] = [];
+
+  const serializeList = (listEl: HTMLElement, depth: number, ulDepth: number): void => {
+    const kind: ListKind = listEl.tagName === 'OL' ? 'ol' : 'ul';
+    let type = '1';
+    if (kind === 'ol') {
+      const attr = (listEl.getAttribute('type') || '').trim();
+      const styleType = (listEl.style?.listStyleType || '').toLowerCase();
+      if (attr && /^[IiAa1]$/.test(attr)) type = attr;
+      else if (listEl.classList.contains('rich-roman') || styleType.includes('roman')) type = 'I';
+      else if (styleType.includes('alpha')) type = 'a';
+    } else {
+      type = listEl.getAttribute('data-bullet') === 'disc' ? 'disc' : 'dash';
+    }
+    const items = Array.from(listEl.children).filter((c) => c.tagName === 'LI') as HTMLElement[];
+    items.forEach((li, idx) => {
+      let inlineBuf = '';
+      const nestedLists: HTMLElement[] = [];
+      Array.from(li.childNodes).forEach((child) => {
+        if (child.nodeType === Node.ELEMENT_NODE) {
+          const ce = child as HTMLElement;
+          if (ce.tagName === 'OL' || ce.tagName === 'UL') {
+            nestedLists.push(ce);
+            return;
+          }
+          if (ce.tagName === 'P') {
+            const pText = Array.from(ce.childNodes).map(inlineHtmlToMarkers).join('');
+            inlineBuf += (inlineBuf ? '\n' : '') + pText;
+            return;
+          }
+        }
+        inlineBuf += inlineHtmlToMarkers(child);
+      });
+      const content = inlineBuf.replace(/^\n+|\n+$/g, '');
+      let marker: string;
+      if (kind === 'ul') {
+        if (type === 'disc') marker = (ulDepth > 0 ? '  '.repeat(ulDepth) : '') + '•';
+        else marker = '-'.repeat(Math.min(ulDepth + 1, 3));
+      } else {
+        const start = parseInt(listEl.getAttribute('start') || '1', 10) || 1;
+        const n = start + idx;
+        let mk: string;
+        if (type === 'I') mk = toRoman(n);
+        else if (type === 'i') mk = toRoman(n).toLowerCase();
+        else if (type === 'A') mk = String.fromCharCode(65 + ((n - 1) % 26));
+        else if (type === 'a') mk = String.fromCharCode(97 + ((n - 1) % 26));
+        else mk = String(n);
+        marker = (depth > 0 ? '  '.repeat(depth) : '') + mk + '.';
+      }
+      const contIndent = '  '.repeat(depth + 1);
+      content.split('\n').forEach((cl, ci) => {
+        if (ci === 0) lines.push(`${marker} ${cl}`.replace(/\s+$/, ''));
+        else lines.push(`${contIndent}${cl}`.replace(/\s+$/, ''));
+      });
+      const childUlDepth = kind === 'ul' ? ulDepth + 1 : ulDepth;
+      nestedLists.forEach((nl) => serializeList(nl, depth + 1, childUlDepth));
+    });
+  };
+
+  const walk = (container: HTMLElement): void => {
+    Array.from(container.childNodes).forEach((node) => {
+      if (node.nodeType === Node.TEXT_NODE) {
+        const t = (node.nodeValue || '').trim();
+        if (t) lines.push(t);
+        return;
+      }
+      if (node.nodeType !== Node.ELEMENT_NODE) return;
+      const el = node as HTMLElement;
+      const tag = el.tagName;
+      if (tag === 'OL' || tag === 'UL') {
+        serializeList(el, 0, 0);
+        return;
+      }
+      if (tag === 'BLOCKQUOTE') {
+        const start = lines.length;
+        walk(el);
+        for (let i = start; i < lines.length; i++) {
+          if (lines[i]) lines[i] = '> ' + lines[i];
+        }
+        return;
+      }
+      if (tag === 'P' || tag === 'DIV' || /^H[1-6]$/.test(tag)) {
+        const text = Array.from(el.childNodes).map(inlineHtmlToMarkers).join('');
+        if (!text.replace(/\n/g, '').trim()) {
+          lines.push('');
+          return;
+        }
+        text
+          .replace(/\n+$/g, '')
+          .split('\n')
+          .forEach((l) => lines.push(l.replace(/\s+$/, '')));
+        return;
+      }
+      const text = inlineHtmlToMarkers(el);
+      if (text.trim()) lines.push(text.replace(/\s+$/, ''));
+    });
+  };
+  walk(wrap);
+
+  const out = lines
+    .join('\n')
+    .replace(/[ \t]+$/gm, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .replace(/^\n+|\n+$/g, '');
+  return out;
 }
 
 export const PA_RICH_EDITOR_CSS = `
@@ -215,11 +591,11 @@ export function mountPaRichEditors(): void {
         PaOrderedList,
         PaBulletList,
       ],
-      content: toInitialHtml(ta.value),
+      content: markersToHtml(ta.value),
     });
 
     const sync = (): void => {
-      const html = editor.isEmpty ? '' : editor.getHTML();
+      const html = editor.isEmpty ? '' : htmlToMarkers(editor.getHTML());
       if (ta.value !== html) {
         ta.value = html;
         ta.dispatchEvent(new Event('input', { bubbles: true }));
@@ -229,11 +605,172 @@ export function mountPaRichEditors(): void {
     editor.on('update', sync);
     ta.form?.addEventListener('submit', sync);
 
+    const getListContext = (): {
+      itemNode: typeof editor.state.doc;
+      itemPos: number;
+      listNode: typeof editor.state.doc;
+      listPos: number;
+      itemIndex: number;
+      listType: 'orderedList' | 'bulletList';
+    } | null => {
+      const { state } = editor;
+      const { $from } = state.selection;
+      let itemDepth = -1;
+      for (let d = $from.depth; d >= 1; d--) {
+        if ($from.node(d).type.name === 'listItem') {
+          itemDepth = d;
+          break;
+        }
+      }
+      if (itemDepth < 1) return null;
+      const listDepth = itemDepth - 1;
+      const listNode = $from.node(listDepth);
+      const listName = listNode.type.name;
+      if (listName !== 'orderedList' && listName !== 'bulletList') return null;
+      return {
+        itemNode: $from.node(itemDepth) as unknown as typeof editor.state.doc,
+        itemPos: $from.before(itemDepth),
+        listNode: listNode as unknown as typeof editor.state.doc,
+        listPos: $from.before(listDepth),
+        itemIndex: $from.index(listDepth),
+        listType: listName as 'orderedList' | 'bulletList',
+      };
+    };
+
+    /**
+     * Buat list jenis lain sebagai sub-list (rasio Romawi + dash). Bila
+     * kursor di item ke-2 dst, item itu dipindahkan jadi sub-list di bawah
+     * item sebelumnya; item setelahnya tetap meneruskan nomor list induk.
+     */
+    const insertNestedList = (
+      kind: 'orderedList' | 'bulletList',
+      attrs: Record<string, unknown>,
+    ): boolean => {
+      const ctx = getListContext();
+      if (!ctx) return false;
+      const { state, schema } = editor;
+      const { itemNode, itemPos, listNode, listPos, itemIndex } = ctx;
+      const listType = schema.nodes[kind];
+      if (!listType) return false;
+      const emptyItem = schema.nodes.listItem.create(null, schema.nodes.paragraph.create());
+      const listAttrs = attrs as Parameters<typeof listType.create>[0];
+      const tr = state.tr;
+      const listChildren: Array<typeof listNode> = [];
+      for (let i = 0; i < listNode.childCount; i++) listChildren.push(listNode.child(i));
+      const itemChildren: Array<typeof itemNode> = [];
+      for (let i = 0; i < itemNode.childCount; i++) itemChildren.push(itemNode.child(i));
+
+      if (itemIndex === 0) {
+        const nestedList = listType.create(listAttrs, [emptyItem]);
+        const newItem = itemNode.copy(Fragment.fromArray([...itemChildren, nestedList]));
+        tr.replaceWith(itemPos, itemPos + itemNode.nodeSize, newItem);
+        const nestedPos = itemPos + 1 + itemNode.content.size;
+        const cursorPos = Math.min(nestedPos + 3, tr.doc.content.size);
+        tr.setSelection(TextSelection.create(tr.doc, cursorPos));
+        editor.view.dispatch(tr);
+        return true;
+      }
+
+      const nestedList = listType.create(listAttrs, [
+        itemNode.type.create(itemNode.attrs, itemNode.content),
+      ]);
+      const prevItem = listNode.child(itemIndex - 1);
+      const prevChildren: Array<typeof prevItem> = [];
+      for (let i = 0; i < prevItem.childCount; i++) prevChildren.push(prevItem.child(i));
+      const newPrevItem = prevItem.copy(Fragment.fromArray([...prevChildren, nestedList]));
+
+      const items: Array<typeof listNode> = [];
+      let sumBeforePrev = 0;
+      for (let i = 0; i < itemIndex - 1; i++) {
+        const child = listNode.child(i);
+        items.push(child);
+        sumBeforePrev += child.nodeSize;
+      }
+      items.push(newPrevItem);
+
+      const prevItemPos = listPos + 1 + sumBeforePrev;
+      const nestedPos = prevItemPos + 1 + prevItem.content.size;
+      const newItemPos = nestedPos + 1;
+      const oldItemContentStart = itemPos + 1;
+      const relFrom = state.selection.from - oldItemContentStart;
+      const relTo = state.selection.to - oldItemContentStart;
+      const newFrom = Math.max(0, Math.min(newItemPos + 1 + relFrom, tr.doc.content.size));
+      const newTo = Math.max(0, Math.min(newItemPos + 1 + relTo, tr.doc.content.size));
+
+      const beforeList = listNode.type.create(listNode.attrs, items);
+      const replacement: Array<typeof listNode> = [beforeList];
+      const afterItems = listChildren.slice(itemIndex + 1);
+      if (afterItems.length) {
+        const afterAttrs = { ...listNode.attrs };
+        if (listNode.type.name === 'orderedList') {
+          const origStart = Number(listNode.attrs.start) || 1;
+          afterAttrs.start = origStart + itemIndex + 1;
+        }
+        replacement.push(listNode.type.create(afterAttrs, afterItems));
+      }
+      tr.replaceWith(listPos, listPos + listNode.nodeSize, replacement);
+      const safeFrom = Math.max(0, Math.min(newFrom, tr.doc.content.size));
+      const safeTo = Math.max(safeFrom, Math.min(newTo, tr.doc.content.size));
+      tr.setSelection(TextSelection.create(tr.doc, safeFrom, safeTo));
+      editor.view.dispatch(tr);
+      return true;
+    };
+
+    const getTextblock = (): { text: string; pos: number } | null => {
+      const { $from } = editor.state.selection;
+      let depth = $from.depth;
+      while (depth > 0 && !$from.node(depth).isTextblock) depth--;
+      if (depth < 1) return null;
+      return {
+        text: $from.node(depth).textContent,
+        pos: $from.before(depth),
+      };
+    };
+
+    /** Prefix bullet di dalam baris ber-nomor: "I. - teks" / "I. • teks". */
+    const applyInlineBulletPrefix = (bulletStyle: 'dash' | 'disc'): boolean => {
+      const info = getTextblock();
+      if (!info) return false;
+      const prefix = bulletStyle === 'disc' ? '• ' : '- ';
+      const currentPrefix = info.text.startsWith('- ')
+        ? '- '
+        : info.text.startsWith('• ')
+          ? '• '
+          : '';
+      const start = info.pos + 1;
+      const tr = editor.state.tr;
+      if (!currentPrefix) {
+        tr.insertText(prefix, start);
+      } else if (currentPrefix === prefix) {
+        tr.delete(start, start + currentPrefix.length);
+      } else {
+        tr.insertText(prefix, start, start + currentPrefix.length);
+      }
+      editor.view.dispatch(tr);
+      return true;
+    };
+
+    const inlineBulletActive = (bulletStyle: 'dash' | 'disc'): boolean => {
+      const ctx = getListContext();
+      if (!ctx || ctx.listType !== 'orderedList') return false;
+      const info = getTextblock();
+      const prefix = bulletStyle === 'disc' ? '• ' : '- ';
+      return !!info && info.text.startsWith(prefix);
+    };
+
     const setOrderedType = (type: 'I' | '1' | 'a'): void => {
+      const ctx = getListContext();
+      if (!ctx) {
+        editor.chain().focus().toggleOrderedList().updateAttributes('orderedList', { type }).run();
+        return;
+      }
+      if (ctx.listType === 'bulletList') {
+        insertNestedList('orderedList', { start: 1, type });
+        return;
+      }
+      const currentType = ctx.listNode.attrs.type || '1';
       const chain = editor.chain().focus();
-      if (!editor.isActive('orderedList')) {
-        chain.toggleOrderedList().updateAttributes('orderedList', { type }).run();
-      } else if (editor.getAttributes('orderedList').type !== type) {
+      if (currentType !== type) {
         chain.updateAttributes('orderedList', { type }).run();
       } else {
         chain.toggleOrderedList().run();
@@ -241,10 +778,23 @@ export function mountPaRichEditors(): void {
     };
 
     const setBulletStyle = (bulletStyle: 'dash' | 'disc'): void => {
+      const ctx = getListContext();
+      if (!ctx) {
+        editor
+          .chain()
+          .focus()
+          .toggleBulletList()
+          .updateAttributes('bulletList', { bulletStyle })
+          .run();
+        return;
+      }
+      if (ctx.listType === 'orderedList') {
+        applyInlineBulletPrefix(bulletStyle);
+        return;
+      }
+      const currentStyle = ctx.listNode.attrs.bulletStyle || 'dash';
       const chain = editor.chain().focus();
-      if (!editor.isActive('bulletList')) {
-        chain.toggleBulletList().updateAttributes('bulletList', { bulletStyle }).run();
-      } else if (editor.getAttributes('bulletList').bulletStyle !== bulletStyle) {
+      if (currentStyle !== bulletStyle) {
         chain.updateAttributes('bulletList', { bulletStyle }).run();
       } else {
         chain.toggleBulletList().run();
@@ -306,16 +856,18 @@ export function mountPaRichEditors(): void {
         title: 'Bullet strip (-)',
         onClick: () => setBulletStyle('dash'),
         isActive: () =>
-          editor.isActive('bulletList') &&
-          (editor.getAttributes('bulletList').bulletStyle || 'dash') === 'dash',
+          inlineBulletActive('dash') ||
+          (editor.isActive('bulletList') &&
+            (editor.getAttributes('bulletList').bulletStyle || 'dash') === 'dash'),
       },
       {
         label: '• Titik',
         title: 'Bullet titik (•)',
         onClick: () => setBulletStyle('disc'),
         isActive: () =>
-          editor.isActive('bulletList') &&
-          editor.getAttributes('bulletList').bulletStyle === 'disc',
+          inlineBulletActive('disc') ||
+          (editor.isActive('bulletList') &&
+            editor.getAttributes('bulletList').bulletStyle === 'disc'),
         sepAfter: true,
       },
       {
