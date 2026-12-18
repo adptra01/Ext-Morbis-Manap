@@ -300,7 +300,18 @@ var __morbis_feature = (() => {
     }
     window.setInterval(freeTextNow, 3e3);
     const isPrintPage = window.location.pathname.includes("/laboratorium/print/");
-    if (!isPrintPage) return;
+    if (!isPrintPage) {
+      if (window.location.pathname.includes("/laboratorium/input-hasil/")) {
+        const startRte = () => mountPaRichEditors();
+        if (document.readyState === "loading") {
+          document.addEventListener("DOMContentLoaded", startRte);
+        } else {
+          startRte();
+        }
+        window.setInterval(startRte, 2e3);
+      }
+      return;
+    }
     async function apply() {
       const PAGE_GUARD = "ext-pa-print-proc";
       if (document.documentElement.getAttribute(PAGE_GUARD)) return;
@@ -613,14 +624,13 @@ var __morbis_feature = (() => {
         const ntSec = normTitle(title);
         let rawHtml;
         const extraRich = {};
-        const RAW_HTML_SECTIONS2 = ["catatan", "saran"];
         if (RICH_SECTIONS.includes(ntSec)) {
           const splitMap = splitRichHtmlByMarkers(tmp.innerHTML, title);
           const candidate = splitMap[ntSec] ?? "";
           const hasRichFormatting = (html) => /<(?:b|strong|i|em|u|ol|ul|li|blockquote|h[1-6])\b/i.test(html) || /\bstyle\s*=\s*["'][^"']*(?:font-weight|font-style|text-decoration|margin-left|padding-left)/i.test(
             html
           );
-          if (RAW_HTML_SECTIONS2.includes(ntSec) && candidate && hasRichFormatting(candidate)) {
+          if (RAW_HTML_SECTIONS.includes(ntSec) && candidate && hasRichFormatting(candidate)) {
             let cleaned = candidate;
             if (!hasSt) {
               const w = document.createElement("div");
@@ -1000,13 +1010,59 @@ var __morbis_feature = (() => {
           infoTbl += "<tr><td>" + esc(a2[0]) + "</td><td>:</td><td>" + esc(a2[1]) + "</td>" + (b ? "<td>" + esc(b[0]) + "</td><td>:</td><td>" + esc(b[1]) + "</td>" : "<td></td><td></td><td></td>") + "</tr>";
         }
         let hasilDoc = "";
-        const toWordRichHtml = (html) => html.replace(
-          /<(?:div|span)\b[^>]*class="[^"]*\brich-blank-line\b[^"]*"[^>]*>[\s\S]*?<\/(?:div|span)>/gi,
-          "<br>&nbsp;<br>"
-        ).replace(
-          /<ol\b([^>]*?)class="([^"]*\brich-roman\b[^"]*)"([^>]*)>/gi,
-          '<ol$1class="$2"$3 type="I" style="list-style-type:upper-roman;margin:0 0 6px 0;padding-left:22px;">'
-        );
+        const toWordRichHtml = (html, fs, lh, boldAll) => {
+          const root = document.createElement("div");
+          root.innerHTML = html.replace(
+            /<(?:div|span)\b[^>]*class="[^"]*\brich-blank-line\b[^"]*"[^>]*>[\s\S]*?<\/(?:div|span)>/gi,
+            "<br>&nbsp;<br>"
+          );
+          const cellStyle = `vertical-align:top;font-family:Arial,sans-serif;font-size:${fs}pt;line-height:${lh};${boldAll ? "font-weight:bold;" : ""}`;
+          const formatListMarker = (listEl, idx) => {
+            if (listEl.tagName === "UL") {
+              return listEl.getAttribute("data-bullet") === "disc" ? "\u2022" : "-";
+            }
+            const start = parseInt(listEl.getAttribute("start") || "1", 10) || 1;
+            const n = start + idx;
+            const t = listEl.getAttribute("type") || (listEl.classList.contains("rich-roman") ? "I" : "1");
+            if (t === "I") return `${n}.`;
+            if (t === "i") return `${n}.`.toLowerCase();
+            if (t === "A") return `${n}.`.toUpperCase();
+            if (t === "a") return `${n}.`;
+            return `${n}.`;
+          };
+          const convertList = (listEl) => {
+            let tbl = '<table border="0" width="100%" cellspacing="0" cellpadding="0" style="width:100%;border-collapse:collapse;table-layout:fixed;mso-table-lspace:0pt;mso-table-rspace:0pt;margin:2pt 0 4pt 0;">';
+            const items = Array.from(listEl.children).filter((c) => c.tagName === "LI");
+            const colPt = listEl.tagName === "UL" ? Math.round(fs * 1.15) : Math.max(Math.round(fs * 1.9), Math.round(fs * (items.length >= 3 ? 2.4 : 2)));
+            items.forEach((li, idx) => {
+              let tr = "<tr>";
+              const markerHTML = `${boldAll ? "<b>" : ""}${formatListMarker(listEl, idx)}${boldAll ? "</b>" : ""}`;
+              const tdMark = `<td style="width:${colPt}pt;padding:0 0 3pt 0;${cellStyle}">${markerHTML}</td>`;
+              const tdBody = `<td style="padding:0 0 3pt 0;${cellStyle}text-align:justify;">`;
+              let bodyHtml = "";
+              Array.from(li.childNodes).forEach((child) => {
+                if (child.tagName === "OL" || child.tagName === "UL") {
+                  bodyHtml += convertList(child);
+                } else if (child.tagName === "P") {
+                  const p = child.cloneNode(true);
+                  p.style.cssText = `margin:0 0 2pt 0;${boldAll ? "font-weight:bold;" : ""}`;
+                  bodyHtml += "<p>" + p.innerHTML + "</p>";
+                } else {
+                  bodyHtml += child.cloneNode(true).outerHTML;
+                }
+              });
+              tr += tdMark;
+              tr += `${tdBody}${bodyHtml}</td>`;
+              tr += "</tr>";
+              tbl += tr;
+            });
+            return tbl;
+          };
+          root.querySelectorAll(":scope > ol, :scope > ul").forEach((el) => {
+            el.outerHTML = convertList(el);
+          });
+          return root.innerHTML;
+        };
         for (const s of sections) {
           if (isSide(s.title)) {
             const rows = s.items.length ? s.items : ["Tidak ada"];
@@ -1042,7 +1098,7 @@ var __morbis_feature = (() => {
           const fs = isKesimpulan ? r.kesimpulan.fs : r.isi.fs;
           const lh = isKesimpulan ? r.kesimpulan.lh : r.isi.lh;
           if (s.rawHtml !== void 0) {
-            hasilDoc += '<div style="margin:0 0 6pt 0;font-size:' + fs + "pt;line-height:" + lh + ";text-align:justify;" + (boldAll ? "font-weight:bold;" : "") + '">' + toWordRichHtml(s.rawHtml) + "</div>";
+            hasilDoc += '<div style="margin:0 0 6pt 0;font-size:' + fs + "pt;line-height:" + lh + ";text-align:justify;" + (boldAll ? "font-weight:bold;" : "") + '">' + toWordRichHtml(s.rawHtml, fs, lh, boldAll) + "</div>";
             continue;
           }
           s.items.forEach((it, i) => {

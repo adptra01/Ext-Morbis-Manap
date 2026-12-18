@@ -70,6 +70,10 @@
     "node": ">=18.0.0"
   },
   "dependencies": {
+    "@tiptap/core": "^3.35.2",
+    "@tiptap/extension-list": "^3.35.2",
+    "@tiptap/pm": "^3.35.2",
+    "@tiptap/starter-kit": "^3.35.2",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },
