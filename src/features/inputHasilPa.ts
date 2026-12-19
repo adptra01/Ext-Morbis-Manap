@@ -1,5 +1,6 @@
 import '../ui/web/ext-btn';
 import { whenFeatureEnabled } from './shared/featureGate.js';
+import { applyPaInputRedesign } from './shared/paInputRedesign.js';
 
 whenFeatureEnabled('labHistory', function () {
   /**
@@ -493,6 +494,7 @@ whenFeatureEnabled('labHistory', function () {
     if (!document.documentElement.getAttribute('data-ext-lab-history')) return;
     startKeepCase();
     renameCaraPerolehanLabel();
+    applyPaInputRedesign();
     addInputHints();
     if (!hintObserver && document.body) {
       hintObserver = new MutationObserver(() => {

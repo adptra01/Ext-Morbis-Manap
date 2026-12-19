@@ -11,7 +11,7 @@
 
 ### 🐛 fix
 
-- sejajarkan teks lanjutan cetak PA + lanjut penomoran setelah dash (`128b0e9`)
+- sejajarkan teks lanjutan cetak PA + lanjut penomoran setelah dash (`2b6d405`)
 
 ## 2026-12-18
 
@@ -2647,4 +2647,4 @@
 
 - first commit (`a943d05`)
 
-<!-- changelog-upto: 128b0e9beca5f05b723b22e8f0f2b233a97723e3 -->
+<!-- changelog-upto: 2b6d4053a62c1e17581cfb2f779a6c02700b67dd -->

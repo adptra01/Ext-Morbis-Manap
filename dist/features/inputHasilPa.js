@@ -87,8 +87,8 @@ var __morbis_feature = (() => {
     link.href = "http://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap";
     document.head.appendChild(link);
   }
-  function attachShadowWithTokens(el, mode = "open") {
-    const root = el.attachShadow({ mode });
+  function attachShadowWithTokens(el2, mode = "open") {
+    const root = el2.attachShadow({ mode });
     root.adoptedStyleSheets = [getTokenSheet()];
     ensureFont();
     return root;
@@ -233,6 +233,638 @@ var __morbis_feature = (() => {
     }).catch((e) => console.error(`[featureGate:${key}] gagal baca config:`, e));
   }
 
+  // src/features/shared/paInputRedesign.ts
+  var STYLE_ID = "ext-pa-input-redesign-style";
+  var MARK_ATTR = "data-pa-redesign";
+  function el(tag, className) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    return node;
+  }
+  function normLabel(text) {
+    return (text || "").replace(/\*/g, "").replace(/\s+/g, " ").trim().replace(/:$/, "").trim().toLowerCase();
+  }
+  function isHiddenNode(node) {
+    if (node.nodeType !== Node.ELEMENT_NODE) return false;
+    const elem = node;
+    if (elem.tagName === "INPUT" && elem.type === "hidden") return true;
+    if (elem.hasAttribute("hidden")) return true;
+    if (elem.tagName === "SCRIPT" || elem.tagName === "STYLE") return true;
+    const style = elem.getAttribute("style") || "";
+    return /display\s*:\s*none/i.test(style);
+  }
+  function ensureStyle() {
+    if (document.getElementById(STYLE_ID)) return;
+    const style = document.createElement("style");
+    style.id = STYLE_ID;
+    style.textContent = `
+    /* ===== Morbis PA input redesign (body form saja) ===== */
+    #form_pemeriksaan.pa-redesign { margin: 0; }
+    #form_pemeriksaan.pa-redesign .data-input { width: 100% !important; }
+
+    /* --- Kartu dasar --- */
+    #form_pemeriksaan.pa-redesign .pa-ext-card {
+      background: #fff;
+      border: 1px solid #cbd5e1;
+      border-radius: 10px;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, .05);
+      margin: 0 0 16px;
+      overflow: hidden;
+    }
+    #form_pemeriksaan.pa-redesign .pa-ext-card-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 10px 14px;
+      background: #f8fafc;
+      border-bottom: 1px solid #e2e8f0;
+    }
+    #form_pemeriksaan.pa-redesign .pa-ext-card-title {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: .02em;
+      text-transform: uppercase;
+      color: #1e293b;
+    }
+    #form_pemeriksaan.pa-redesign .pa-ext-card-num {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 20px;
+      height: 20px;
+      border-radius: 4px;
+      background: #1e293b;
+      color: #fff;
+      font-size: 11px;
+      font-weight: 700;
+    }
+    #form_pemeriksaan.pa-redesign .pa-ext-card-sub {
+      font-size: 11px;
+      color: #64748b;
+    }
+
+    /* --- Fieldset Data Pasien jadi kartu --- */
+    #form_pemeriksaan.pa-redesign fieldset.pa-ext-card {
+      padding: 0;
+    }
+    #form_pemeriksaan.pa-redesign fieldset.pa-ext-card > legend {
+      display: block;
+      width: 100%;
+      box-sizing: border-box;
+      padding: 10px 14px;
+      background: #f8fafc;
+      border-bottom: 1px solid #e2e8f0;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: .02em;
+      text-transform: uppercase;
+      color: #1e293b;
+    }
+
+    /* Strip ringkasan pasien */
+    #form_pemeriksaan.pa-redesign .pa-ext-summary {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+      padding: 10px 14px;
+      background: #f8fafc;
+      border-bottom: 1px solid #e2e8f0;
+    }
+    @media (max-width: 900px) {
+      #form_pemeriksaan.pa-redesign .pa-ext-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    #form_pemeriksaan.pa-redesign .pa-ext-summary .pa-ext-field label {
+      display: block;
+      font-size: 11px;
+      font-weight: 500;
+      color: #64748b;
+      margin: 0 0 2px;
+    }
+    #form_pemeriksaan.pa-redesign .pa-ext-summary .pa-ext-field span {
+      display: block;
+      font-size: 12px;
+      font-weight: 600;
+      color: #0f172a;
+      padding: 0 !important;
+    }
+
+    /* Grid 3 kolom */
+    #form_pemeriksaan.pa-redesign .pa-ext-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 20px;
+      padding: 14px;
+    }
+    @media (max-width: 1100px) {
+      #form_pemeriksaan.pa-redesign .pa-ext-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 760px) {
+      #form_pemeriksaan.pa-redesign .pa-ext-grid { grid-template-columns: minmax(0, 1fr); }
+    }
+    #form_pemeriksaan.pa-redesign .pa-ext-col-title {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: .04em;
+      color: #64748b;
+      border-bottom: 1px solid #e2e8f0;
+      padding-bottom: 4px;
+      margin: 0 0 10px;
+    }
+    #form_pemeriksaan.pa-redesign .pa-ext-col > .pa-ext-field + .pa-ext-field {
+      margin-top: 10px;
+    }
+
+    /* Field group */
+    #form_pemeriksaan.pa-redesign .pa-ext-field > label {
+      display: block;
+      font-size: 11px;
+      font-weight: 600;
+      color: #334155;
+      margin: 0 0 4px;
+      width: auto !important;
+      float: none !important;
+    }
+    #form_pemeriksaan.pa-redesign .pa-ext-field :is(input, textarea, select) {
+      display: block;
+      width: 100% !important;
+      max-width: 100%;
+      min-width: 0 !important;
+      box-sizing: border-box;
+      padding: 6px 10px;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      background: #fff;
+      color: #0f172a;
+      font-size: 12px;
+      line-height: 1.4;
+      height: auto;
+    }
+    #form_pemeriksaan.pa-redesign .pa-ext-field :is(input, textarea, select):focus {
+      outline: none;
+      border-color: #059669;
+      box-shadow: 0 0 0 3px rgba(5, 150, 105, .15);
+    }
+    #form_pemeriksaan.pa-redesign .pa-ext-field textarea { resize: vertical; min-height: 56px; }
+    #form_pemeriksaan.pa-redesign .pa-ext-field .pa-rte-wrap { margin-top: 2px; }
+
+    /* Sisa node tersembunyi (hidden input, div display:none) tetap di form */
+    #form_pemeriksaan.pa-redesign .pa-ext-stash { display: none !important; }
+
+    /* --- Aksi tambahan (Edit Tanggal Pengajuan dll) --- */
+    #form_pemeriksaan.pa-redesign fieldset.pa-ext-card:has(+ [data-ext-lab-actions]) {
+      margin-bottom: 0;
+      border-bottom-left-radius: 0;
+      border-bottom-right-radius: 0;
+    }
+    #form_pemeriksaan.pa-redesign ~ [data-ext-lab-actions],
+    #form_pemeriksaan.pa-redesign [data-ext-lab-actions] {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding: 10px 14px;
+      margin: 0 0 16px !important;
+      background: #f8fafc;
+      border: 1px solid #cbd5e1;
+      border-top: 0;
+      border-radius: 0 0 10px 10px;
+    }
+
+    /* --- Header section hasil + tabel jadi kartu --- */
+    #form_pemeriksaan.pa-redesign .pa-ext-section-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin: 0 0 10px;
+    }
+    #form_pemeriksaan.pa-redesign .pa-ext-section-head .pa-ext-card-title { font-size: 13px; }
+    #form_pemeriksaan.pa-redesign .pa-ext-count {
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: #f1f5f9;
+      border: 1px solid #cbd5e1;
+      color: #334155;
+      font-size: 11px;
+      font-weight: 600;
+    }
+
+    #form_pemeriksaan.pa-redesign #tblDistribusi {
+      display: block;
+      width: 100% !important;
+      border-collapse: separate;
+      border-spacing: 0;
+      background: transparent;
+    }
+    #form_pemeriksaan.pa-redesign #tblDistribusi > thead { display: none; }
+    #form_pemeriksaan.pa-redesign #tblDistribusi > tbody { display: block; }
+    #form_pemeriksaan.pa-redesign #tblDistribusi > tbody > tr { display: block; }
+    #form_pemeriksaan.pa-redesign #tblDistribusi > tbody > tr > td {
+      border: 0 !important;
+      background: transparent !important;
+      padding: 0 !important;
+    }
+
+    /* Baris utama pemeriksaan = kepala kartu */
+    #form_pemeriksaan.pa-redesign #tblDistribusi > tbody > tr.pa-ext-exam-main {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px 14px;
+      align-items: start;
+      background: #fff;
+      border: 1px solid #cbd5e1;
+      border-bottom: 0;
+      border-radius: 10px 10px 0 0;
+      margin: 0;
+      padding: 12px 14px;
+      text-align: left;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, .05);
+    }
+    #form_pemeriksaan.pa-redesign #tblDistribusi > tbody > tr.pa-ext-exam-main.pa-ext-exam-standalone {
+      border-bottom: 1px solid #cbd5e1;
+      border-radius: 10px;
+      margin-bottom: 12px;
+    }
+    #form_pemeriksaan.pa-redesign #tblDistribusi > tbody > tr.pa-ext-exam-main > td {
+      min-width: 0;
+      font-weight: 400;
+    }
+    /* No + nama pemeriksaan rapat di kiri: nomor menempati gutter sempit,
+       nama mulai tepat setelahnya (bukan di kolom 1fr berikutnya). */
+    #form_pemeriksaan.pa-redesign #tblDistribusi > tbody > tr.pa-ext-exam-main > td:nth-child(1) {
+      grid-area: 1 / 1 / 2 / 2;
+      width: 2.4em;
+      align-self: center;
+      font-weight: 700;
+      color: #1e293b;
+      z-index: 1;
+    }
+    #form_pemeriksaan.pa-redesign #tblDistribusi > tbody > tr.pa-ext-exam-main > td:nth-child(2) {
+      grid-area: 1 / 1 / 2 / 5;
+      padding-left: 2.6em !important;
+      font-weight: 700;
+      color: #0f172a;
+    }
+    #form_pemeriksaan.pa-redesign #tblDistribusi > tbody > tr.pa-ext-exam-main::before {
+      content: '';
+      grid-area: 1 / 1 / 2 / 5;
+      align-self: end;
+      height: 0;
+      margin-bottom: -6px;
+      border-bottom: 1px solid #e2e8f0;
+      pointer-events: none;
+    }
+    #form_pemeriksaan.pa-redesign #tblDistribusi > tbody > tr.pa-ext-exam-main > td:nth-child(1),
+    #form_pemeriksaan.pa-redesign #tblDistribusi > tbody > tr.pa-ext-exam-main > td:nth-child(2) {
+      padding-bottom: 8px !important;
+    }
+    #form_pemeriksaan.pa-redesign #tblDistribusi > tbody > tr.pa-ext-exam-main > td:nth-child(2) p {
+      margin: 0;
+      font-size: 12.5px;
+      line-height: 1.35;
+    }
+    #form_pemeriksaan.pa-redesign #tblDistribusi > tbody > tr.pa-ext-exam-main > td:nth-child(3) { grid-area: 2 / 1 / 3 / 2; }
+    #form_pemeriksaan.pa-redesign #tblDistribusi > tbody > tr.pa-ext-exam-main > td:nth-child(4) { grid-area: 2 / 2 / 3 / 3; }
+    #form_pemeriksaan.pa-redesign #tblDistribusi > tbody > tr.pa-ext-exam-main > td:nth-child(5) { grid-area: 2 / 3 / 3 / 4; }
+    #form_pemeriksaan.pa-redesign #tblDistribusi > tbody > tr.pa-ext-exam-main > td:nth-child(6) { grid-area: 2 / 4 / 3 / 5; }
+    #form_pemeriksaan.pa-redesign #tblDistribusi > tbody > tr.pa-ext-exam-main > td:nth-child(7) {
+      grid-area: 3 / 1 / 4 / 5;
+      margin-top: 2px;
+    }
+    #form_pemeriksaan.pa-redesign #tblDistribusi > tbody > tr.pa-ext-exam-main > td:nth-child(n + 3):nth-child(-n + 7)::before {
+      display: block;
+      font-size: 10px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: .04em;
+      color: #64748b;
+      margin-bottom: 3px;
+    }
+    #form_pemeriksaan.pa-redesign #tblDistribusi > tbody > tr.pa-ext-exam-main > td:nth-child(3)::before { content: 'Samakan Dengan'; }
+    #form_pemeriksaan.pa-redesign #tblDistribusi > tbody > tr.pa-ext-exam-main > td:nth-child(4)::before { content: 'Dokter Tujuan'; }
+    #form_pemeriksaan.pa-redesign #tblDistribusi > tbody > tr.pa-ext-exam-main > td:nth-child(5)::before { content: 'Dokter Konsul'; }
+    #form_pemeriksaan.pa-redesign #tblDistribusi > tbody > tr.pa-ext-exam-main > td:nth-child(6)::before { content: 'Lokasi Jaringan'; }
+    #form_pemeriksaan.pa-redesign #tblDistribusi > tbody > tr.pa-ext-exam-main > td:nth-child(7)::before { content: 'Makroskopis'; }
+    #form_pemeriksaan.pa-redesign #tblDistribusi > tbody > tr.pa-ext-exam-main > td :is(input, select) {
+      display: block;
+      width: 100%;
+      box-sizing: border-box;
+      min-width: 0 !important;
+      padding: 5px 8px;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      font-size: 12px;
+      height: auto;
+    }
+    #form_pemeriksaan.pa-redesign #tblDistribusi > tbody > tr.pa-ext-exam-main > td .flex {
+      display: block;
+    }
+
+    /* Baris lanjutan Mikroskopik / Kesimpulan menyatu di bawah kartu */
+    #form_pemeriksaan.pa-redesign #tblDistribusi > tbody > tr.pa-ext-exam-sub {
+      background: #fff;
+      border: 1px solid #cbd5e1;
+      border-top: 0;
+      border-radius: 0;
+      margin: 0;
+      padding: 8px 14px 4px;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, .05);
+    }
+    #form_pemeriksaan.pa-redesign #tblDistribusi > tbody > tr.pa-ext-exam-sub.pa-ext-exam-sub-last {
+      border-radius: 0 0 10px 10px;
+      margin-bottom: 12px;
+      padding-bottom: 12px;
+    }
+    /* Sel pembungkus Mikroskopik/Kesimpulan: wajib block 100%, kalau tetap
+       table-cell browser membuat anonymous table yang menyusut (~685px). */
+    #form_pemeriksaan.pa-redesign #tblDistribusi > tbody > tr.pa-ext-exam-sub > td {
+      display: block !important;
+      width: 100% !important;
+      max-width: none !important;
+    }
+    #form_pemeriksaan.pa-redesign #tblDistribusi > tbody > tr.pa-ext-exam-sub table.table-no-colour,
+    #form_pemeriksaan.pa-redesign #tblDistribusi > tbody > tr.pa-ext-exam-sub table.table-no-colour > tbody {
+      display: block;
+      width: 100%;
+    }
+    #form_pemeriksaan.pa-redesign #tblDistribusi > tbody > tr.pa-ext-exam-sub table.table-no-colour > tbody > tr {
+      display: block;
+      border: 0 !important;
+      background: transparent !important;
+      margin: 0 !important;
+      padding: 0 !important;
+      box-shadow: none;
+      border-radius: 0;
+    }
+    #form_pemeriksaan.pa-redesign #tblDistribusi > tbody > tr.pa-ext-exam-sub table.table-no-colour > tbody > tr > td {
+      display: block;
+      border: 0 !important;
+      padding: 0 !important;
+      width: auto !important;
+      max-width: none !important;
+      background: transparent !important;
+    }
+    #form_pemeriksaan.pa-redesign #tblDistribusi > tbody > tr.pa-ext-exam-sub table.table-no-colour > tbody > tr > td:last-child {
+      width: 100% !important;
+    }
+    #form_pemeriksaan.pa-redesign #tblDistribusi > tbody > tr.pa-ext-exam-sub .pa-rte-wrap {
+      width: 100%;
+      max-width: none;
+    }
+    #form_pemeriksaan.pa-redesign #tblDistribusi > tbody > tr.pa-ext-exam-sub table.table-no-colour > tbody > tr > td:first-child {
+      padding-top: 8px !important;
+      margin-bottom: 4px;
+      font-weight: 700;
+      font-size: 11px;
+      letter-spacing: .03em;
+      text-transform: uppercase;
+      color: #475569;
+    }
+
+    /* Wrapper tabel: jangan ada scroll horizontal */
+    #form_pemeriksaan.pa-redesign .data-list div[style*="overflow"] {
+      overflow: visible !important;
+    }
+
+    /* ProseMirror editor di dalam form input */
+    #form_pemeriksaan.pa-redesign .pa-rte-wrap,
+    #form_pemeriksaan.pa-redesign .pa-rte-content {
+      width: 100% !important;
+      max-width: 100% !important;
+      min-width: 0 !important;
+      box-sizing: border-box;
+      flex: 1 1 auto;
+    }
+    #form_pemeriksaan.pa-redesign .pa-rte-content .ProseMirror {
+      width: 100% !important;
+      box-sizing: border-box;
+      min-height: 90px;
+    }
+
+    /* --- Sticky action bar bawah --- */
+    #form_pemeriksaan + .field-group {
+      position: sticky;
+      bottom: 0;
+      z-index: 40;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 14px;
+      margin-top: 16px;
+      background: rgba(255, 255, 255, .96);
+      border-top: 1px solid #cbd5e1;
+      box-shadow: 0 -4px 14px rgba(15, 23, 42, .08);
+      backdrop-filter: blur(4px);
+    }
+    #form_pemeriksaan + .field-group input.tombol {
+      padding: 7px 16px;
+      border-radius: 6px;
+      border: 1px solid #cbd5e1;
+      background: #fff;
+      color: #334155;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      height: auto;
+    }
+    #form_pemeriksaan + .field-group input.tombol:hover { background: #f1f5f9; }
+    #form_pemeriksaan + .field-group input#simpan {
+      background: #059669;
+      border-color: #047857;
+      color: #fff;
+    }
+    #form_pemeriksaan + .field-group input#simpan:hover { background: #047857; }
+    #form_pemeriksaan + .field-group input#cetak {
+      background: #1e293b;
+      border-color: #0f172a;
+      color: #fff;
+    }
+    #form_pemeriksaan + .field-group input#cetak:hover { background: #0f172a; }
+  `;
+    document.head.appendChild(style);
+  }
+  var COLUMNS = [
+    { id: "keluarga", title: "Data Keluarga", match: /^(nama|alamat) keluarga$|^nama istri$/ },
+    {
+      id: "rujukan",
+      title: "Asal Rujukan & Nomor PA",
+      match: /^(nama rs|dokter pengirim luar rs|no pa|diterima tanggal|tanggal hasil)$/
+    },
+    {
+      id: "klinis",
+      title: "Info Klinis Spesimen",
+      match: /^(lokasi|cara peroleh(an)?|keterangan klinis)$/
+    }
+  ];
+  var SUMMARY_MATCH = /^(tanggal|no\.? lab|no\.? rm|nama pasien)$/;
+  var EXTRA_MATCH = /^(saran|icd-?o|catatan)$/;
+  function makeCardHead(num, title, sub) {
+    const head = el("div", "pa-ext-card-head");
+    const titleBox = el("div", "pa-ext-card-title");
+    const badge = el("span", "pa-ext-card-num");
+    badge.textContent = num;
+    const text = el("span");
+    text.textContent = title;
+    titleBox.append(badge, text);
+    head.appendChild(titleBox);
+    if (sub) {
+      const subEl = el("span", "pa-ext-card-sub");
+      subEl.textContent = sub;
+      head.appendChild(subEl);
+    }
+    return head;
+  }
+  function groupFieldsetChildren(fieldset) {
+    const stash = el("div", "pa-ext-stash");
+    const groups = [];
+    let current = null;
+    const nodes = Array.from(fieldset.childNodes);
+    for (const node of nodes) {
+      if (node.nodeType === Node.ELEMENT_NODE && node.tagName === "LEGEND") continue;
+      const elem = node.nodeType === Node.ELEMENT_NODE ? node : null;
+      if (elem && elem.tagName === "LABEL") {
+        const label = normLabel(elem.textContent || "");
+        if (/^data keluarga$/.test(label)) {
+          stash.appendChild(node);
+          current = null;
+          continue;
+        }
+        current = el("div", "pa-ext-field");
+        current.dataset.label = label;
+        current.appendChild(node);
+        groups.push({ node: current, label });
+        continue;
+      }
+      if (!elem || elem.tagName === "BR" || isHiddenNode(elem)) {
+        stash.appendChild(node);
+        continue;
+      }
+      if (current) current.appendChild(node);
+      else stash.appendChild(node);
+    }
+    fieldset.appendChild(stash);
+    return { groups, stash };
+  }
+  function buildPatientCard(fieldset, groups) {
+    fieldset.classList.add("pa-ext-card", "pa-ext-card-pasien");
+    const summary = el("div", "pa-ext-summary");
+    const grid = el("div", "pa-ext-grid");
+    const cols = /* @__PURE__ */ new Map();
+    for (const col of COLUMNS) {
+      const box = el("div", "pa-ext-col");
+      const title = el("h3", "pa-ext-col-title");
+      title.textContent = col.title;
+      box.appendChild(title);
+      grid.appendChild(box);
+      cols.set(col.id, box);
+    }
+    for (const g of groups) {
+      if (SUMMARY_MATCH.test(g.label)) {
+        summary.appendChild(g.node);
+        continue;
+      }
+      const col = COLUMNS.find((c) => c.match.test(g.label));
+      cols.get(col ? col.id : "klinis").appendChild(g.node);
+    }
+    fieldset.insertBefore(summary, fieldset.querySelector(".pa-ext-stash"));
+    fieldset.insertBefore(grid, fieldset.querySelector(".pa-ext-stash"));
+  }
+  function buildExtraCard(form, groups) {
+    const extras = groups.filter((g) => EXTRA_MATCH.test(g.label));
+    if (!extras.length) return;
+    const card = el("section", "pa-ext-card pa-ext-card-tambahan");
+    card.id = "pa-ext-section-tambahan";
+    card.appendChild(
+      makeCardHead("3", "ICD-O, Saran & Catatan", "Ditata ulang dari layout lama")
+    );
+    const body = el("div", "pa-ext-grid");
+    const icd = el("div");
+    icd.style.gridColumn = "1 / -1";
+    const twoCol = el("div");
+    twoCol.style.display = "grid";
+    twoCol.style.gridTemplateColumns = "repeat(2, minmax(0, 1fr))";
+    twoCol.style.gap = "16px";
+    twoCol.style.gridColumn = "1 / -1";
+    for (const g of extras) {
+      if (/^icd-?o$/.test(g.label)) icd.appendChild(g.node);
+      else twoCol.appendChild(g.node);
+    }
+    body.append(icd, twoCol);
+    card.appendChild(body);
+    const dataList = form.querySelector(".data-list") || form.querySelector("#tblDistribusi")?.closest("div");
+    if (dataList?.parentElement) dataList.parentElement.insertBefore(card, dataList.nextSibling);
+    else form.appendChild(card);
+  }
+  function tagResultRows(form) {
+    const table = form.querySelector("#tblDistribusi");
+    if (!table) return [];
+    const rows = Array.from(table.querySelectorAll(":scope > tbody > tr"));
+    const mains = [];
+    let main = null;
+    let subs = [];
+    const closeGroup = () => {
+      if (!main) return;
+      if (subs.length) subs[subs.length - 1].classList.add("pa-ext-exam-sub-last");
+      else main.classList.add("pa-ext-exam-standalone");
+    };
+    for (const tr of rows) {
+      if (tr.querySelector(":scope > td[colspan]")) {
+        tr.classList.add("pa-ext-exam-sub");
+        if (main) subs.push(tr);
+      } else {
+        closeGroup();
+        main = tr;
+        subs = [];
+        tr.classList.add("pa-ext-exam-main");
+        mains.push(tr);
+      }
+    }
+    closeGroup();
+    return mains;
+  }
+  function buildResultsHead(form) {
+    if (form.querySelector(".pa-ext-section-head")) return;
+    const table = form.querySelector("#tblDistribusi");
+    if (!table) return;
+    const mains = tagResultRows(form);
+    const head = el("div", "pa-ext-section-head");
+    const title = el("div", "pa-ext-card-title");
+    const badge = el("span", "pa-ext-card-num");
+    badge.textContent = "2";
+    const text = el("span");
+    text.textContent = "Hasil Pemeriksaan Patologi Anatomi";
+    title.append(badge, text);
+    const count = el("span", "pa-ext-count");
+    count.textContent = `${mains.length} Pemeriksaan`;
+    head.append(title, count);
+    const host = table.closest(".data-list") || table;
+    host.before(head);
+  }
+  function applyPaInputRedesign() {
+    if (!document.documentElement.getAttribute("data-ext-lab-history")) return;
+    const form = document.querySelector("#form_pemeriksaan");
+    if (!form || form.getAttribute(MARK_ATTR) === "1") return;
+    form.setAttribute(MARK_ATTR, "1");
+    form.classList.add("pa-redesign");
+    ensureStyle();
+    const fieldset = Array.from(form.querySelectorAll("fieldset")).find(
+      (fs) => /Data Pasien/i.test(fs.textContent || "")
+    );
+    if (fieldset) {
+      const { groups } = groupFieldsetChildren(fieldset);
+      buildPatientCard(fieldset, groups);
+      buildExtraCard(form, groups);
+    }
+    buildResultsHead(form);
+  }
+
   // src/features/inputHasilPa.ts
   whenFeatureEnabled("labHistory", function() {
     const $ = (sel) => document.querySelector(sel);
@@ -294,8 +926,8 @@ var __morbis_feature = (() => {
     function snapEvent() {
       try {
         for (const name of KEEP_FIELDS) {
-          const el = readKeepField(name);
-          if (el) noteValue(name, (el.value ?? "").trim());
+          const el2 = readKeepField(name);
+          if (el2) noteValue(name, (el2.value ?? "").trim());
         }
       } catch {
       }
@@ -303,10 +935,10 @@ var __morbis_feature = (() => {
     function pollKeep() {
       try {
         for (const name of KEEP_FIELDS) {
-          const el = readKeepField(name);
-          if (!el) continue;
-          if (noteValue(name, (el.value ?? "").trim())) {
-            el.value = keepBest[name];
+          const el2 = readKeepField(name);
+          if (!el2) continue;
+          if (noteValue(name, (el2.value ?? "").trim())) {
+            el2.value = keepBest[name];
             window.console.info("[paKeepCase] " + name + " dikembalikan ke ejaan asli");
           }
         }
@@ -542,9 +1174,9 @@ var __morbis_feature = (() => {
             const parent = ta.parentElement;
             const cand = parent?.querySelectorAll("span, div");
             if (cand) {
-              for (const el of Array.from(cand)) {
-                if (/^(cara|care)\s+peroleh(an)?$/i.test((el.textContent || "").trim())) {
-                  el.textContent = "Cara Perolehan";
+              for (const el2 of Array.from(cand)) {
+                if (/^(cara|care)\s+peroleh(an)?$/i.test((el2.textContent || "").trim())) {
+                  el2.textContent = "Cara Perolehan";
                   break;
                 }
               }
@@ -604,6 +1236,7 @@ var __morbis_feature = (() => {
       if (!document.documentElement.getAttribute("data-ext-lab-history")) return;
       startKeepCase();
       renameCaraPerolehanLabel();
+      applyPaInputRedesign();
       addInputHints();
       if (!hintObserver && document.body) {
         hintObserver = new MutationObserver(() => {
