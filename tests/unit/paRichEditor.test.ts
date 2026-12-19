@@ -77,6 +77,15 @@ describe('paRichEditor marker round-trip', () => {
     expect(roundTrip('I. - A\n- B')).toBe('I. - A\n- B');
   });
 
+  it('penanda menempel dash ("II.- teks") tetap dikenali sebagai list', () => {
+    const html = markersToHtml('II.- Ovarium kiri : ada kista');
+    expect(html).toContain('<ol');
+    expect(html).toContain('type="I"');
+    expect(html).toContain('start="2"');
+    expect(html).toContain('- Ovarium kiri : ada kista');
+    expect(roundTrip('II.- Ovarium kiri : ada kista')).toBe('II. - Ovarium kiri : ada kista');
+  });
+
   it('paragraf dua baris dengan dash di setiap baris dirender sebagai list terpisah', () => {
     const html = markersToHtml('I. - A\n- B');
     expect(html).toContain('<ol type="I" class="rich-roman"><li>- A</li></ol>');
@@ -192,5 +201,71 @@ III. Tiga</textarea>
     expect(ta2.value).toBe('I. Satu\nII. - Dua\nIII. Tiga');
     expect(pm2.innerHTML).toContain('<p>- Dua</p>');
     expect(pm2.innerHTML).not.toContain('pa-dash-list');
+  });
+
+  it('tombol Romawi di baris dash melanjutkan penomoran setelah dash', () => {
+    document.body.innerHTML = `
+      <textarea name="hasil[1][makroskopis]">I. - A
+- B</textarea>
+    `;
+    mountPaRichEditors();
+    const pm = document.querySelector<HTMLElement>('.ProseMirror')!;
+    const ta = document.querySelector<HTMLTextAreaElement>('textarea')!;
+    type EditorLike = {
+      commands: {
+        insertContent: (v: string) => boolean;
+        setTextSelection: (pos: number) => boolean;
+      };
+      state: {
+        doc: {
+          descendants: (fn: (n: { isText: boolean; text?: string }, pos: number) => void) => void;
+        };
+      };
+    };
+    const editor = (pm as unknown as { editor: EditorLike }).editor;
+    let posB = -1;
+    editor.state.doc.descendants((node, pos) => {
+      if (node.isText && node.text === 'B') posB = pos + 1;
+    });
+    editor.commands.setTextSelection(posB);
+    const roman = Array.from(document.querySelectorAll<HTMLButtonElement>('.pa-rte-btn')).find(
+      (b) => b.textContent === 'I. Romawi',
+    )!;
+    roman.click();
+    // Item Romawi baru (II) setelah list dash, bukan sub-list di dalam dash.
+    expect(pm.innerHTML).toMatch(/<\/ul><ol[^>]*start="2"[^>]*type="I"/);
+    expect(pm.innerHTML).not.toMatch(/<ul[\s\S]*<ol[\s\S]*<\/li><\/ul>/);
+    expect(ta.value).toBe('I. - A\n- B\nII.');
+    editor.commands.insertContent('C');
+    expect(ta.value).toBe('I. - A\n- B\nII. C');
+  });
+
+  it('item dash kosong diubah jadi item Romawi lanjutan', () => {
+    document.body.innerHTML = `
+      <textarea name="hasil[1][makroskopis]">I. - A
+- </textarea>
+    `;
+    mountPaRichEditors();
+    const pm = document.querySelector<HTMLElement>('.ProseMirror')!;
+    const ta = document.querySelector<HTMLTextAreaElement>('textarea')!;
+    type EditorLike = {
+      commands: { setTextSelection: (pos: number) => boolean };
+      state: {
+        doc: {
+          descendants: (fn: (n: { isText: boolean; text?: string }, pos: number) => void) => void;
+        };
+      };
+    };
+    const editor = (pm as unknown as { editor: EditorLike }).editor;
+    let dashPos = -1;
+    editor.state.doc.descendants((node, pos) => {
+      if (node.type?.name === 'bulletList') dashPos = pos;
+    });
+    editor.commands.setTextSelection(dashPos + 3);
+    Array.from(document.querySelectorAll<HTMLButtonElement>('.pa-rte-btn'))
+      .find((b) => b.textContent === 'I. Romawi')!
+      .click();
+    expect(pm.innerHTML).not.toContain('pa-dash-list');
+    expect(ta.value).toBe('I. - A\nII.');
   });
 });

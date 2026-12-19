@@ -11,6 +11,7 @@ import {
 } from './shared/paTypo.js';
 import {
   normalizeCombinedDashItems,
+  normalizeGluedListMarker,
   parseIndentedListLine,
   shouldRestoreInitialRomanMarker,
   splitListMarker,
@@ -756,7 +757,11 @@ whenFeatureEnabled('paLabPrint', function () {
     // "I. - …" diikuti baris dash ("- …", "  -- …") → ratakan ke satu level
     // dash agar sejajar di bawah dash item Romawi (cetak & export Word).
     sections.forEach((s) => {
-      if (s.rawHtml === undefined) s.items = normalizeCombinedDashItems(s.items, s.para);
+      if (s.rawHtml !== undefined) return;
+      s.items = normalizeCombinedDashItems(
+        s.items.map((it) => normalizeGluedListMarker(it)),
+        s.para,
+      );
     });
 
     sections.forEach((s, i) => ((s as { _i?: number })._i = i));
@@ -1451,9 +1456,38 @@ whenFeatureEnabled('paLabPrint', function () {
               !!splitListMarker(s.items[i + 1]) &&
               s.para.includes(i + 1)) ||
               (isPara && effectiveIndent === 0));
+          // Lebar perkiraan penanda (em, Arial) untuk hang indent Word.
+          const markerWidthEm = (marker: string): number => {
+            const wr: Record<string, number> = {
+              I: 0.278,
+              V: 0.667,
+              X: 0.667,
+              L: 0.556,
+              C: 0.722,
+              D: 0.722,
+              M: 0.833,
+            };
+            const roman = marker.match(/^\(?([IVXLCDM]+)[.)]$/i);
+            if (roman) {
+              const w = [...roman[1].toUpperCase()].reduce((a, c) => a + (wr[c] ?? 0.5), 0);
+              return w + 0.278 + 0.278;
+            }
+            if (/^\d+[.)]$/.test(marker)) return marker.length * 0.556 + 0.278;
+            if (/^[a-zA-Z][.)]$/.test(marker)) return 0.556 + 0.278;
+            return 0.556 + 0.278;
+          };
+          // "I. - …": baris lanjutan sejajar huruf pertama setelah dash.
+          const inlineDash = !!mk && !isSubDash && /^[-•–—*](?:\s|$)/.test(mk[1]);
+          const inlineDashX = mk && inlineDash ? (markerWidthEm(mk[0]) + 0.611) * fs : 0;
           const hang =
             mk && !dashOnly
-              ? `margin-left:${18 + effectiveIndent * 18}pt;text-indent:-18pt;`
+              ? isSubDash
+                ? // Sejajar dengan baris "I. - …": dash di posisi dash-nya,
+                  // teks setelah "- " sejajar teks setelah dash Romawi.
+                  `margin-left:${(1.445 * fs).toFixed(1)}pt;text-indent:-${(0.611 * fs).toFixed(1)}pt;`
+                : inlineDash
+                  ? `margin-left:${inlineDashX.toFixed(1)}pt;text-indent:-${inlineDashX.toFixed(1)}pt;`
+                  : `margin-left:${18 + effectiveIndent * 18}pt;text-indent:-18pt;`
               : effectiveIndent > 0 && !isIntro
                 ? `margin-left:${effectiveIndent * 18}pt;`
                 : '';
@@ -1682,12 +1716,16 @@ whenFeatureEnabled('paLabPrint', function () {
                 if (mk && !hideSingleBullet) {
                   const isNestedDash = mk[0] === '--' || mk[0] === '---';
                   const displayMarker = isNestedDash ? '-' : mk[0];
+                  // "I. - …": baris lanjutan (wrap) sejajar huruf pertama
+                  // setelah dash, bukan di bawah dash.
+                  const inlineDash = /^[-•–—*](?:\s|$)/.test(mk[1]);
                   const rest = boldAll
                     ? '<strong>' + applyInlineMarkdown(esc(mk[1])) + '</strong>'
                     : fmtItem(mk[1]);
                   return (
                     '<div class="item-list has-marker' +
                     (isSubDash ? ' sub-dash' : '') +
+                    (inlineDash ? ' inline-dash' : '') +
                     paraCls +
                     '"' +
                     indentStyle +
@@ -2268,9 +2306,17 @@ whenFeatureEnabled('paLabPrint', function () {
         }
 
         /* Sub-poin "-" di dalam section Romawi: penanda ikut gutter 2.8ch,
-           teks lanjutan menggantung di 4.8ch (2.8ch + 2ch). */
+           teks mulai tepat setelah "- " agar sejajar dengan teks pada baris
+           "I. - …" (lebar "- " ≈ 0.61em di Arial). */
         .item-list.has-marker.sub-dash {
-            padding-left: 2ch;
+            padding-left: 0.61em;
+        }
+
+        /* "I. - …": baris lanjutan (wrap) sejajar huruf pertama setelah
+           dash, bukan di bawah dash. */
+        .item-list.has-marker.inline-dash {
+            padding-left: calc(2.8ch + 0.61em);
+            text-indent: -0.61em;
         }
 
         .item-marker {

@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   normalizeCombinedDashItems,
+  normalizeGluedListMarker,
   parseIndentedListLine,
   shouldRestoreInitialRomanMarker,
   splitListMarker,
@@ -116,5 +117,20 @@ describe('paList — normalizeCombinedDashItems', () => {
       'Teks bebas',
       '-- C',
     ]);
+  });
+});
+
+describe('paList — normalizeGluedListMarker', () => {
+  it('menyisipkan spasi antara penanda dan dash', () => {
+    expect(normalizeGluedListMarker('II.- Ovarium kiri')).toBe('II. - Ovarium kiri');
+    expect(normalizeGluedListMarker('1.- Satu')).toBe('1. - Satu');
+    expect(normalizeGluedListMarker('a.- Huruf')).toBe('a. - Huruf');
+    expect(normalizeGluedListMarker('  (IV)- Empat')).toBe('  (IV) - Empat');
+  });
+
+  it('tidak mengubah teks biasa', () => {
+    expect(normalizeGluedListMarker('I. Sudah ada spasi')).toBe('I. Sudah ada spasi');
+    expect(normalizeGluedListMarker('1.-3 rentang tanpa spasi')).toBe('1.-3 rentang tanpa spasi');
+    expect(normalizeGluedListMarker('No. RM 123')).toBe('No. RM 123');
   });
 });

@@ -66,6 +66,14 @@ export function splitListMarker(text: string): [marker: string, rest: string] | 
 const DASH_MARKER_RE = /^[-•–—*](?:\s|$)/;
 
 /**
+ * "II.- teks" (penanda menempel ke dash) → "II. - teks" agar dikenali
+ * sebagai item bernomor yang berisi dash, bukan teks polos.
+ */
+export function normalizeGluedListMarker(line: string): string {
+  return line.replace(/^(\s*)(\(?(?:[IVXLC]+|\d+|[a-zA-Z])[.)])(?=[-•–—*]\s)/, '$1$2 ');
+}
+
+/**
  * Baris dash di bawah item bernomor yang sudah memuat dash ("I. - …")
  * diratakan menjadi satu level dash agar sejajar di bawah dash tersebut.
  * Berlaku sampai item bernomor baru, paragraf baru (baris kosong), atau

@@ -4,6 +4,7 @@ import { TextSelection } from '@tiptap/pm/state';
 import StarterKit from '@tiptap/starter-kit';
 import { BulletList, OrderedList } from '@tiptap/extension-list';
 import { decodePaEntities } from './paEntities.js';
+import { normalizeGluedListMarker } from './paList.js';
 
 const OL_STYLE_MAP: Record<string, string> = {
   '1': 'decimal',
@@ -243,8 +244,9 @@ export function markersToHtml(raw: string): string {
 
   for (const rawLine of decoded.split('\n')) {
     const line = rawLine.replace(/\t/g, '  ');
-    const trimmed = line.trimStart();
-    const leading = line.length - trimmed.length;
+    const startTrimmed = line.trimStart();
+    const leading = line.length - startTrimmed.length;
+    const trimmed = normalizeGluedListMarker(startTrimmed);
     const indentLevel = Math.floor(leading / 2);
 
     if (!trimmed.trim()) {
@@ -471,6 +473,9 @@ export const PA_RICH_EDITOR_CSS = `
     background: #fff;
     overflow: hidden;
     font-family: Arial, sans-serif;
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
   }
   .pa-rte-toolbar {
     display: flex;
@@ -611,6 +616,7 @@ export function mountPaRichEditors(): void {
       listNode: typeof editor.state.doc;
       listPos: number;
       itemIndex: number;
+      listDepth: number;
       listType: 'orderedList' | 'bulletList';
     } | null => {
       const { state } = editor;
@@ -633,6 +639,7 @@ export function mountPaRichEditors(): void {
         listNode: listNode as unknown as typeof editor.state.doc,
         listPos: $from.before(listDepth),
         itemIndex: $from.index(listDepth),
+        listDepth,
         listType: listName as 'orderedList' | 'bulletList',
       };
     };
@@ -716,6 +723,53 @@ export function mountPaRichEditors(): void {
       return true;
     };
 
+    /**
+     * Kursor di list dash: tombol Romawi memulai item bernomor BARU setelah
+     * list dash (melanjutkan nomor list Romawi sebelumnya) alih-alih
+     * membuat sub-list di dalam dash. Item dash kosong di kursor dihapus.
+     */
+    const continueOrderedAfterBullet = (type: 'I' | '1' | 'a'): boolean => {
+      const ctx = getListContext();
+      if (!ctx || ctx.listType !== 'bulletList') return false;
+      const { state, schema } = editor;
+      const $pos = state.doc.resolve(ctx.listPos);
+      // Hanya untuk list dash level teratas (bukan sub-list di dalam item).
+      if ($pos.parent !== state.doc) return false;
+      const olType = schema.nodes.orderedList;
+      const liType = schema.nodes.listItem;
+      const pType = schema.nodes.paragraph;
+      if (!olType || !liType || !pType) return false;
+      const ulNode = ctx.listNode;
+      const itemNode = ctx.itemNode;
+      const idx = $pos.index(0);
+      const prev = idx > 0 ? $pos.parent.child(idx - 1) : null;
+      const start =
+        prev && prev.type.name === 'orderedList'
+          ? (Number(prev.attrs.start) || 1) + prev.childCount
+          : 1;
+      const olNode = olType.create({ start, type }, [liType.create(null, pType.create())]);
+      const emptyItem = !itemNode.textContent.trim();
+
+      if (emptyItem && ulNode.childCount === 1) {
+        const tr = state.tr;
+        tr.replaceWith(ctx.listPos, ctx.listPos + ulNode.nodeSize, olNode);
+        tr.setSelection(TextSelection.near(tr.doc.resolve(ctx.listPos + 3)));
+        editor.view.dispatch(tr);
+        return true;
+      }
+
+      const tr = state.tr;
+      let insertPos = ctx.listPos + ulNode.nodeSize;
+      if (emptyItem) {
+        tr.delete(ctx.itemPos, ctx.itemPos + itemNode.nodeSize);
+        insertPos -= itemNode.nodeSize;
+      }
+      tr.insert(insertPos, olNode);
+      tr.setSelection(TextSelection.near(tr.doc.resolve(insertPos + 3)));
+      editor.view.dispatch(tr);
+      return true;
+    };
+
     const getTextblock = (): { text: string; pos: number } | null => {
       const { $from } = editor.state.selection;
       let depth = $from.depth;
@@ -765,7 +819,9 @@ export function mountPaRichEditors(): void {
         return;
       }
       if (ctx.listType === 'bulletList') {
-        insertNestedList('orderedList', { start: 1, type });
+        if (!continueOrderedAfterBullet(type)) {
+          insertNestedList('orderedList', { start: 1, type });
+        }
         return;
       }
       const currentType = ctx.listNode.attrs.type || '1';

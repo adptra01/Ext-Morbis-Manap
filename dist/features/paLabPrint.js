@@ -216,6 +216,9 @@ var __morbis_feature = (() => {
     return [m[1], rest];
   }
   var DASH_MARKER_RE = /^[-•–—*](?:\s|$)/;
+  function normalizeGluedListMarker(line) {
+    return line.replace(/^(\s*)(\(?(?:[IVXLC]+|\d+|[a-zA-Z])[.)])(?=[-•–—*]\s)/, "$1$2 ");
+  }
   function normalizeCombinedDashItems(items, para = []) {
     let combined = false;
     return items.map((it, i2) => {
@@ -23731,8 +23734,9 @@ ${prefix}
     };
     for (const rawLine of decoded.split("\n")) {
       const line = rawLine.replace(/\t/g, "  ");
-      const trimmed = line.trimStart();
-      const leading = line.length - trimmed.length;
+      const startTrimmed = line.trimStart();
+      const leading = line.length - startTrimmed.length;
+      const trimmed = normalizeGluedListMarker(startTrimmed);
       const indentLevel = Math.floor(leading / 2);
       if (!trimmed.trim()) {
         flushPara();
@@ -23835,9 +23839,7 @@ ${prefix}
       } else {
         type = listEl.getAttribute("data-bullet") === "disc" ? "disc" : "dash";
       }
-      const items = Array.from(listEl.children).filter(
-        (c) => c.tagName === "LI"
-      );
+      const items = Array.from(listEl.children).filter((c) => c.tagName === "LI");
       items.forEach((li, idx) => {
         let inlineBuf = "";
         const nestedLists = [];
@@ -23927,6 +23929,9 @@ ${prefix}
     background: #fff;
     overflow: hidden;
     font-family: Arial, sans-serif;
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
   }
   .pa-rte-toolbar {
     display: flex;
@@ -24065,6 +24070,7 @@ ${prefix}
           listNode,
           listPos: $from.before(listDepth),
           itemIndex: $from.index(listDepth),
+          listDepth,
           listType: listName
         };
       };
@@ -24075,10 +24081,7 @@ ${prefix}
         const { itemNode, itemPos, listNode, listPos, itemIndex } = ctx;
         const listType = schema.nodes[kind];
         if (!listType) return false;
-        const emptyItem = schema.nodes.listItem.create(
-          null,
-          schema.nodes.paragraph.create()
-        );
+        const emptyItem = schema.nodes.listItem.create(null, schema.nodes.paragraph.create());
         const listAttrs = attrs;
         const tr2 = state.tr;
         const listChildren = [];
@@ -24136,6 +24139,41 @@ ${prefix}
         editor.view.dispatch(tr2);
         return true;
       };
+      const continueOrderedAfterBullet = (type) => {
+        const ctx = getListContext();
+        if (!ctx || ctx.listType !== "bulletList") return false;
+        const { state, schema } = editor;
+        const $pos = state.doc.resolve(ctx.listPos);
+        if ($pos.parent !== state.doc) return false;
+        const olType = schema.nodes.orderedList;
+        const liType = schema.nodes.listItem;
+        const pType = schema.nodes.paragraph;
+        if (!olType || !liType || !pType) return false;
+        const ulNode = ctx.listNode;
+        const itemNode = ctx.itemNode;
+        const idx = $pos.index(0);
+        const prev = idx > 0 ? $pos.parent.child(idx - 1) : null;
+        const start = prev && prev.type.name === "orderedList" ? (Number(prev.attrs.start) || 1) + prev.childCount : 1;
+        const olNode = olType.create({ start, type }, [liType.create(null, pType.create())]);
+        const emptyItem = !itemNode.textContent.trim();
+        if (emptyItem && ulNode.childCount === 1) {
+          const tr3 = state.tr;
+          tr3.replaceWith(ctx.listPos, ctx.listPos + ulNode.nodeSize, olNode);
+          tr3.setSelection(TextSelection.near(tr3.doc.resolve(ctx.listPos + 3)));
+          editor.view.dispatch(tr3);
+          return true;
+        }
+        const tr2 = state.tr;
+        let insertPos = ctx.listPos + ulNode.nodeSize;
+        if (emptyItem) {
+          tr2.delete(ctx.itemPos, ctx.itemPos + itemNode.nodeSize);
+          insertPos -= itemNode.nodeSize;
+        }
+        tr2.insert(insertPos, olNode);
+        tr2.setSelection(TextSelection.near(tr2.doc.resolve(insertPos + 3)));
+        editor.view.dispatch(tr2);
+        return true;
+      };
       const getTextblock = () => {
         const { $from } = editor.state.selection;
         let depth = $from.depth;
@@ -24177,7 +24215,9 @@ ${prefix}
           return;
         }
         if (ctx.listType === "bulletList") {
-          insertNestedList("orderedList", { start: 1, type });
+          if (!continueOrderedAfterBullet(type)) {
+            insertNestedList("orderedList", { start: 1, type });
+          }
           return;
         }
         const currentType = ctx.listNode.attrs.type || "1";
@@ -24763,7 +24803,11 @@ ${prefix}
       sections.length = 0;
       sections.push(...splitSections);
       sections.forEach((s) => {
-        if (s.rawHtml === void 0) s.items = normalizeCombinedDashItems(s.items, s.para);
+        if (s.rawHtml !== void 0) return;
+        s.items = normalizeCombinedDashItems(
+          s.items.map((it) => normalizeGluedListMarker(it)),
+          s.para
+        );
       });
       sections.forEach((s, i2) => s._i = i2);
       sections.sort((a, b) => {
@@ -25163,7 +25207,32 @@ ${prefix}
             const plain = dashOnly ? stripSideLabel(itemText).replace(/^[-•–—*]+\s*/, "").trim() || mk[1] : displayText;
             const body = boldAll ? "<b>" + applyInlineMarkdown(esc(plain)) + "</b>" : fmtItem(plain);
             const isIntro = !mk && (/:\s*$/.test(itemText) && i2 + 1 < s.items.length && !!splitListMarker(s.items[i2 + 1]) && s.para.includes(i2 + 1) || isPara && effectiveIndent === 0);
-            const hang = mk && !dashOnly ? `margin-left:${18 + effectiveIndent * 18}pt;text-indent:-18pt;` : effectiveIndent > 0 && !isIntro ? `margin-left:${effectiveIndent * 18}pt;` : "";
+            const markerWidthEm = (marker) => {
+              const wr = {
+                I: 0.278,
+                V: 0.667,
+                X: 0.667,
+                L: 0.556,
+                C: 0.722,
+                D: 0.722,
+                M: 0.833
+              };
+              const roman = marker.match(/^\(?([IVXLCDM]+)[.)]$/i);
+              if (roman) {
+                const w = [...roman[1].toUpperCase()].reduce((a2, c) => a2 + (wr[c] ?? 0.5), 0);
+                return w + 0.278 + 0.278;
+              }
+              if (/^\d+[.)]$/.test(marker)) return marker.length * 0.556 + 0.278;
+              if (/^[a-zA-Z][.)]$/.test(marker)) return 0.556 + 0.278;
+              return 0.556 + 0.278;
+            };
+            const inlineDash = !!mk && !isSubDash && /^[-•–—*](?:\s|$)/.test(mk[1]);
+            const inlineDashX = mk && inlineDash ? (markerWidthEm(mk[0]) + 0.611) * fs : 0;
+            const hang = mk && !dashOnly ? isSubDash ? (
+              // Sejajar dengan baris "I. - …": dash di posisi dash-nya,
+              // teks setelah "- " sejajar teks setelah dash Romawi.
+              `margin-left:${(1.445 * fs).toFixed(1)}pt;text-indent:-${(0.611 * fs).toFixed(1)}pt;`
+            ) : inlineDash ? `margin-left:${inlineDashX.toFixed(1)}pt;text-indent:-${inlineDashX.toFixed(1)}pt;` : `margin-left:${18 + effectiveIndent * 18}pt;text-indent:-18pt;` : effectiveIndent > 0 && !isIntro ? `margin-left:${effectiveIndent * 18}pt;` : "";
             hasilDoc += '<p style="margin:' + (isPara ? "10pt" : "0") + " 0 6pt 0;font-size:" + fs + "pt;line-height:" + lh + ";text-align:justify;" + hang + '">' + body + "</p>";
           });
         }
@@ -25225,8 +25294,9 @@ ${prefix}
             if (mk && !hideSingleBullet) {
               const isNestedDash = mk[0] === "--" || mk[0] === "---";
               const displayMarker = isNestedDash ? "-" : mk[0];
+              const inlineDash = /^[-•–—*](?:\s|$)/.test(mk[1]);
               const rest = boldAll ? "<strong>" + applyInlineMarkdown(esc(mk[1])) + "</strong>" : fmtItem(mk[1]);
-              return '<div class="item-list has-marker' + (isSubDash ? " sub-dash" : "") + paraCls + '"' + indentStyle + '><span class="item-marker">' + (boldAll ? "<strong>" + esc(displayMarker) + "</strong>" : esc(displayMarker)) + "</span><span>" + rest + "</span></div>";
+              return '<div class="item-list has-marker' + (isSubDash ? " sub-dash" : "") + (inlineDash ? " inline-dash" : "") + paraCls + '"' + indentStyle + '><span class="item-marker">' + (boldAll ? "<strong>" + esc(displayMarker) + "</strong>" : esc(displayMarker)) + "</span><span>" + rest + "</span></div>";
             }
             return '<div class="item-list' + paraCls + (isIntro ? " item-intro item-flush" : "") + '"' + indentStyle + ">" + (boldAll ? "<strong>" + applyInlineMarkdown(esc(itemText)) + "</strong>" : fmtItem(itemText)) + "</div>";
           }).join("") + "</div>";
@@ -25681,9 +25751,17 @@ ${prefix}
         }
 
         /* Sub-poin "-" di dalam section Romawi: penanda ikut gutter 2.8ch,
-           teks lanjutan menggantung di 4.8ch (2.8ch + 2ch). */
+           teks mulai tepat setelah "- " agar sejajar dengan teks pada baris
+           "I. - \u2026" (lebar "- " \u2248 0.61em di Arial). */
         .item-list.has-marker.sub-dash {
-            padding-left: 2ch;
+            padding-left: 0.61em;
+        }
+
+        /* "I. - \u2026": baris lanjutan (wrap) sejajar huruf pertama setelah
+           dash, bukan di bawah dash. */
+        .item-list.has-marker.inline-dash {
+            padding-left: calc(2.8ch + 0.61em);
+            text-indent: -0.61em;
         }
 
         .item-marker {

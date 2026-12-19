@@ -7,12 +7,22 @@
 
 ---
 
+## 2026-12-19
+
+### 🐛 fix
+
+- sejajarkan teks lanjutan cetak PA + lanjut penomoran setelah dash (`128b0e9`)
+
 ## 2026-12-18
 
 ### ✨ feat
 
 - implement Tiptap v3 rich text editor for PA laboratorium input sections (final verification) (`eb57de4`)
 - implement Tiptap v3 rich text editor for PA laboratorium input sections (`f94e43a`)
+
+### 🐛 fix
+
+- editor marker PA + sejajarkan dash cetak di bawah item Romawi (`71f1adf`)
 
 ## 2026-12-17
 
@@ -2637,4 +2647,4 @@
 
 - first commit (`a943d05`)
 
-<!-- changelog-upto: eb57de41bce69fa6ca678df4172725bd82600038 -->
+<!-- changelog-upto: 128b0e9beca5f05b723b22e8f0f2b233a97723e3 -->
