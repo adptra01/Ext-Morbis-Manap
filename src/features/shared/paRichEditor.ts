@@ -111,6 +111,7 @@ function inlineMarkersToHtml(text: string): string {
   return (
     escapeHtml(text)
       // \* dan \_ adalah teks literal, bukan marker format.
+      .replace(/[\uE000\uE001]/g, '')
       .replace(/\\\*/g, '\uE000')
       .replace(/\\_/g, '\uE001')
       .replace(/\*\*\*(.+?)\*\*\*/g, '<strong><em>$1</em></strong>')
@@ -205,6 +206,9 @@ export function sanitizeLegacyHtml(html: string): string {
         ) {
           child.remove();
         } else {
+          // Sanitasi isi dulu sebelum unwrap: node hasil pindahan tidak
+          // akan dikunjungi lagi oleh iterasi snapshot di atas.
+          walk(child);
           const frag = doc.createDocumentFragment();
           while (child.firstChild) frag.appendChild(child.firstChild);
           child.replaceWith(frag);
@@ -479,7 +483,8 @@ export function htmlToMarkers(html: string): string {
       let marker: string;
       if (kind === 'ul') {
         if (type === 'disc') marker = (ulDepth > 0 ? '  '.repeat(ulDepth) : '') + '•';
-        else marker = '-'.repeat(Math.min(ulDepth + 1, 3));
+        // depth (bukan ulDepth) agar ul di bawah item Romawi tetap bertingkat.
+        else marker = '-'.repeat(Math.min(depth + 1, 3));
       } else {
         const start = parseInt(listEl.getAttribute('start') || '1', 10) || 1;
         const n = start + idx;
@@ -633,6 +638,7 @@ interface MountedEditor {
   ta: HTMLTextAreaElement;
   editor: Editor;
   wrap: HTMLElement;
+  invalidHandler?: (event: Event) => void;
 }
 
 const mountedEditors: MountedEditor[] = [];
@@ -642,20 +648,22 @@ function pruneMountedEditors(): void {
   for (let i = mountedEditors.length - 1; i >= 0; i--) {
     const m = mountedEditors[i];
     if (m.wrap.isConnected) continue;
+    if (m.invalidHandler) m.ta.removeEventListener('invalid', m.invalidHandler);
     m.editor.destroy();
     if (m.ta.dataset.extRteMounted === '1') delete m.ta.dataset.extRteMounted;
     mountedEditors.splice(i, 1);
   }
 }
 
-window.addEventListener(
-  'pagehide',
-  () => {
-    for (const m of mountedEditors) m.editor.destroy();
-    mountedEditors.length = 0;
-  },
-  { once: true },
-);
+window.addEventListener('pagehide', (event) => {
+  // Saat masuk bfcache halaman bisa dipulihkan; jangan matikan editor.
+  if (event.persisted) return;
+  for (const m of mountedEditors) {
+    if (m.invalidHandler) m.ta.removeEventListener('invalid', m.invalidHandler);
+    m.editor.destroy();
+  }
+  mountedEditors.length = 0;
+});
 
 export function mountPaRichEditors(): void {
   pruneMountedEditors();
@@ -742,16 +750,18 @@ export function mountPaRichEditors(): void {
       'Hasil pemeriksaan';
     editor.view.dom.setAttribute('aria-label', labelText.trim());
     editor.view.dom.setAttribute('aria-multiline', 'true');
+    let invalidHandler: ((event: Event) => void) | undefined;
     if (ta.required) {
       editor.view.dom.setAttribute('aria-required', 'true');
       // Textarea asli tersembunyi sehingga browser tidak bisa fokus ke sana
       // saat validasi gagal; arahkan fokus ke editor.
-      ta.addEventListener('invalid', (e) => {
-        e.preventDefault();
+      invalidHandler = (event: Event): void => {
+        event.preventDefault();
         editor.commands.focus();
-      });
+      };
+      ta.addEventListener('invalid', invalidHandler);
     }
-    mountedEditors.push({ ta, editor, wrap });
+    mountedEditors.push({ ta, editor, wrap, invalidHandler });
 
     // Serialisasi marker tidak lossless (baris kosong ganda, gambar/tabel HTML
     // lama, heading, dll). Karena itu textarea hanya ditulis ulang bila user

@@ -15,10 +15,15 @@
 
 ### 🐛 fix
 
+- **paRichEditor** — escape marker literal, sanitasi HTML lama, lifecycle editor (`019d9e1`)
 - **paInput** — hardening dari review multi-model (`a82782d`)
 - **paPrint** — dedent format HTML sumber + baris lanjutan ikut kolom teks (`a55369e`)
 - **paInput** — amankan simpan editor & rapikan kartu hasil (`78e36e1`)
 - sejajarkan teks lanjutan cetak PA + lanjut penomoran setelah dash (`2b6d405`)
+
+### 🧹 chore
+
+- **windows** — update extension tanpa jendela terminal + panduan update extension (`6528bcf`)
 
 ## 2026-12-18
 
@@ -2654,4 +2659,4 @@
 
 - first commit (`a943d05`)
 
-<!-- changelog-upto: a82782d20e40dfd260cfd6feec8196011bcf3429 -->
+<!-- changelog-upto: 6528bcf7351bb2104597e3c752a5cf69fac058bf -->

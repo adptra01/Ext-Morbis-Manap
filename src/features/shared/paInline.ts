@@ -1,6 +1,9 @@
 export function applyInlineMarkdown(escapedHtml: string): string {
   // Marker yang di-escape (\\*, \\_) adalah teks literal, bukan format.
-  const guarded = escapedHtml.replace(/\\\*/g, '\uE000').replace(/\\_/g, '\uE001');
+  const guarded = escapedHtml
+    .replace(/[\uE000\uE001]/g, '')
+    .replace(/\\\*/g, '\uE000')
+    .replace(/\\_/g, '\uE001');
   return (
     guarded
       .replace(/\*\*\*(.+?)\*\*\*/g, '<strong><em>$1</em></strong>')

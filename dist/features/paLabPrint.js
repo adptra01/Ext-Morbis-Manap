@@ -302,7 +302,7 @@ var __morbis_feature = (() => {
 
   // src/features/shared/paInline.ts
   function applyInlineMarkdown(escapedHtml) {
-    const guarded = escapedHtml.replace(/\\\*/g, "\uE000").replace(/\\_/g, "\uE001");
+    const guarded = escapedHtml.replace(/[\uE000\uE001]/g, "").replace(/\\\*/g, "\uE000").replace(/\\_/g, "\uE001");
     return guarded.replace(/\*\*\*(.+?)\*\*\*/g, "<strong><em>$1</em></strong>").replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>").replace(/(?<!\*)\*(?!\s)([^*\n]+?)(?<!\s)\*(?!\*)/g, "<strong>$1</strong>").replace(/__(.+?)__/g, "<u>$1</u>").replace(/(?<!_)_(?!\s)([^_\n]+?)(?<!\s)_(?!_)/g, "<em>$1</em>").replace(/\*\*/g, "").replace(/__/g, "").replace(/\uE000/g, "*").replace(/\uE001/g, "_");
   }
 
@@ -23644,7 +23644,7 @@ ${prefix}
     return out;
   }
   function inlineMarkersToHtml(text) {
-    return escapeHtml(text).replace(/\\\*/g, "\uE000").replace(/\\_/g, "\uE001").replace(/\*\*\*(.+?)\*\*\*/g, "<strong><em>$1</em></strong>").replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>").replace(/(?<!\*)\*(?!\s)([^*\n]+?)(?<!\s)\*(?!\*)/g, "<strong>$1</strong>").replace(/__(.+?)__/g, "<u>$1</u>").replace(/(?<!_)_(?!\s)([^_\n]+?)(?<!\s)_(?!_)/g, "<em>$1</em>").replace(/\uE000/g, "*").replace(/\uE001/g, "_");
+    return escapeHtml(text).replace(/[\uE000\uE001]/g, "").replace(/\\\*/g, "\uE000").replace(/\\_/g, "\uE001").replace(/\*\*\*(.+?)\*\*\*/g, "<strong><em>$1</em></strong>").replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>").replace(/(?<!\*)\*(?!\s)([^*\n]+?)(?<!\s)\*(?!\*)/g, "<strong>$1</strong>").replace(/__(.+?)__/g, "<u>$1</u>").replace(/(?<!_)_(?!\s)([^_\n]+?)(?<!\s)_(?!_)/g, "<em>$1</em>").replace(/\uE000/g, "*").replace(/\uE001/g, "_");
   }
   function romanToNumber(s) {
     const vals = { I: 1, V: 5, X: 10, L: 50, C: 100, D: 500, M: 1e3 };
@@ -23693,11 +23693,20 @@ ${prefix}
             child.replaceWith(doc3.createTextNode(alt ? `[${alt}]` : ""));
           } else if (tag === "HR") {
             child.replaceWith(doc3.createElement("br"));
-          } else if (["SCRIPT", "STYLE", "IFRAME", "OBJECT", "EMBED", "LINK", "META", "NOSCRIPT", "TEMPLATE"].includes(
-            tag
-          )) {
+          } else if ([
+            "SCRIPT",
+            "STYLE",
+            "IFRAME",
+            "OBJECT",
+            "EMBED",
+            "LINK",
+            "META",
+            "NOSCRIPT",
+            "TEMPLATE"
+          ].includes(tag)) {
             child.remove();
           } else {
+            walk(child);
             const frag = doc3.createDocumentFragment();
             while (child.firstChild) frag.appendChild(child.firstChild);
             child.replaceWith(frag);
@@ -23919,7 +23928,7 @@ ${prefix}
         let marker;
         if (kind === "ul") {
           if (type === "disc") marker = (ulDepth > 0 ? "  ".repeat(ulDepth) : "") + "\u2022";
-          else marker = "-".repeat(Math.min(ulDepth + 1, 3));
+          else marker = "-".repeat(Math.min(depth + 1, 3));
         } else {
           const start = parseInt(listEl.getAttribute("start") || "1", 10) || 1;
           const n = start + idx;
@@ -24062,19 +24071,20 @@ ${prefix}
     for (let i2 = mountedEditors.length - 1; i2 >= 0; i2--) {
       const m = mountedEditors[i2];
       if (m.wrap.isConnected) continue;
+      if (m.invalidHandler) m.ta.removeEventListener("invalid", m.invalidHandler);
       m.editor.destroy();
       if (m.ta.dataset.extRteMounted === "1") delete m.ta.dataset.extRteMounted;
       mountedEditors.splice(i2, 1);
     }
   }
-  window.addEventListener(
-    "pagehide",
-    () => {
-      for (const m of mountedEditors) m.editor.destroy();
-      mountedEditors.length = 0;
-    },
-    { once: true }
-  );
+  window.addEventListener("pagehide", (event) => {
+    if (event.persisted) return;
+    for (const m of mountedEditors) {
+      if (m.invalidHandler) m.ta.removeEventListener("invalid", m.invalidHandler);
+      m.editor.destroy();
+    }
+    mountedEditors.length = 0;
+  });
   function mountPaRichEditors() {
     pruneMountedEditors();
     if (!document.getElementById("ext-pa-rte-style")) {
@@ -24140,14 +24150,16 @@ ${prefix}
       const labelText = (idEsc ? document.querySelector(`label[for="${idEsc}"]`)?.textContent : "") || ta2.name || "Hasil pemeriksaan";
       editor.view.dom.setAttribute("aria-label", labelText.trim());
       editor.view.dom.setAttribute("aria-multiline", "true");
+      let invalidHandler;
       if (ta2.required) {
         editor.view.dom.setAttribute("aria-required", "true");
-        ta2.addEventListener("invalid", (e) => {
-          e.preventDefault();
+        invalidHandler = (event) => {
+          event.preventDefault();
           editor.commands.focus();
-        });
+        };
+        ta2.addEventListener("invalid", invalidHandler);
       }
-      mountedEditors.push({ ta: ta2, editor, wrap: wrap2 });
+      mountedEditors.push({ ta: ta2, editor, wrap: wrap2, invalidHandler });
       let dirty = false;
       const sync = () => {
         const html = editor.isEmpty ? "" : htmlToMarkers(editor.getHTML());

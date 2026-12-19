@@ -351,6 +351,52 @@ REM  folder %USERPROFILE%\morbis-ext bisa digeser ke .bak-<timestamp>
 REM  oleh :PULL_SHIFT saat clone gagal, dan file di dalamnya ikut hilang
 REM  sehingga jadwal ikut mati diam-diam.
 REM ============================================================
+REM ============================================================
+REM  SUBRUTIN: WriteHiddenLauncher
+REM  Menulis VBS kecil di %LOCALAPPDATA%\Morbis yang menjalankan
+REM  "morbis-utilitas.bat pull" TANPA jendela terminal. Task
+REM  terjadwal cukup memanggil wscript.exe pada file ini.
+REM ============================================================
+:WriteHiddenLauncher
+set "VBS=!TOOL_DIR!\morbis-update-hidden.vbs"
+> "!VBS!" echo Dim fso, sh, dir, bat
+>> "!VBS!" echo Set fso = CreateObject("Scripting.FileSystemObject")
+>> "!VBS!" echo Set sh = CreateObject("WScript.Shell")
+>> "!VBS!" echo dir = fso.GetParentFolderName(WScript.ScriptFullName)
+>> "!VBS!" echo bat = dir ^& "\morbis-utilitas.bat"
+>> "!VBS!" echo sh.Run "cmd /c """ ^& bat ^& """ pull", 0, True
+exit /B 0
+
+REM ============================================================
+REM  SUBRUTIN: MigrateHiddenTask
+REM  Dipanggil saat update lama berjalan: bila task "Morbis Ext
+REM  Update" masih memakai .bat (jendela terminal), pindahkan ke
+REM  launcher VBS tersembunyi. Sekali migrasi, update berikutnya
+REM  tidak lagi membuka jendela. Gagal migrasi = tetap cara lama,
+REM  bukan error.
+REM ============================================================
+:MigrateHiddenTask
+set "VBS=!TOOL_DIR!\morbis-update-hidden.vbs"
+if not exist "!VBS!" exit /B 0
+"%SystemRoot%\System32\schtasks.exe" /Query /TN "Morbis Ext Update" >nul 2>&1
+if errorlevel 1 exit /B 0
+set "TASK_NOW=%TEMP%\morbis-task-now.xml"
+"%SystemRoot%\System32\schtasks.exe" /Query /TN "Morbis Ext Update" /XML > "!TASK_NOW!" 2>nul
+findstr /C:"morbis-update-hidden.vbs" "!TASK_NOW!" >nul 2>&1
+if not errorlevel 1 (
+    del "!TASK_NOW!" >nul 2>&1
+    exit /B 0
+)
+"%SystemRoot%\System32\schtasks.exe" /Change /TN "Morbis Ext Update" /TR "wscript.exe \"!VBS!\"" >nul 2>&1
+if errorlevel 1 (
+    call :Log "MIGRASI hidden GAGAL - task tetap cara lama"
+) else (
+    call :Log "MIGRASI hidden sukses - update berikutnya tanpa terminal"
+)
+reg add "HKCU\Software\Classes\morbisext\shell\open\command" /ve /t REG_SZ /d "wscript.exe \"!VBS!\"" /f >nul 2>&1
+del "!TASK_NOW!" >nul 2>&1
+exit /B 0
+
 :SCHEDULE
 cls
 echo ===================================================
@@ -383,7 +429,12 @@ if not exist "!TOOL!" goto :SCHED_FAIL
 REM Berkala tiap 30 menit (bukan jam tetap): pull hanya jalan saat
 REM internet stabil - lihat penjagaan jaringan di :PULL. PC yang baru
 REM online setelah lama mati langsung tertangkap di siklus berikutnya.
-"%SystemRoot%\System32\schtasks.exe" /Create /F /TN "Morbis Ext Update" /TR "\"!TOOL!\" pull" /SC MINUTE /MO 30
+call :WriteHiddenLauncher
+if exist "!TOOL_DIR!\morbis-update-hidden.vbs" (
+    "%SystemRoot%\System32\schtasks.exe" /Create /F /TN "Morbis Ext Update" /TR "wscript.exe \"!TOOL_DIR!\morbis-update-hidden.vbs\"" /SC MINUTE /MO 30
+) else (
+    "%SystemRoot%\System32\schtasks.exe" /Create /F /TN "Morbis Ext Update" /TR "\"!TOOL!\" pull" /SC MINUTE /MO 30
+)
 if errorlevel 1 goto :SCHED_FAIL
 REM Stability "run task as soon as possible after a scheduled start is
 REM missed" TIDAK bisa diset lewat flag schtasks, hanya lewat XML.
@@ -419,7 +470,11 @@ REM menunjuk salinan utilitas yang BERTAHAN di %LOCALAPPDATA%\Morbis,
 REM bukan folder clone yang bisa digeser saat pull.
 reg add "HKCU\Software\Classes\morbisext" /ve /t REG_SZ /d "URL:Morbis Ext Update" /f >nul 2>&1
 reg add "HKCU\Software\Classes\morbisext" /v "URL Protocol" /t REG_SZ /d "" /f >nul 2>&1
-reg add "HKCU\Software\Classes\morbisext\shell\open\command" /ve /t REG_SZ /d "cmd /c \"\"!TOOL!\" pull\"" /f >nul 2>&1
+if exist "!TOOL_DIR!\morbis-update-hidden.vbs" (
+    reg add "HKCU\Software\Classes\morbisext\shell\open\command" /ve /t REG_SZ /d "wscript.exe \"!TOOL_DIR!\morbis-update-hidden.vbs\"" /f >nul 2>&1
+) else (
+    reg add "HKCU\Software\Classes\morbisext\shell\open\command" /ve /t REG_SZ /d "cmd /c \"\"!TOOL!\" pull\"" /f >nul 2>&1
+)
 if errorlevel 1 (
     echo    CATATAN: protokol morbisext://update GAGAL didaftarkan.
     echo             Tombol Update di ekstensi hanya menampilkan instruksi.
@@ -604,6 +659,7 @@ git reset --hard origin/main
 if errorlevel 1 goto :PULL_FAIL
 set "PULL_STEP="
 call :Log "PULL sukses di !REPO_DIR!"
+call :MigrateHiddenTask
 
 echo.
 echo ===== VERSI TERPASANG =====

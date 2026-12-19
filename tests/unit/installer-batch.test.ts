@@ -677,8 +677,11 @@ describe('Install_Morbis_Ext.bat - penjadwal update digabung sebagai mode', () =
       (l) => /schtasks(\.exe)?"?\s+\/Create/i.test(l) && /\/TR\b/i.test(l),
     );
     const xml = lines.filter((l) => /schtasks(\.exe)?"?\s+\/Create/i.test(l) && /\/XML\b/i.test(l));
-    expect(direct).toHaveLength(1);
+    // Dua pembuatan langsung yang sah: launcher VBS tersembunyi (utama)
+    // dan fallback cara lama bila VBS gagal ditulis.
+    expect(direct).toHaveLength(2);
     expect(xml).toHaveLength(1);
+    expect(sched).toMatch(/\/TR "wscript\.exe \\"!TOOL_DIR!\\morbis-update-hidden\.vbs\\""/);
     expect(sched).toMatch(/\/TR "\\"!TOOL!\\" pull"/);
     expect(sched).toMatch(/StartWhenAvailable/);
     const outside = lines.filter((l, i) => {
@@ -688,6 +691,13 @@ describe('Install_Morbis_Ext.bat - penjadwal update digabung sebagai mode', () =
       return !(i > at && i < end);
     });
     expect(outside).toEqual([]);
+  });
+
+  it('memigrasikan task lama ke launcher tersembunyi', () => {
+    const mig = bodyOf('MigrateHiddenTask');
+    expect(mig).toMatch(/morbis-update-hidden\.vbs/);
+    expect(mig).toMatch(/schtasks\.exe" \/Change \/TN "Morbis Ext Update" \/TR "wscript\.exe/);
+    expect(mig).toMatch(/morbisext\\shell\\open\\command/i);
   });
 
   it('catch-up memakai XML StartWhenAvailable, bukan /RU berpassword', () => {

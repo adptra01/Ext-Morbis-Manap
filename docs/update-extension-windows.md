@@ -29,6 +29,30 @@ File terkait di repo:
 > Panduan ini berlaku untuk task yang memanggil `morbis-update-main.bat`
 > (mis. task buatan IT dengan nama lain). Prinsip VBS-nya sama untuk keduanya.
 
+## Migrasi otomatis: task lama pindah sendiri ke mode tersembunyi
+
+Extension Chrome **tidak bisa** mengubah Windows Task Scheduler sendiri
+(sandbox browser). Yang menjembatani adalah skrip update yang sudah berjalan
+di PC itu:
+
+1. `deploy/Install_Morbis_Ext.bat` versi baru menulis launcher
+   `%LOCALAPPDATA%\Morbis\morbis-update-hidden.vbs` dan mengarahkan task
+   "Morbis Ext Update" + protokol `morbisext://update` ke launcher itu.
+2. Saat task **lama** masih berjalan (update berikutnya, jendela terminal
+   masih muncul sekali), mode `pull` memanggil `:MigrateHiddenTask`:
+   `schtasks /Change /TN "Morbis Ext Update" /TR "wscript.exe ...vbs"`.
+3. Update **berikutnya dan seterusnya** berjalan tanpa jendela terminal.
+
+Karena VBS memanggil `morbis-utilitas.bat pull` (bukan menyalin isinya),
+perbaikan skrip di masa depan tetap ikut terpakai. Kalau migrasi gagal
+(mis. task milik admin lain), skrip mencatatnya di log dan tetap memakai
+cara lama - bukan error.
+
+Tidak perlu langkah manual di tiap PC: cukup versi installer baru dijalankan
+sekali (atau task lama menjalankan `pull` sekali) maka task-nya berpindah
+sendiri. Untuk menerapkannya sekarang tanpa menunggu jadwal:
+`%LOCALAPPDATA%\Morbis\morbis-utilitas.bat pull`.
+
 ## 1. Menjalankan update
 
 ### Mode normal (jendela terlihat)

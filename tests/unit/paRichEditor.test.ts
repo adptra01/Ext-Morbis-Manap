@@ -24,6 +24,12 @@ describe('paRichEditor marker round-trip', () => {
     expect(roundTrip(input)).toBe(input);
   });
 
+  it('nested dash di bawah item Romawi mempertahankan level', () => {
+    expect(roundTrip('I. A\n-- sub')).toBe('I. A\n-- sub');
+    // Spasi indent dinormalkan ke marker dash bertingkat, level tetap.
+    expect(roundTrip('I. A\n  - B')).toBe('I. A\n-- B');
+  });
+
   it('penomoran angka dan huruf', () => {
     expect(roundTrip('1. Satu\n2. Dua')).toBe('1. Satu\n2. Dua');
     expect(roundTrip('a. Satu\nb. Dua')).toBe('a. Satu\nb. Dua');
@@ -360,6 +366,16 @@ B</textarea>
     expect(html).toContain('Ok');
   });
 
+  it('sanitasi menembus wrapper tak dikenal', () => {
+    const html = markersToHtml('<p><span onclick="x"><script>bad()</script>ok</span></p>');
+    expect(html).not.toContain('<script');
+    expect(html).not.toContain('onclick');
+    expect(html).toContain('ok');
+    const html2 = markersToHtml('<p><font><img src="x" onerror="alert(1)"></font></p>');
+    expect(html2).not.toContain('<img');
+    expect(html2).not.toContain('onerror');
+  });
+
   it('baris kosong ganda tidak diciutkan', () => {
     expect(roundTrip('A\n\n\nB')).toBe('A\n\n\nB');
   });
@@ -395,5 +411,18 @@ B</textarea>
       .find((b) => b.textContent === '- Dash')!
       .click();
     expect(ta.value).toBe('I. - Endometriosis');
+  });
+
+  it('required: aria-required terpasang dan invalid dicegah', () => {
+    document.body.innerHTML = `<form><textarea name="hasil[1][makroskopis]" required>A</textarea></form>`;
+    mountPaRichEditors();
+    const pm = document.querySelector<HTMLElement>('.ProseMirror')!;
+    const ta = document.querySelector<HTMLTextAreaElement>('textarea')!;
+    expect(pm.getAttribute('aria-required')).toBe('true');
+    // happy-dom tidak menjalankan constraint validation bawaan; event
+    // invalid dikirim manual seperti yang dilakukan browser.
+    const ev = new Event('invalid', { cancelable: true });
+    ta.dispatchEvent(ev);
+    expect(ev.defaultPrevented).toBe(true);
   });
 });
