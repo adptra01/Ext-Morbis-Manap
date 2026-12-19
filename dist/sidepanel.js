@@ -602,9 +602,11 @@ function matchesPathname(urlPatterns, pathname) {
 //#endregion
 //#region src/features/sidepanel/FeaturesPanel.tsx
 var FOCUS_RING = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1";
-function FeaturesPanel({ features, enabledFeatures, role, disabled, pathname, onToggle, onModeChange }) {
+function FeaturesPanel({ features, enabledFeatures, role, disabled, pathname, search: searchProp, onSearchChange, onToggle, onModeChange }) {
 	const visible = features.filter((f) => role === "admin" || f.roles.includes(role)).sort((a, b) => a.name.localeCompare(b.name, "id"));
-	const [search, setSearch] = (0, import_react.useState)("");
+	const [localSearch, setLocalSearch] = (0, import_react.useState)("");
+	const search = searchProp ?? localSearch;
+	const setSearch = onSearchChange ?? setLocalSearch;
 	const [category, setCategory] = (0, import_react.useState)("all");
 	const q = search.trim().toLowerCase();
 	const filtered = visible.filter((f) => {
@@ -625,7 +627,7 @@ function FeaturesPanel({ features, enabledFeatures, role, disabled, pathname, on
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		className: "space-y-3",
 		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			searchProp === void 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: "relative",
 				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Search, { className: "absolute left-2.5 top-1/2 -translate-y-1/2 size-4 text-muted-foreground pointer-events-none" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Input, {
 					type: "search",
@@ -2187,6 +2189,7 @@ function App() {
 	const [role, setRole] = (0, import_react.useState)("admin");
 	const [activeTab, setActiveTab] = (0, import_react.useState)("features");
 	const [toolsSubTab, setToolsSubTab] = (0, import_react.useState)("upload");
+	const [globalSearch, setGlobalSearch] = (0, import_react.useState)("");
 	const [pagePath, setPagePath] = (0, import_react.useState)(null);
 	const [features, setFeatures] = (0, import_react.useState)({});
 	const [featuresList, setFeaturesList] = (0, import_react.useState)(FALLBACK_FEATURES);
@@ -2381,55 +2384,87 @@ function App() {
 		className: "flex flex-col h-full bg-background",
 		children: [
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "shrink-0 flex items-center justify-between px-4 py-2.5 border-b border-border bg-background",
+				className: "shrink-0 px-4 py-2.5 border-b border-border bg-background space-y-2.5",
 				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "flex items-center gap-2",
-					children: [
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-							className: "w-6 h-6 rounded-md bg-[#2469f0] flex items-center justify-center",
-							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-								className: "text-white text-md-xs font-bold",
-								children: "M"
+					className: "flex items-center justify-between",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "flex items-center gap-2",
+						children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+								className: "w-6 h-6 rounded-md bg-[#2469f0] flex items-center justify-center",
+								children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									className: "text-white text-md-xs font-bold",
+									children: "M"
+								})
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								className: "text-md-sm font-semibold text-foreground",
+								children: "MORBIS Ext"
+							}),
+							getVersionBadge() && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								className: "text-[10px] font-semibold text-blue-700 bg-blue-50 dark:bg-blue-900/30 dark:text-blue-300 px-1.5 py-0.5 rounded-full",
+								children: getVersionBadge()
 							})
-						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-							className: "text-md-sm font-semibold text-foreground",
-							children: "MORBIS Ext"
-						}),
-						getVersionBadge() && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-							className: "text-[10px] font-semibold text-blue-700 bg-blue-50 dark:bg-blue-900/30 dark:text-blue-300 px-1.5 py-0.5 rounded-full",
-							children: getVersionBadge()
+						]
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+						className: "flex items-center gap-1",
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							onClick: () => setTheme(theme === "dark" ? "light" : "dark"),
+							className: "p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-accent transition-colors duration-150 [touch-action:manipulation] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1",
+							"aria-label": resolved ? "Gunakan tema terang" : "Gunakan tema gelap",
+							title: "Toggle dark mode",
+							children: resolved ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("svg", {
+								width: "16",
+								height: "16",
+								viewBox: "0 0 24 24",
+								fill: "none",
+								stroke: "currentColor",
+								strokeWidth: "2",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("circle", {
+									cx: "12",
+									cy: "12",
+									r: "5"
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42" })]
+							}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("svg", {
+								width: "16",
+								height: "16",
+								viewBox: "0 0 24 24",
+								fill: "none",
+								stroke: "currentColor",
+								strokeWidth: "2",
+								children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z" })
+							})
 						})
-					]
-				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-					className: "flex items-center gap-1",
-					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						onClick: () => setTheme(theme === "dark" ? "light" : "dark"),
-						className: "p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-accent transition-colors duration-150 [touch-action:manipulation] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1",
-						"aria-label": resolved ? "Gunakan tema terang" : "Gunakan tema gelap",
-						title: "Toggle dark mode",
-						children: resolved ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("svg", {
-							width: "16",
-							height: "16",
-							viewBox: "0 0 24 24",
-							fill: "none",
-							stroke: "currentColor",
-							strokeWidth: "2",
-							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("circle", {
-								cx: "12",
-								cy: "12",
-								r: "5"
-							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42" })]
-						}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("svg", {
-							width: "16",
-							height: "16",
-							viewBox: "0 0 24 24",
-							fill: "none",
-							stroke: "currentColor",
-							strokeWidth: "2",
-							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z" })
-						})
-					})
+					})]
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "relative",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("svg", {
+						className: "absolute left-2.5 top-1/2 -translate-y-1/2 size-4 text-muted-foreground pointer-events-none",
+						"aria-hidden": "true",
+						fill: "none",
+						stroke: "currentColor",
+						strokeWidth: "2",
+						viewBox: "0 0 24 24",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("circle", {
+							cx: "11",
+							cy: "11",
+							r: "8"
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "m21 21-4.35-4.35" })]
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+						type: "search",
+						value: globalSearch,
+						onChange: (e) => {
+							const v = e.target.value;
+							setGlobalSearch(v);
+							const q = v.trim().toLowerCase();
+							if (!q) return;
+							if (q.length >= 2 && ("domain & sistem".includes(q) || "pengaturan domain".includes(q))) setActiveTab("domain");
+							else setActiveTab("features");
+						},
+						placeholder: "Cari menu / fitur...",
+						"aria-label": "Cari menu atau fitur",
+						className: "w-full h-9 rounded-md border border-input bg-background pl-8 pr-3 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1"
+					})]
 				})]
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
@@ -2481,6 +2516,11 @@ function App() {
 						role,
 						disabled: !enabled,
 						pathname: pagePath,
+						search: globalSearch,
+						onSearchChange: (v) => {
+							setGlobalSearch(v);
+							if (v.trim()) setActiveTab("features");
+						},
 						onToggle: handleFeatureToggle,
 						onModeChange: handleModeChange
 					}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {

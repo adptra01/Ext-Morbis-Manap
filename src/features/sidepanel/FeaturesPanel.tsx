@@ -25,6 +25,9 @@ interface FeaturesPanelProps {
   disabled?: boolean;
   /** Pathname SIMRS aktif (dari chrome.tabs.query), untuk blok kontekstual. */
   pathname?: string | null;
+  /** Pencarian global (dikontrol header). */
+  search?: string;
+  onSearchChange?: (value: string) => void;
   onToggle: (key: string, enabled: boolean) => void;
   onModeChange: (key: string, mode: string) => void;
 }
@@ -38,6 +41,8 @@ export function FeaturesPanel({
   role,
   disabled,
   pathname,
+  search: searchProp,
+  onSearchChange,
   onToggle,
   onModeChange,
 }: FeaturesPanelProps) {
@@ -47,7 +52,9 @@ export function FeaturesPanel({
     .filter((f) => role === 'admin' || f.roles.includes(role))
     .sort((a, b) => a.name.localeCompare(b.name, 'id'));
 
-  const [search, setSearch] = useState('');
+  const [localSearch, setLocalSearch] = useState('');
+  const search = searchProp ?? localSearch;
+  const setSearch = onSearchChange ?? setLocalSearch;
   const [category, setCategory] = useState<CategoryId>('all');
   const q = search.trim().toLowerCase();
   const filtered = visible.filter((f) => {
@@ -70,17 +77,19 @@ export function FeaturesPanel({
 
   return (
     <div className="space-y-3">
-      <div className="relative">
-        <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 size-4 text-muted-foreground pointer-events-none" />
-        <Input
-          type="search"
-          aria-label="Cari fitur"
-          placeholder="Cari fitur…"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          className="h-9 pl-8 text-sm [touch-action:manipulation]"
-        />
-      </div>
+      {searchProp === undefined && (
+        <div className="relative">
+          <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 size-4 text-muted-foreground pointer-events-none" />
+          <Input
+            type="search"
+            aria-label="Cari fitur"
+            placeholder="Cari fitur…"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="h-9 pl-8 text-sm [touch-action:manipulation]"
+          />
+        </div>
+      )}
 
       <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter kategori fitur">
         {categories.map((id) => (

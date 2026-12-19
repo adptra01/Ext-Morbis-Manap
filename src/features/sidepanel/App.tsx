@@ -269,6 +269,7 @@ export function App() {
   const [role, setRole] = useState<Role>('admin');
   const [activeTab, setActiveTab] = useState<'features' | 'domain'>('features');
   const [toolsSubTab, setToolsSubTab] = useState<'upload' | 'delete'>('upload');
+  const [globalSearch, setGlobalSearch] = useState('');
   const [pagePath, setPagePath] = useState<string | null>(null);
   const [features, setFeatures] = useState<Record<string, boolean>>({});
   const [featuresList, setFeaturesList] = useState<FeatureConfig[]>(FALLBACK_FEATURES);
@@ -499,50 +500,87 @@ export function App() {
     <ErrorBoundary>
       <div className="flex flex-col h-full bg-background">
         {/* Header */}
-        <div className="shrink-0 flex items-center justify-between px-4 py-2.5 border-b border-border bg-background">
-          <div className="flex items-center gap-2">
-            <div className="w-6 h-6 rounded-md bg-[#2469f0] flex items-center justify-center">
-              <span className="text-white text-md-xs font-bold">M</span>
-            </div>
-            <span className="text-md-sm font-semibold text-foreground">MORBIS Ext</span>
-            {getVersionBadge() && (
-              <span className="text-[10px] font-semibold text-blue-700 bg-blue-50 dark:bg-blue-900/30 dark:text-blue-300 px-1.5 py-0.5 rounded-full">
-                {getVersionBadge()}
-              </span>
-            )}
-          </div>
-          <div className="flex items-center gap-1">
-            <button
-              onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
-              className="p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-accent transition-colors duration-150 [touch-action:manipulation] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1"
-              aria-label={resolved ? 'Gunakan tema terang' : 'Gunakan tema gelap'}
-              title="Toggle dark mode"
-            >
-              {resolved ? (
-                <svg
-                  width="16"
-                  height="16"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                >
-                  <circle cx="12" cy="12" r="5" />
-                  <path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42" />
-                </svg>
-              ) : (
-                <svg
-                  width="16"
-                  height="16"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                >
-                  <path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z" />
-                </svg>
+        <div className="shrink-0 px-4 py-2.5 border-b border-border bg-background space-y-2.5">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <div className="w-6 h-6 rounded-md bg-[#2469f0] flex items-center justify-center">
+                <span className="text-white text-md-xs font-bold">M</span>
+              </div>
+              <span className="text-md-sm font-semibold text-foreground">MORBIS Ext</span>
+              {getVersionBadge() && (
+                <span className="text-[10px] font-semibold text-blue-700 bg-blue-50 dark:bg-blue-900/30 dark:text-blue-300 px-1.5 py-0.5 rounded-full">
+                  {getVersionBadge()}
+                </span>
               )}
-            </button>
+            </div>
+            <div className="flex items-center gap-1">
+              <button
+                onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+                className="p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-accent transition-colors duration-150 [touch-action:manipulation] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1"
+                aria-label={resolved ? 'Gunakan tema terang' : 'Gunakan tema gelap'}
+                title="Toggle dark mode"
+              >
+                {resolved ? (
+                  <svg
+                    width="16"
+                    height="16"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                  >
+                    <circle cx="12" cy="12" r="5" />
+                    <path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42" />
+                  </svg>
+                ) : (
+                  <svg
+                    width="16"
+                    height="16"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                  >
+                    <path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z" />
+                  </svg>
+                )}
+              </button>
+            </div>
+          </div>
+
+          <div className="relative">
+            <svg
+              className="absolute left-2.5 top-1/2 -translate-y-1/2 size-4 text-muted-foreground pointer-events-none"
+              aria-hidden="true"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              viewBox="0 0 24 24"
+            >
+              <circle cx="11" cy="11" r="8" />
+              <path d="m21 21-4.35-4.35" />
+            </svg>
+            <input
+              type="search"
+              value={globalSearch}
+              onChange={(e) => {
+                const v = e.target.value;
+                setGlobalSearch(v);
+                const q = v.trim().toLowerCase();
+                if (!q) return;
+                if (
+                  q.length >= 2 &&
+                  ('domain & sistem'.includes(q) || 'pengaturan domain'.includes(q))
+                ) {
+                  setActiveTab('domain');
+                } else {
+                  setActiveTab('features');
+                }
+              }}
+              placeholder="Cari menu / fitur..."
+              aria-label="Cari menu atau fitur"
+              className="w-full h-9 rounded-md border border-input bg-background pl-8 pr-3 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1"
+            />
           </div>
         </div>
 
@@ -615,6 +653,11 @@ export function App() {
                 role={role}
                 disabled={!enabled}
                 pathname={pagePath}
+                search={globalSearch}
+                onSearchChange={(v) => {
+                  setGlobalSearch(v);
+                  if (v.trim()) setActiveTab('features');
+                }}
                 onToggle={handleFeatureToggle}
                 onModeChange={handleModeChange}
               />
