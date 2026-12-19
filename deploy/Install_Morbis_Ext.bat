@@ -71,6 +71,11 @@ call :InitRegistryView
 
 REM Argument (kalau ada) langsung jalankan, tanpa menu.
 set "MODE=%~1"
+REM INTERACTIVE hanya untuk sesi dari menu: setelah satu mode selesai,
+REM kembali ke menu, bukan menutup jendela. Dipanggil dengan argumen
+REM (mis. "pull" oleh Task Scheduler) tetap sekali jalan lalu keluar.
+set "INTERACTIVE="
+if not defined MODE set "INTERACTIVE=1"
 
 REM Log disimpan di lokasi yang sama dengan utilitas terjadwal
 REM (%LOCALAPPDATA%\Morbis), BUKAN %TEMP%. %TEMP% dibersihkan
@@ -153,6 +158,7 @@ if /i "%MODE%"=="4"        set "MODE=uninstall"
 if /i "%MODE%"=="5"        set "MODE=schedule"
 if /i "%MODE%"=="6"        set "MODE=restore"
 
+if defined INTERACTIVE goto :RUN_INTERACTIVE
 if /i "%MODE%"=="install"   goto :D_INSTALL
 if /i "%MODE%"=="verify"    goto :VERIFY_ONLY
 if /i "%MODE%"=="manual"    goto :MANUAL_INSTALL
@@ -160,6 +166,22 @@ if /i "%MODE%"=="uninstall" goto :D_UNINSTALL
 if /i "%MODE%"=="schedule"  goto :D_SCHEDULE
 if /i "%MODE%"=="restore"   goto :D_RESTORE
 if /i "%MODE%"=="pull"      goto :DISPATCH_PULL
+
+:RUN_INTERACTIVE
+REM Jalankan mode di proses anak: variabel/exit code mode tidak merusak
+REM sesi menu induk, dan setelah selesai kita kembali ke menu awal.
+echo.
+echo ===================================================
+echo   Menjalankan: %MODE%
+echo ===================================================
+set "MORBIS_NO_PAUSE=1"
+cmd /c ""%~f0" %MODE%"
+set "MORBIS_NO_PAUSE="
+echo.
+echo ===== kembali ke menu =====
+pause >nul
+set "MODE="
+goto :MENU
 
 cls
 echo.

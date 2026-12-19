@@ -650,6 +650,17 @@ describe('Install_Morbis_Ext.bat - penjadwal update digabung sebagai mode', () =
     expect(pull.indexOf('NET_OK')).toBeLessThan(pull.indexOf('PULL mulai repo'));
   });
 
+  it('kembali ke menu setelah satu mode selesai (sesi interaktif)', () => {
+    const run = bodyOf('RUN_INTERACTIVE');
+    // Mode dijalankan di proses anak, lalu menu awal ditampilkan lagi.
+    expect(run).toMatch(/cmd \/c ""%~f0" %MODE%"/);
+    expect(run).toMatch(/goto :MENU/);
+    // Task Scheduler memanggil "pull" dengan argumen: jangan lewat menu.
+    expect(run).not.toMatch(/goto :DISPATCH_PULL/);
+    const dispatch = bodyOf('DISPATCH');
+    expect(dispatch).toMatch(/if defined INTERACTIVE goto :RUN_INTERACTIVE/);
+  });
+
   it('mendaftarkan protokol morbisext://update untuk tombol Update', () => {
     const body = bodyOf('SCHEDULE');
     // HKCU (tanpa admin tambahan) + menunjuk utilitas yang bertahan.
