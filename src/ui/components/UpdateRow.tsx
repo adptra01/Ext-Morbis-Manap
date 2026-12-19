@@ -12,10 +12,12 @@ import {
 /**
  * Baris update versi ekstensi.
  *
- * Ekstensi tidak bisa memasang dirinya sendiri: tombol Update memanggil
- * protokol `morbisext://update` yang didaftarkan installer di PC ini
- * (menjalankan `morbis-utilitas.bat pull`). Setelah pull selesai, klik
- * "Muat ulang" agar Chrome membaca file baru.
+ * Tombol Update memakai mekanisme resmi Chrome lebih dulu:
+ * `runtime.requestUpdateCheck()` lalu `runtime.onUpdateAvailable` →
+ * `runtime.reload()` (hanya untuk instalasi CRX/Store ber-update_url).
+ * Bila tidak tersedia (mis. "Load unpacked"), fallback ke protokol
+ * `morbisext://update` yang didaftarkan installer di PC ini, lalu
+ * "Muat ulang" untuk membaca file baru.
  */
 export function UpdateRow({ compact = false }: { compact?: boolean }): ReactElement {
   const current = currentVersion();
@@ -35,6 +37,30 @@ export function UpdateRow({ compact = false }: { compact?: boolean }): ReactElem
       .catch(() => {});
     return () => {
       alive = false;
+    };
+  }, []);
+
+  // Update yang sudah diunduh Chrome diterapkan saat komponen ini aktif.
+  useEffect(() => {
+    const onAvailable = (details: { version: string }): void => {
+      setNote(`Versi ${details.version} siap dipasang - memuat ulang extension...`);
+      try {
+        chrome.runtime.reload();
+      } catch {
+        setNote('Update siap - buka chrome://extensions lalu klik REFRESH.');
+      }
+    };
+    try {
+      chrome.runtime.onUpdateAvailable.addListener(onAvailable);
+    } catch {
+      return;
+    }
+    return () => {
+      try {
+        chrome.runtime.onUpdateAvailable.removeListener(onAvailable);
+      } catch {
+        /* abaikan */
+      }
     };
   }, []);
 
@@ -60,7 +86,7 @@ export function UpdateRow({ compact = false }: { compact?: boolean }): ReactElem
     }
   }, [current]);
 
-  const launchUpdater = (): void => {
+  const openUpdaterProtocol = (): void => {
     try {
       const a = document.createElement('a');
       a.href = 'morbisext://update';
@@ -71,6 +97,26 @@ export function UpdateRow({ compact = false }: { compact?: boolean }): ReactElem
       setNote('Updater dijalankan. Setelah selesai, klik "Muat ulang".');
     } catch {
       setNote('Protokol morbisext belum terdaftar — jalankan Install_Morbis_Ext.bat.');
+    }
+  };
+
+  const launchUpdater = (): void => {
+    const done = (status?: string, version?: string): void => {
+      if (status === 'update_available') {
+        setNote(`Versi ${version ?? 'baru'} ditemukan - Chrome mengunduh & memasang otomatis...`);
+      } else if (status === 'no_update') {
+        setNote('Chrome menyatakan extension sudah versi terbaru.');
+      } else if (status === 'throttled') {
+        setNote('Cek update dibatasi Chrome - coba lagi beberapa menit.');
+      } else {
+        openUpdaterProtocol();
+      }
+    };
+    try {
+      chrome.runtime.requestUpdateCheck((status, details) => done(status, details?.version));
+    } catch {
+      // "Load unpacked" tidak mendukung update otomatis → jalur installer.
+      openUpdaterProtocol();
     }
   };
 

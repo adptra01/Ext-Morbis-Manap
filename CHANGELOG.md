@@ -11,10 +11,12 @@
 
 ### ✨ feat
 
+- **installer** — kembali ke menu setelah satu mode selesai (`844d427`)
 - **paInput** — redesign body form input hasil PA (`3896f7e`)
 
 ### 🐛 fix
 
+- **paRichEditor,deploy** — tutup bypass sanitasi + migrasi task update ke mode tersembunyi (`d91efce`)
 - **paRichEditor** — escape marker literal, sanitasi HTML lama, lifecycle editor (`019d9e1`)
 - **paInput** — hardening dari review multi-model (`a82782d`)
 - **paPrint** — dedent format HTML sumber + baris lanjutan ikut kolom teks (`a55369e`)
@@ -2659,4 +2661,4 @@
 
 - first commit (`a943d05`)
 
-<!-- changelog-upto: 6528bcf7351bb2104597e3c752a5cf69fac058bf -->
+<!-- changelog-upto: 844d4275f377147be7b3dc44be2590098a0cd0cd -->
