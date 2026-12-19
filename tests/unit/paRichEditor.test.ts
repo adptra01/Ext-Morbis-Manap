@@ -268,4 +268,76 @@ III. Tiga</textarea>
     expect(pm.innerHTML).not.toContain('pa-dash-list');
     expect(ta.value).toBe('I. - A\nII.');
   });
+  it('submit tanpa edit tidak menimpa nilai textarea', () => {
+    document.body.innerHTML = `
+      <form id="form-pa">
+        <textarea name="hasil[1][makroskopis]">A
+
+
+B</textarea>
+      </form>
+    `;
+    const ta = document.querySelector<HTMLTextAreaElement>('textarea')!;
+    const original = ta.value;
+    mountPaRichEditors();
+    document.getElementById('form-pa')!.dispatchEvent(new Event('submit'));
+    expect(ta.value).toBe(original);
+  });
+
+  it('submit setelah edit menyinkronkan marker', () => {
+    document.body.innerHTML = `
+      <form id="form-pa">
+        <textarea name="hasil[1][makroskopis]">A</textarea>
+      </form>
+    `;
+    const ta = document.querySelector<HTMLTextAreaElement>('textarea')!;
+    mountPaRichEditors();
+    const pm = document.querySelector<HTMLElement>('.ProseMirror')!;
+    type EditorLike = {
+      commands: { focus: (pos?: string) => boolean; insertContent: (v: string) => boolean };
+    };
+    const editor = (pm as unknown as { editor: EditorLike }).editor;
+    editor.commands.focus('end');
+    editor.commands.insertContent('X');
+    document.getElementById('form-pa')!.dispatchEvent(new Event('submit'));
+    expect(ta.value).toBe('AX');
+  });
+
+  it('event change hanya dipicu saat blur, bukan tiap ketukan', () => {
+    document.body.innerHTML = `<textarea name="hasil[1][makroskopis]">A</textarea>`;
+    const ta = document.querySelector<HTMLTextAreaElement>('textarea')!;
+    mountPaRichEditors();
+    let changes = 0;
+    let inputs = 0;
+    ta.addEventListener('change', () => changes++);
+    ta.addEventListener('input', () => inputs++);
+    const pm = document.querySelector<HTMLElement>('.ProseMirror')!;
+    type EditorLike = {
+      commands: { focus: (pos?: string) => boolean; insertContent: (v: string) => boolean };
+      emit: (event: string) => void;
+    };
+    const editor = (pm as unknown as { editor: EditorLike }).editor;
+    editor.commands.focus('end');
+    editor.commands.insertContent('B');
+    expect(inputs).toBeGreaterThan(0);
+    expect(changes).toBe(0);
+    // Event blur editor (dipicu DOM saat fokus keluar) → change sekali.
+    editor.emit('blur');
+    expect(changes).toBe(1);
+  });
+
+  it('extension yang tidak terserialisasi dimatikan', () => {
+    document.body.innerHTML = `<textarea name="hasil[1][makroskopis]">A</textarea>`;
+    mountPaRichEditors();
+    const pm = document.querySelector<HTMLElement>('.ProseMirror')!;
+    type EditorLike = {
+      schema: { nodes: Record<string, unknown>; marks: Record<string, unknown> };
+    };
+    const schema = (pm as unknown as { editor: EditorLike }).editor.schema;
+    expect(schema.nodes.heading).toBeUndefined();
+    expect(schema.nodes.codeBlock).toBeUndefined();
+    expect(schema.nodes.horizontalRule).toBeUndefined();
+    expect(schema.marks.strike).toBeUndefined();
+    expect(schema.marks.link).toBeUndefined();
+  });
 });

@@ -200,6 +200,34 @@ describe('paInputRedesign', () => {
     expect(wrap.parentElement?.closest('#pa-ext-section-tambahan')).not.toBeNull();
   });
 
+  it('textarea yang disembunyikan editor tetap satu grup dengan wrapper-nya', () => {
+    const ta = document.getElementById('saran')!;
+    const wrap = document.createElement('div');
+    wrap.className = 'pa-rte-wrap';
+    wrap.innerHTML = '<div class="pa-rte-toolbar"></div><div class="pa-rte-content"></div>';
+    ta.before(wrap);
+    ta.style.display = 'none';
+    ta.dataset.extRteMounted = '1';
+
+    applyPaInputRedesign();
+    const card = document.getElementById('pa-ext-section-tambahan')!;
+    expect(card.querySelector('.pa-rte-wrap')).not.toBeNull();
+    expect(card.querySelector('#saran')).not.toBeNull();
+    expect(document.querySelector('.pa-ext-stash #saran')).toBeNull();
+    expect(wrap.previousElementSibling?.tagName).not.toBe('TEXTAREA');
+    expect(wrap.nextElementSibling).toBe(ta);
+  });
+
+  it('td colspan=1 tidak dianggap baris lanjutan', () => {
+    const subCell = document.querySelector('#tblDistribusi > tbody > tr:nth-child(2) td[colspan]')!;
+    subCell.setAttribute('colspan', '1');
+    applyPaInputRedesign();
+    const rows = Array.from(document.querySelectorAll('#tblDistribusi > tbody > tr'));
+    expect(rows[1].classList.contains('pa-ext-exam-sub')).toBe(false);
+    expect(rows[1].classList.contains('pa-ext-exam-main')).toBe(true);
+    expect(document.querySelector('.pa-ext-count')!.textContent).toBe('2 Pemeriksaan');
+  });
+
   it('tidak berjalan di luar halaman PA', () => {
     document.documentElement.removeAttribute('data-ext-lab-history');
     applyPaInputRedesign();

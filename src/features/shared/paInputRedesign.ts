@@ -186,7 +186,7 @@ function ensureStyle(): void {
       width: auto !important;
       float: none !important;
     }
-    #form_pemeriksaan.pa-redesign .pa-ext-field :is(input, textarea, select) {
+    #form_pemeriksaan.pa-redesign .pa-ext-field :is(input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="file"]), textarea, select) {
       display: block;
       width: 100% !important;
       max-width: 100%;
@@ -201,7 +201,7 @@ function ensureStyle(): void {
       line-height: 1.4;
       height: auto;
     }
-    #form_pemeriksaan.pa-redesign .pa-ext-field :is(input, textarea, select):focus {
+    #form_pemeriksaan.pa-redesign .pa-ext-field :is(input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="file"]), textarea, select):focus {
       outline: none;
       border-color: #059669;
       box-shadow: 0 0 0 3px rgba(5, 150, 105, .15);
@@ -347,7 +347,7 @@ function ensureStyle(): void {
     #form_pemeriksaan.pa-redesign #tblDistribusi > tbody > tr.pa-ext-exam-main > td:nth-child(5)::before { content: 'Dokter Konsul'; }
     #form_pemeriksaan.pa-redesign #tblDistribusi > tbody > tr.pa-ext-exam-main > td:nth-child(6)::before { content: 'Lokasi Jaringan'; }
     #form_pemeriksaan.pa-redesign #tblDistribusi > tbody > tr.pa-ext-exam-main > td:nth-child(7)::before { content: 'Makroskopis'; }
-    #form_pemeriksaan.pa-redesign #tblDistribusi > tbody > tr.pa-ext-exam-main > td :is(input, select) {
+    #form_pemeriksaan.pa-redesign #tblDistribusi > tbody > tr.pa-ext-exam-main > td :is(input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]), select) {
       display: block;
       width: 100%;
       box-sizing: border-box;
@@ -421,11 +421,6 @@ function ensureStyle(): void {
       letter-spacing: .03em;
       text-transform: uppercase;
       color: #475569;
-    }
-
-    /* Wrapper tabel: jangan ada scroll horizontal */
-    #form_pemeriksaan.pa-redesign .data-list div[style*="overflow"] {
-      overflow: visible !important;
     }
 
     /* ProseMirror editor di dalam form input */
@@ -552,7 +547,10 @@ function groupFieldsetChildren(fieldset: HTMLFieldSetElement): {
       groups.push({ node: current, label });
       continue;
     }
-    if (!elem || elem.tagName === 'BR' || isHiddenNode(elem)) {
+    // Textarea yang disembunyikan paRichEditor tetap satu unit dengan
+    // wrapper editornya (jangan dipindah ke stash terpisah).
+    const mountedRte = elem instanceof HTMLTextAreaElement && elem.dataset.extRteMounted === '1';
+    if (!elem || elem.tagName === 'BR' || (!mountedRte && isHiddenNode(elem))) {
       stash.appendChild(node);
       continue;
     }
@@ -596,7 +594,7 @@ function buildExtraCard(form: HTMLFormElement, groups: GroupEntry[]): void {
   if (!extras.length) return;
   const card = el('section', 'pa-ext-card pa-ext-card-tambahan');
   card.id = 'pa-ext-section-tambahan';
-  card.appendChild(makeCardHead('3', 'ICD-O, Saran & Catatan', 'Ditata ulang dari layout lama'));
+  card.appendChild(makeCardHead('3', 'ICD-O, Saran & Catatan'));
   const body = el('div', 'pa-ext-grid');
   const icd = el('div');
   icd.style.gridColumn = '1 / -1';
@@ -612,7 +610,9 @@ function buildExtraCard(form: HTMLFormElement, groups: GroupEntry[]): void {
   body.append(icd, twoCol);
   card.appendChild(body);
   const dataList =
-    form.querySelector('.data-list') || form.querySelector('#tblDistribusi')?.closest('div');
+    form.querySelector('#tblDistribusi')?.closest('.data-list') ||
+    form.querySelector('.data-list') ||
+    form.querySelector('#tblDistribusi')?.closest('div');
   if (dataList?.parentElement) dataList.parentElement.insertBefore(card, dataList.nextSibling);
   else form.appendChild(card);
 }
@@ -630,7 +630,9 @@ function tagResultRows(form: HTMLFormElement): HTMLElement[] {
     else main.classList.add('pa-ext-exam-standalone');
   };
   for (const tr of rows) {
-    if (tr.querySelector(':scope > td[colspan]')) {
+    const spanTd = tr.querySelector(':scope > td[colspan]');
+    const isSub = !!spanTd && (parseInt(spanTd.getAttribute('colspan') || '1', 10) || 1) > 1;
+    if (isSub) {
       tr.classList.add('pa-ext-exam-sub');
       if (main) subs.push(tr);
     } else {
@@ -638,6 +640,22 @@ function tagResultRows(form: HTMLFormElement): HTMLElement[] {
       main = tr;
       subs = [];
       tr.classList.add('pa-ext-exam-main');
+      const cellLabels = [
+        'No',
+        'Nama Pemeriksaan',
+        'Samakan Dengan',
+        'Dokter Tujuan',
+        'Dokter Konsul',
+        'Lokasi Jaringan',
+        'Makroskopis',
+      ];
+      Array.from(tr.children).forEach((cell, ci) => {
+        const label = cellLabels[ci];
+        if (!label) return;
+        cell.querySelectorAll('input, select, textarea').forEach((ctrl) => {
+          if (!ctrl.getAttribute('aria-label')) ctrl.setAttribute('aria-label', label);
+        });
+      });
       mains.push(tr);
     }
   }
@@ -660,6 +678,8 @@ function buildResultsHead(form: HTMLFormElement): void {
   const count = el('span', 'pa-ext-count');
   count.textContent = `${mains.length} Pemeriksaan`;
   head.append(title, count);
+  const scroller = table.closest<HTMLElement>('div[style*="overflow"]');
+  if (scroller) scroller.style.overflow = 'visible';
   const host = table.closest('.data-list') || table;
   host.before(head);
 }
@@ -673,13 +693,19 @@ export function applyPaInputRedesign(): void {
   form.classList.add('pa-redesign');
   ensureStyle();
 
-  const fieldset = Array.from(form.querySelectorAll('fieldset')).find((fs) =>
-    /Data Pasien/i.test(fs.textContent || ''),
-  );
-  if (fieldset) {
-    const { groups } = groupFieldsetChildren(fieldset);
-    buildPatientCard(fieldset, groups);
-    buildExtraCard(form, groups);
+  try {
+    const fieldset = Array.from(form.querySelectorAll('fieldset')).find((fs) =>
+      /Data Pasien/i.test(fs.textContent || ''),
+    );
+    if (fieldset) {
+      const { groups } = groupFieldsetChildren(fieldset);
+      buildPatientCard(fieldset, groups);
+      buildExtraCard(form, groups);
+    }
+    buildResultsHead(form);
+  } catch (err) {
+    // Jangan tinggalkan form setengah jadi: izinkan percobaan berikutnya.
+    form.removeAttribute(MARK_ATTR);
+    window.console.warn('[paInputRedesign] gagal menerapkan redesign', err);
   }
-  buildResultsHead(form);
 }

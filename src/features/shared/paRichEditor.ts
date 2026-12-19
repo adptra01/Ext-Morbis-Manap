@@ -573,42 +573,73 @@ export function mountPaRichEditors(): void {
 
   targets.forEach((ta) => {
     if (ta.dataset.extRteMounted === '1') return;
-    ta.dataset.extRteMounted = '1';
 
     const wrap = document.createElement('div');
     wrap.className = 'pa-rte-wrap';
     const toolbar = document.createElement('div');
     toolbar.className = 'pa-rte-toolbar';
+    toolbar.setAttribute('role', 'toolbar');
+    toolbar.setAttribute('aria-label', 'Format teks hasil');
     const contentEl = document.createElement('div');
     contentEl.className = 'pa-rte-content';
     wrap.append(toolbar, contentEl);
 
-    ta.style.display = 'none';
     ta.before(wrap);
 
-    const editor = new Editor({
-      element: contentEl,
-      extensions: [
-        StarterKit.configure({
-          orderedList: false,
-          bulletList: false,
-        }),
-        PaOrderedList,
-        PaBulletList,
-      ],
-      content: markersToHtml(ta.value),
-    });
+    let editor: Editor;
+    try {
+      editor = new Editor({
+        element: contentEl,
+        extensions: [
+          StarterKit.configure({
+            orderedList: false,
+            bulletList: false,
+            // Node/mark yang tidak diserialisasi htmlToMarkers → dimatikan
+            // agar tidak ada konten yang hilang saat disimpan.
+            heading: false,
+            code: false,
+            codeBlock: false,
+            horizontalRule: false,
+            strike: false,
+            link: false,
+          }),
+          PaOrderedList,
+          PaBulletList,
+        ],
+        content: markersToHtml(ta.value),
+      });
+    } catch (err) {
+      wrap.remove();
+      window.console.warn('[paRichEditor] gagal memasang editor', err);
+      return;
+    }
 
+    ta.style.display = 'none';
+    ta.dataset.extRteMounted = '1';
+
+    // Serialisasi marker tidak lossless (baris kosong ganda, gambar/tabel HTML
+    // lama, heading, dll). Karena itu textarea hanya ditulis ulang bila user
+    // benar-benar mengedit; membuka record lalu Simpan tidak mengubah isi.
+    let dirty = false;
     const sync = (): void => {
       const html = editor.isEmpty ? '' : htmlToMarkers(editor.getHTML());
       if (ta.value !== html) {
         ta.value = html;
         ta.dispatchEvent(new Event('input', { bubbles: true }));
-        ta.dispatchEvent(new Event('change', { bubbles: true }));
       }
     };
-    editor.on('update', sync);
-    ta.form?.addEventListener('submit', sync);
+    editor.on('update', () => {
+      dirty = true;
+      sync();
+    });
+    editor.on('blur', () => {
+      if (dirty) ta.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    ta.form?.addEventListener('submit', () => {
+      if (!dirty) return;
+      sync();
+      ta.dispatchEvent(new Event('change', { bubbles: true }));
+    });
 
     const getListContext = (): {
       itemNode: typeof editor.state.doc;
@@ -928,7 +959,7 @@ export function mountPaRichEditors(): void {
       },
       {
         label: '↳ Masuk',
-        title: 'Jorokkan sub-poin (Tab)',
+        title: 'Turunkan sub-poin (Tab)',
         onClick: () => editor.chain().focus().sinkListItem('listItem').run(),
         canRun: () => editor.can().sinkListItem('listItem'),
       },
@@ -975,7 +1006,9 @@ export function mountPaRichEditors(): void {
 
     const updateToolbar = (): void => {
       for (const { btn, spec } of btnEls) {
-        btn.classList.toggle('is-active', !!spec.isActive?.());
+        const active = !!spec.isActive?.();
+        btn.classList.toggle('is-active', active);
+        btn.setAttribute('aria-pressed', String(active));
         if (spec.canRun) btn.disabled = !spec.canRun();
       }
     };

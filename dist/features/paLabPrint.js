@@ -24017,38 +24017,65 @@ ${prefix}
     });
     targets.forEach((ta2) => {
       if (ta2.dataset.extRteMounted === "1") return;
-      ta2.dataset.extRteMounted = "1";
       const wrap2 = document.createElement("div");
       wrap2.className = "pa-rte-wrap";
       const toolbar = document.createElement("div");
       toolbar.className = "pa-rte-toolbar";
+      toolbar.setAttribute("role", "toolbar");
+      toolbar.setAttribute("aria-label", "Format teks hasil");
       const contentEl = document.createElement("div");
       contentEl.className = "pa-rte-content";
       wrap2.append(toolbar, contentEl);
-      ta2.style.display = "none";
       ta2.before(wrap2);
-      const editor = new Editor({
-        element: contentEl,
-        extensions: [
-          src_default.configure({
-            orderedList: false,
-            bulletList: false
-          }),
-          PaOrderedList,
-          PaBulletList
-        ],
-        content: markersToHtml(ta2.value)
-      });
+      let editor;
+      try {
+        editor = new Editor({
+          element: contentEl,
+          extensions: [
+            src_default.configure({
+              orderedList: false,
+              bulletList: false,
+              // Node/mark yang tidak diserialisasi htmlToMarkers → dimatikan
+              // agar tidak ada konten yang hilang saat disimpan.
+              heading: false,
+              code: false,
+              codeBlock: false,
+              horizontalRule: false,
+              strike: false,
+              link: false
+            }),
+            PaOrderedList,
+            PaBulletList
+          ],
+          content: markersToHtml(ta2.value)
+        });
+      } catch (err) {
+        wrap2.remove();
+        window.console.warn("[paRichEditor] gagal memasang editor", err);
+        return;
+      }
+      ta2.style.display = "none";
+      ta2.dataset.extRteMounted = "1";
+      let dirty = false;
       const sync = () => {
         const html = editor.isEmpty ? "" : htmlToMarkers(editor.getHTML());
         if (ta2.value !== html) {
           ta2.value = html;
           ta2.dispatchEvent(new Event("input", { bubbles: true }));
-          ta2.dispatchEvent(new Event("change", { bubbles: true }));
         }
       };
-      editor.on("update", sync);
-      ta2.form?.addEventListener("submit", sync);
+      editor.on("update", () => {
+        dirty = true;
+        sync();
+      });
+      editor.on("blur", () => {
+        if (dirty) ta2.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+      ta2.form?.addEventListener("submit", () => {
+        if (!dirty) return;
+        sync();
+        ta2.dispatchEvent(new Event("change", { bubbles: true }));
+      });
       const getListContext = () => {
         const { state } = editor;
         const { $from } = state.selection;
@@ -24300,7 +24327,7 @@ ${prefix}
         },
         {
           label: "\u21B3 Masuk",
-          title: "Jorokkan sub-poin (Tab)",
+          title: "Turunkan sub-poin (Tab)",
           onClick: () => editor.chain().focus().sinkListItem("listItem").run(),
           canRun: () => editor.can().sinkListItem("listItem")
         },
@@ -24345,7 +24372,9 @@ ${prefix}
       });
       const updateToolbar = () => {
         for (const { btn, spec } of btnEls) {
-          btn.classList.toggle("is-active", !!spec.isActive?.());
+          const active = !!spec.isActive?.();
+          btn.classList.toggle("is-active", active);
+          btn.setAttribute("aria-pressed", String(active));
           if (spec.canRun) btn.disabled = !spec.canRun();
         }
       };
@@ -24387,7 +24416,8 @@ ${prefix}
         } else {
           startRte();
         }
-        window.setInterval(startRte, 2e3);
+        const rteTimer = window.setInterval(startRte, 2e3);
+        window.addEventListener("pagehide", () => window.clearInterval(rteTimer), { once: true });
       }
       return;
     }

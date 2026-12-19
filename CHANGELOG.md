@@ -9,8 +9,13 @@
 
 ## 2026-12-19
 
+### ✨ feat
+
+- **paInput** — redesign body form input hasil PA (`3896f7e`)
+
 ### 🐛 fix
 
+- **paInput** — amankan simpan editor & rapikan kartu hasil (`1aa8905`)
 - sejajarkan teks lanjutan cetak PA + lanjut penomoran setelah dash (`2b6d405`)
 
 ## 2026-12-18
@@ -2647,4 +2652,4 @@
 
 - first commit (`a943d05`)
 
-<!-- changelog-upto: 2b6d4053a62c1e17581cfb2f779a6c02700b67dd -->
+<!-- changelog-upto: 1aa8905432c609386cbaf3f775a03bbe59406b53 -->

@@ -65,7 +65,8 @@ whenFeatureEnabled('paLabPrint', function () {
       } else {
         startRte();
       }
-      window.setInterval(startRte, 2000);
+      const rteTimer = window.setInterval(startRte, 2000);
+      window.addEventListener('pagehide', () => window.clearInterval(rteTimer), { once: true });
     }
     return;
   }
