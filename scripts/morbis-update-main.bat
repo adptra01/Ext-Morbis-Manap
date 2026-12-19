@@ -1,6 +1,14 @@
 @echo off
 setlocal
 
+REM Argumen --silent / -s: mode tanpa interaksi (dipanggil launcher VBS
+REM tersembunyi atau Task Scheduler). Tidak menunggu tombol dan tidak
+REM membuka Chrome; stdout TETAP ditulis karena launcher VBS yang
+REM mengarahkannya ke file log. Mode normal (tanpa argumen) tidak berubah.
+set "SILENT="
+if /i "%~1"=="--silent" set "SILENT=1"
+if /i "%~1"=="-s" set "SILENT=1"
+
 REM =====================================================================
 REM  MORBIS Ext -- UPDATE MAIN SATU KLIK (Windows)
 REM  Untuk PC pemakai (branch main = dist siap pakai, tanpa build/Node):
@@ -90,13 +98,18 @@ echo PASTIKAN extension yang aktif di Chrome dimuat (Load unpacked) dari:
 echo   %REPO_DIR%
 echo Kalau dimuat dari folder lain, update di atas tidak berpengaruh.
 echo.
-start "" "%ProgramFiles%\Google\Chrome\Application\chrome.exe" "chrome://extensions" 2>nul
-start "" "%ProgramFiles(x86)%\Google\Chrome\Application\chrome.exe" "chrome://extensions" 2>nul
-start "" "%LOCALAPPDATA%\Google\Chrome\Application\chrome.exe" "chrome://extensions" 2>nul
+if defined SILENT (
+    echo Mode senyap: Chrome tidak dibuka otomatis.
+    echo Buka chrome://extensions lalu klik REFRESH pada kartu MORBIS Ext.
+) else (
+    start "" "%ProgramFiles%\Google\Chrome\Application\chrome.exe" "chrome://extensions" 2>nul
+    start "" "%ProgramFiles(x86)%\Google\Chrome\Application\chrome.exe" "chrome://extensions" 2>nul
+    start "" "%LOCALAPPDATA%\Google\Chrome\Application\chrome.exe" "chrome://extensions" 2>nul
+)
 goto :eof
 
 :fail
 echo.
 echo [GAGAL] Screenshot jendela ini dan kirim ke admin.
-timeout /t 15 >nul
+if not defined SILENT timeout /t 15 >nul
 exit /b 1
