@@ -573,6 +573,8 @@ whenFeatureEnabled('paLabPrint', function () {
               let cleaned = cleanPhpNoise(line.trimStart());
               /* eslint-disable no-control-regex */
               cleaned = cleaned
+                .replace(/\\\*/g, '\u0000X')
+                .replace(/\\_/g, '\u0000Y')
                 .replace(/\*\*(.+?)\*\*/g, '\u0000S$1\u0000S')
                 .replace(/(?<!\*)\*(?!\s)([^*\n]+?)(?<!\s)\*(?!\*)/g, '\u0000B$1\u0000B')
                 .replace(/\*/g, '')
@@ -582,7 +584,9 @@ whenFeatureEnabled('paLabPrint', function () {
                 .replace(/_([^_\n]+?)_/g, '\u0000I$1\u0000I')
                 .replace(/_/g, '')
                 .replace(/\u0000U/g, '__')
-                .replace(/\u0000I/g, '_');
+                .replace(/\u0000I/g, '_')
+                .replace(/\u0000X/g, '\\*')
+                .replace(/\u0000Y/g, '\\_');
               /* eslint-enable no-control-regex */
               if (!cleaned) return null;
               return { leading, cleaned };
@@ -1413,7 +1417,10 @@ whenFeatureEnabled('paLabPrint', function () {
             '</div>';
           continue;
         }
+        // Kolom teks item bermarker sebelumnya (baris lanjutan mengikutinya).
+        let prevMarginPt: number | null = null;
         s.items.forEach((it, i) => {
+          if (s.para.includes(i)) prevMarginPt = null;
           const parsed = parseIndentedListLine(it);
           const itemText = parsed.trimmed;
           const mk = splitListMarker(itemText);
@@ -1493,18 +1500,32 @@ whenFeatureEnabled('paLabPrint', function () {
           // "I. - …": baris lanjutan sejajar huruf pertama setelah dash.
           const inlineDash = !!mk && !isSubDash && /^[-•–—*](?:\s|$)/.test(mk[1]);
           const inlineDashX = mk && inlineDash ? (markerWidthEm(mk[0]) + 0.611) * fs : 0;
-          const hang =
-            mk && !dashOnly
-              ? isSubDash
-                ? // Sejajar dengan baris "I. - …": dash di posisi dash-nya,
-                  // teks setelah "- " sejajar teks setelah dash Romawi.
-                  `margin-left:${(1.445 * fs).toFixed(1)}pt;text-indent:-${(0.611 * fs).toFixed(1)}pt;`
-                : inlineDash
-                  ? `margin-left:${inlineDashX.toFixed(1)}pt;text-indent:-${inlineDashX.toFixed(1)}pt;`
-                  : `margin-left:${18 + effectiveIndent * 18}pt;text-indent:-18pt;`
-              : effectiveIndent > 0 && !isIntro
-                ? `margin-left:${effectiveIndent * 18}pt;`
-                : '';
+          let hang: string;
+          if (mk && !dashOnly) {
+            if (isSubDash) {
+              // Sejajar dengan baris "I. - …": dash di posisi dash-nya,
+              // teks setelah "- " sejajar teks setelah dash Romawi.
+              prevMarginPt = 1.445 * fs;
+              hang = `margin-left:${prevMarginPt.toFixed(1)}pt;text-indent:-${(0.611 * fs).toFixed(1)}pt;`;
+            } else if (inlineDash) {
+              prevMarginPt = inlineDashX;
+              hang = `margin-left:${inlineDashX.toFixed(1)}pt;text-indent:-${inlineDashX.toFixed(1)}pt;`;
+            } else {
+              prevMarginPt = 18 + effectiveIndent * 18;
+              hang = `margin-left:${prevMarginPt}pt;text-indent:-18pt;`;
+            }
+          } else if (
+            prevMarginPt !== null &&
+            !isIntro &&
+            parsed.indentLevel <= 1 &&
+            !/^\s*>/.test(it)
+          ) {
+            hang = `margin-left:${prevMarginPt.toFixed(1)}pt;`;
+          } else if (effectiveIndent > 0 && !isIntro) {
+            hang = `margin-left:${effectiveIndent * 18}pt;`;
+          } else {
+            hang = '';
+          }
           hasilDoc +=
             '<p style="margin:' +
             (isPara ? '10pt' : '0') +

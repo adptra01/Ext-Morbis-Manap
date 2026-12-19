@@ -302,7 +302,8 @@ var __morbis_feature = (() => {
 
   // src/features/shared/paInline.ts
   function applyInlineMarkdown(escapedHtml) {
-    return escapedHtml.replace(/\*\*\*(.+?)\*\*\*/g, "<strong><em>$1</em></strong>").replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>").replace(/(?<!\*)\*(?!\s)([^*\n]+?)(?<!\s)\*(?!\*)/g, "<strong>$1</strong>").replace(/__(.+?)__/g, "<u>$1</u>").replace(/(?<!_)_(?!\s)([^_\n]+?)(?<!\s)_(?!_)/g, "<em>$1</em>").replace(/\*\*/g, "").replace(/__/g, "");
+    const guarded = escapedHtml.replace(/\\\*/g, "\uE000").replace(/\\_/g, "\uE001");
+    return guarded.replace(/\*\*\*(.+?)\*\*\*/g, "<strong><em>$1</em></strong>").replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>").replace(/(?<!\*)\*(?!\s)([^*\n]+?)(?<!\s)\*(?!\*)/g, "<strong>$1</strong>").replace(/__(.+?)__/g, "<u>$1</u>").replace(/(?<!_)_(?!\s)([^_\n]+?)(?<!\s)_(?!_)/g, "<em>$1</em>").replace(/\*\*/g, "").replace(/__/g, "").replace(/\uE000/g, "*").replace(/\uE001/g, "_");
   }
 
   // node_modules/@tiptap/core/dist/rolldown-runtime-D7D4PA-g.js
@@ -23643,7 +23644,7 @@ ${prefix}
     return out;
   }
   function inlineMarkersToHtml(text) {
-    return escapeHtml(text).replace(/\*\*\*(.+?)\*\*\*/g, "<strong><em>$1</em></strong>").replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>").replace(/(?<!\*)\*(?!\s)([^*\n]+?)(?<!\s)\*(?!\*)/g, "<strong>$1</strong>").replace(/__(.+?)__/g, "<u>$1</u>").replace(/(?<!_)_(?!\s)([^_\n]+?)(?<!\s)_(?!_)/g, "<em>$1</em>");
+    return escapeHtml(text).replace(/\\\*/g, "\uE000").replace(/\\_/g, "\uE001").replace(/\*\*\*(.+?)\*\*\*/g, "<strong><em>$1</em></strong>").replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>").replace(/(?<!\*)\*(?!\s)([^*\n]+?)(?<!\s)\*(?!\*)/g, "<strong>$1</strong>").replace(/__(.+?)__/g, "<u>$1</u>").replace(/(?<!_)_(?!\s)([^_\n]+?)(?<!\s)_(?!_)/g, "<em>$1</em>").replace(/\uE000/g, "*").replace(/\uE001/g, "_");
   }
   function romanToNumber(s) {
     const vals = { I: 1, V: 5, X: 10, L: 50, C: 100, D: 500, M: 1e3 };
@@ -23662,10 +23663,64 @@ ${prefix}
     if (type === "a") return mk.toLowerCase().charCodeAt(0) - 96;
     return parseInt(mk, 10) || 1;
   }
+  var LEGACY_HTML_RE = /<(?:p|div|ol|ul|li|h[1-6]|blockquote)\b/i;
+  var ALLOWED_LEGACY_TAGS = /* @__PURE__ */ new Set([
+    "P",
+    "DIV",
+    "BR",
+    "B",
+    "STRONG",
+    "I",
+    "EM",
+    "U",
+    "OL",
+    "UL",
+    "LI",
+    "BLOCKQUOTE"
+  ]);
+  var ALLOWED_LEGACY_ATTRS = {
+    OL: /* @__PURE__ */ new Set(["type", "start", "class"]),
+    UL: /* @__PURE__ */ new Set(["data-bullet", "class"])
+  };
+  function sanitizeLegacyHtml(html) {
+    const doc3 = new DOMParser().parseFromString(html, "text/html");
+    const walk = (parent) => {
+      for (const child of Array.from(parent.children)) {
+        const tag = child.tagName;
+        if (!ALLOWED_LEGACY_TAGS.has(tag)) {
+          if (tag === "IMG") {
+            const alt = child.getAttribute("alt") || "";
+            child.replaceWith(doc3.createTextNode(alt ? `[${alt}]` : ""));
+          } else if (tag === "HR") {
+            child.replaceWith(doc3.createElement("br"));
+          } else if (["SCRIPT", "STYLE", "IFRAME", "OBJECT", "EMBED", "LINK", "META", "NOSCRIPT", "TEMPLATE"].includes(
+            tag
+          )) {
+            child.remove();
+          } else {
+            const frag = doc3.createDocumentFragment();
+            while (child.firstChild) frag.appendChild(child.firstChild);
+            child.replaceWith(frag);
+          }
+          continue;
+        }
+        for (const attr of Array.from(child.attributes)) {
+          const allowed = ALLOWED_LEGACY_ATTRS[tag];
+          if (!allowed || !allowed.has(attr.name.toLowerCase())) child.removeAttribute(attr.name);
+        }
+        walk(child);
+      }
+    };
+    walk(doc3.body);
+    return doc3.body.innerHTML;
+  }
   function markersToHtml(raw) {
-    const decoded = decodePaEntities(decodePaEntities(raw || "")).replace(/\r\n?/g, "\n");
-    if (!decoded.trim()) return "";
-    if (/<(?:p|div|ol|ul|li|h[1-6]|blockquote)\b/i.test(decoded)) return decoded;
+    const rawText = (raw || "").replace(/\r\n?/g, "\n");
+    if (!rawText.trim()) return "";
+    if (LEGACY_HTML_RE.test(rawText)) {
+      return sanitizeLegacyHtml(decodePaEntities(rawText));
+    }
+    const decoded = decodePaEntities(rawText);
     const root = document.createElement("div");
     const listStack = [];
     let paraLines = [];
@@ -23805,7 +23860,9 @@ ${prefix}
     return lead + open + core + close2 + trail;
   }
   function inlineHtmlToMarkers(node) {
-    if (node.nodeType === Node.TEXT_NODE) return (node.nodeValue || "").replace(/\u00a0/g, " ");
+    if (node.nodeType === Node.TEXT_NODE) {
+      return (node.nodeValue || "").replace(/\u00a0/g, " ").replace(/([*_])/g, "\\$1");
+    }
     if (node.nodeType !== Node.ELEMENT_NODE) return "";
     const el = node;
     const tag = el.tagName;
@@ -23825,8 +23882,7 @@ ${prefix}
     }
   }
   function htmlToMarkers(html) {
-    const wrap2 = document.createElement("div");
-    wrap2.innerHTML = html || "";
+    const wrap2 = new DOMParser().parseFromString(html || "", "text/html").body;
     const lines = [];
     const serializeList = (listEl, depth, ulDepth) => {
       const kind = listEl.tagName === "OL" ? "ol" : "ul";
@@ -23875,52 +23931,56 @@ ${prefix}
           else mk = String(n);
           marker = (depth > 0 ? "  ".repeat(depth) : "") + mk + ".";
         }
-        const contIndent = "  ".repeat(depth + 1);
         content.split("\n").forEach((cl, ci) => {
           if (ci === 0) lines.push(`${marker} ${cl}`.replace(/\s+$/, ""));
-          else lines.push(`${contIndent}${cl}`.replace(/\s+$/, ""));
+          else lines.push(cl.replace(/\s+$/, ""));
         });
         const childUlDepth = kind === "ul" ? ulDepth + 1 : ulDepth;
         nestedLists.forEach((nl) => serializeList(nl, depth + 1, childUlDepth));
       });
     };
-    const walk = (container) => {
+    const walk = (container, quoteDepth = 0) => {
+      const emit = (line) => {
+        lines.push(quoteDepth > 0 ? ">".repeat(quoteDepth) + " " + line : line);
+      };
       Array.from(container.childNodes).forEach((node) => {
         if (node.nodeType === Node.TEXT_NODE) {
           const t = (node.nodeValue || "").trim();
-          if (t) lines.push(t);
+          if (t) emit(t);
           return;
         }
         if (node.nodeType !== Node.ELEMENT_NODE) return;
         const el = node;
         const tag = el.tagName;
         if (tag === "OL" || tag === "UL") {
+          const start = lines.length;
           serializeList(el, 0, 0);
+          if (quoteDepth > 0) {
+            for (let i2 = start; i2 < lines.length; i2++) {
+              lines[i2] = ">".repeat(quoteDepth) + " " + lines[i2];
+            }
+          }
           return;
         }
         if (tag === "BLOCKQUOTE") {
-          const start = lines.length;
-          walk(el);
-          for (let i2 = start; i2 < lines.length; i2++) {
-            if (lines[i2]) lines[i2] = "> " + lines[i2];
-          }
+          walk(el, quoteDepth + 1);
           return;
         }
         if (tag === "P" || tag === "DIV" || /^H[1-6]$/.test(tag)) {
           const text2 = Array.from(el.childNodes).map(inlineHtmlToMarkers).join("");
           if (!text2.replace(/\n/g, "").trim()) {
-            lines.push("");
+            emit("");
             return;
           }
-          text2.replace(/\n+$/g, "").split("\n").forEach((l) => lines.push(l.replace(/\s+$/, "")));
+          text2.replace(/\n+$/g, "").split("\n").forEach((l) => emit(l.replace(/\s+$/, "")));
           return;
         }
         const text = inlineHtmlToMarkers(el);
-        if (text.trim()) lines.push(text.replace(/\s+$/, ""));
+        if (text.trim()) emit(text.replace(/\s+$/, ""));
       });
     };
     walk(wrap2);
-    const out = lines.join("\n").replace(/[ \t]+$/gm, "").replace(/\n{3,}/g, "\n\n").replace(/^\n+|\n+$/g, "");
+    const out = lines.join("\n").replace(/[ \t]+$/gm, "").replace(/^\n+|\n+$/g, "");
     return out;
   }
   var PA_RICH_EDITOR_CSS = `
@@ -23997,7 +24057,26 @@ ${prefix}
     top: 0;
   }
 `;
+  var mountedEditors = [];
+  function pruneMountedEditors() {
+    for (let i2 = mountedEditors.length - 1; i2 >= 0; i2--) {
+      const m = mountedEditors[i2];
+      if (m.wrap.isConnected) continue;
+      m.editor.destroy();
+      if (m.ta.dataset.extRteMounted === "1") delete m.ta.dataset.extRteMounted;
+      mountedEditors.splice(i2, 1);
+    }
+  }
+  window.addEventListener(
+    "pagehide",
+    () => {
+      for (const m of mountedEditors) m.editor.destroy();
+      mountedEditors.length = 0;
+    },
+    { once: true }
+  );
   function mountPaRichEditors() {
+    pruneMountedEditors();
     if (!document.getElementById("ext-pa-rte-style")) {
       const style2 = document.createElement("style");
       style2.id = "ext-pa-rte-style";
@@ -24061,6 +24140,14 @@ ${prefix}
       const labelText = (idEsc ? document.querySelector(`label[for="${idEsc}"]`)?.textContent : "") || ta2.name || "Hasil pemeriksaan";
       editor.view.dom.setAttribute("aria-label", labelText.trim());
       editor.view.dom.setAttribute("aria-multiline", "true");
+      if (ta2.required) {
+        editor.view.dom.setAttribute("aria-required", "true");
+        ta2.addEventListener("invalid", (e) => {
+          e.preventDefault();
+          editor.commands.focus();
+        });
+      }
+      mountedEditors.push({ ta: ta2, editor, wrap: wrap2 });
       let dirty = false;
       const sync = () => {
         const html = editor.isEmpty ? "" : htmlToMarkers(editor.getHTML());
@@ -24223,7 +24310,7 @@ ${prefix}
         const info = getTextblock();
         if (!info) return false;
         const prefix = bulletStyle === "disc" ? "\u2022 " : "- ";
-        const currentPrefix = info.text.startsWith("- ") ? "- " : info.text.startsWith("\u2022 ") ? "\u2022 " : "";
+        const currentPrefix = info.text.match(/^[-•*–—]\s/)?.[0] ?? "";
         const start = info.pos + 1;
         const tr2 = editor.state.tr;
         if (!currentPrefix) {
@@ -24715,7 +24802,7 @@ ${prefix}
             const line = l.replace(/\t/g, "  ").replace(/<(b|strong)\b[^>]*>/gi, "*").replace(/<\/(b|strong)>/gi, "*").replace(/<(i|em)\b[^>]*>/gi, "_").replace(/<\/(i|em)>/gi, "_").replace(/<u\b[^>]*>/gi, "__").replace(/<\/u>/gi, "__").replace(/&nbsp;/gi, " ").replace(/&#160;/gi, " ").replace(/<[^>]+>/g, " ");
             const leading = line.match(/^( +)/)?.[1].length ?? 0;
             let cleaned = cleanPhpNoise(line.trimStart());
-            cleaned = cleaned.replace(/\*\*(.+?)\*\*/g, "\0S$1\0S").replace(/(?<!\*)\*(?!\s)([^*\n]+?)(?<!\s)\*(?!\*)/g, "\0B$1\0B").replace(/\*/g, "").replace(/\u0000B/g, "*").replace(/\u0000S/g, "**").replace(/__(.+?)__/g, "\0U$1\0U").replace(/_([^_\n]+?)_/g, "\0I$1\0I").replace(/_/g, "").replace(/\u0000U/g, "__").replace(/\u0000I/g, "_");
+            cleaned = cleaned.replace(/\\\*/g, "\0X").replace(/\\_/g, "\0Y").replace(/\*\*(.+?)\*\*/g, "\0S$1\0S").replace(/(?<!\*)\*(?!\s)([^*\n]+?)(?<!\s)\*(?!\*)/g, "\0B$1\0B").replace(/\*/g, "").replace(/\u0000B/g, "*").replace(/\u0000S/g, "**").replace(/__(.+?)__/g, "\0U$1\0U").replace(/_([^_\n]+?)_/g, "\0I$1\0I").replace(/_/g, "").replace(/\u0000U/g, "__").replace(/\u0000I/g, "_").replace(/\u0000X/g, "\\*").replace(/\u0000Y/g, "\\_");
             if (!cleaned) return null;
             return { leading, cleaned };
           }).filter((entry) => entry !== null);
@@ -25233,7 +25320,9 @@ ${prefix}
             hasilDoc += '<div style="margin:0 0 6pt 0;font-size:' + fs + "pt;line-height:" + lh + ";text-align:justify;" + (boldAll ? "font-weight:bold;" : "") + '">' + toWordRichHtml(s.rawHtml, fs, lh, boldAll) + "</div>";
             continue;
           }
+          let prevMarginPt = null;
           s.items.forEach((it, i2) => {
+            if (s.para.includes(i2)) prevMarginPt = null;
             const parsed = parseIndentedListLine(it);
             const itemText = parsed.trimmed;
             const mk = splitListMarker(itemText);
@@ -25274,11 +25363,25 @@ ${prefix}
             };
             const inlineDash = !!mk && !isSubDash && /^[-•–—*](?:\s|$)/.test(mk[1]);
             const inlineDashX = mk && inlineDash ? (markerWidthEm(mk[0]) + 0.611) * fs : 0;
-            const hang = mk && !dashOnly ? isSubDash ? (
-              // Sejajar dengan baris "I. - …": dash di posisi dash-nya,
-              // teks setelah "- " sejajar teks setelah dash Romawi.
-              `margin-left:${(1.445 * fs).toFixed(1)}pt;text-indent:-${(0.611 * fs).toFixed(1)}pt;`
-            ) : inlineDash ? `margin-left:${inlineDashX.toFixed(1)}pt;text-indent:-${inlineDashX.toFixed(1)}pt;` : `margin-left:${18 + effectiveIndent * 18}pt;text-indent:-18pt;` : effectiveIndent > 0 && !isIntro ? `margin-left:${effectiveIndent * 18}pt;` : "";
+            let hang;
+            if (mk && !dashOnly) {
+              if (isSubDash) {
+                prevMarginPt = 1.445 * fs;
+                hang = `margin-left:${prevMarginPt.toFixed(1)}pt;text-indent:-${(0.611 * fs).toFixed(1)}pt;`;
+              } else if (inlineDash) {
+                prevMarginPt = inlineDashX;
+                hang = `margin-left:${inlineDashX.toFixed(1)}pt;text-indent:-${inlineDashX.toFixed(1)}pt;`;
+              } else {
+                prevMarginPt = 18 + effectiveIndent * 18;
+                hang = `margin-left:${prevMarginPt}pt;text-indent:-18pt;`;
+              }
+            } else if (prevMarginPt !== null && !isIntro && parsed.indentLevel <= 1 && !/^\s*>/.test(it)) {
+              hang = `margin-left:${prevMarginPt.toFixed(1)}pt;`;
+            } else if (effectiveIndent > 0 && !isIntro) {
+              hang = `margin-left:${effectiveIndent * 18}pt;`;
+            } else {
+              hang = "";
+            }
             hasilDoc += '<p style="margin:' + (isPara ? "10pt" : "0") + " 0 6pt 0;font-size:" + fs + "pt;line-height:" + lh + ";text-align:justify;" + hang + '">' + body + "</p>";
           });
         }

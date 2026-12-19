@@ -108,12 +108,19 @@ function toRoman(n: number): string {
 
 /** Ubah marker inline gaya PA (*tebal*, _miring_, __garis bawah__) jadi tag. */
 function inlineMarkersToHtml(text: string): string {
-  return escapeHtml(text)
-    .replace(/\*\*\*(.+?)\*\*\*/g, '<strong><em>$1</em></strong>')
-    .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
-    .replace(/(?<!\*)\*(?!\s)([^*\n]+?)(?<!\s)\*(?!\*)/g, '<strong>$1</strong>')
-    .replace(/__(.+?)__/g, '<u>$1</u>')
-    .replace(/(?<!_)_(?!\s)([^_\n]+?)(?<!\s)_(?!_)/g, '<em>$1</em>');
+  return (
+    escapeHtml(text)
+      // \* dan \_ adalah teks literal, bukan marker format.
+      .replace(/\\\*/g, '\uE000')
+      .replace(/\\_/g, '\uE001')
+      .replace(/\*\*\*(.+?)\*\*\*/g, '<strong><em>$1</em></strong>')
+      .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+      .replace(/(?<!\*)\*(?!\s)([^*\n]+?)(?<!\s)\*(?!\*)/g, '<strong>$1</strong>')
+      .replace(/__(.+?)__/g, '<u>$1</u>')
+      .replace(/(?<!_)_(?!\s)([^_\n]+?)(?<!\s)_(?!_)/g, '<em>$1</em>')
+      .replace(/\uE000/g, '*')
+      .replace(/\uE001/g, '_')
+  );
 }
 
 function romanToNumber(s: string): number {
@@ -147,16 +154,89 @@ interface ListFrame {
   count: number;
 }
 
+const LEGACY_HTML_RE = /<(?:p|div|ol|ul|li|h[1-6]|blockquote)\b/i;
+const ALLOWED_LEGACY_TAGS = new Set([
+  'P',
+  'DIV',
+  'BR',
+  'B',
+  'STRONG',
+  'I',
+  'EM',
+  'U',
+  'OL',
+  'UL',
+  'LI',
+  'BLOCKQUOTE',
+]);
+const ALLOWED_LEGACY_ATTRS: Record<string, Set<string>> = {
+  OL: new Set(['type', 'start', 'class']),
+  UL: new Set(['data-bullet', 'class']),
+};
+
+/**
+ * Sanitasi HTML lama dari versi editor sebelumnya: hanya tag/atribut yang
+ * dikenal schema editor yang dipertahankan. Tag tak dikenal di-unwrap
+ * (isinya tetap), gambar jadi teks alt, <hr> jadi baris baru.
+ */
+export function sanitizeLegacyHtml(html: string): string {
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  const walk = (parent: Element): void => {
+    for (const child of Array.from(parent.children)) {
+      const tag = child.tagName;
+      if (!ALLOWED_LEGACY_TAGS.has(tag)) {
+        if (tag === 'IMG') {
+          const alt = child.getAttribute('alt') || '';
+          child.replaceWith(doc.createTextNode(alt ? `[${alt}]` : ''));
+        } else if (tag === 'HR') {
+          child.replaceWith(doc.createElement('br'));
+        } else if (
+          [
+            'SCRIPT',
+            'STYLE',
+            'IFRAME',
+            'OBJECT',
+            'EMBED',
+            'LINK',
+            'META',
+            'NOSCRIPT',
+            'TEMPLATE',
+          ].includes(tag)
+        ) {
+          child.remove();
+        } else {
+          const frag = doc.createDocumentFragment();
+          while (child.firstChild) frag.appendChild(child.firstChild);
+          child.replaceWith(frag);
+        }
+        continue;
+      }
+      for (const attr of Array.from(child.attributes)) {
+        const allowed = ALLOWED_LEGACY_ATTRS[tag];
+        if (!allowed || !allowed.has(attr.name.toLowerCase())) child.removeAttribute(attr.name);
+      }
+      walk(child);
+    }
+  };
+  walk(doc.body);
+  return doc.body.innerHTML;
+}
+
 /**
  * Marker teks PA → HTML Tiptap (untuk tampilan WYSIWYG).
  * Mendukung: I./II. (romawi), 1. (angka), a. (huruf), - / -- / --- (dash),
  * • (titik), > (indent manual), marker inline, dan baris kosong.
- * Data HTML lama dari versi sebelumnya dibiarkan apa adanya.
+ * Data HTML lama dari versi sebelumnya disanitasi dulu.
  */
 export function markersToHtml(raw: string): string {
-  const decoded = decodePaEntities(decodePaEntities(raw || '')).replace(/\r\n?/g, '\n');
-  if (!decoded.trim()) return '';
-  if (/<(?:p|div|ol|ul|li|h[1-6]|blockquote)\b/i.test(decoded)) return decoded;
+  const rawText = (raw || '').replace(/\r\n?/g, '\n');
+  if (!rawText.trim()) return '';
+  // Deteksi HTML lama pada nilai MENTAH (bukan hasil decode) agar teks
+  // literal seperti "&lt;p&gt;" tidak berubah jadi markup.
+  if (LEGACY_HTML_RE.test(rawText)) {
+    return sanitizeLegacyHtml(decodePaEntities(rawText));
+  }
+  const decoded = decodePaEntities(rawText);
 
   const root = document.createElement('div');
   const listStack: ListFrame[] = [];
@@ -323,7 +403,10 @@ function wrapInline(inner: string, open: string, close: string): string {
 }
 
 function inlineHtmlToMarkers(node: Node): string {
-  if (node.nodeType === Node.TEXT_NODE) return (node.nodeValue || '').replace(/\u00a0/g, ' ');
+  if (node.nodeType === Node.TEXT_NODE) {
+    // Escape marker literal agar tidak berubah makna saat dibaca ulang.
+    return (node.nodeValue || '').replace(/\u00a0/g, ' ').replace(/([*_])/g, '\\$1');
+  }
   if (node.nodeType !== Node.ELEMENT_NODE) return '';
   const el = node as HTMLElement;
   const tag = el.tagName;
@@ -357,8 +440,8 @@ function inlineHtmlToMarkers(node: Node): string {
  * export Word, jadi output tetap rapi seperti Word tanpa ubah pipeline).
  */
 export function htmlToMarkers(html: string): string {
-  const wrap = document.createElement('div');
-  wrap.innerHTML = html || '';
+  // DOMParser = dokumen inert: tidak ada eksekusi script/img saat parsing.
+  const wrap = new DOMParser().parseFromString(html || '', 'text/html').body;
   const lines: string[] = [];
 
   const serializeList = (listEl: HTMLElement, depth: number, ulDepth: number): void => {
@@ -408,52 +491,58 @@ export function htmlToMarkers(html: string): string {
         else mk = String(n);
         marker = (depth > 0 ? '  '.repeat(depth) : '') + mk + '.';
       }
-      const contIndent = '  '.repeat(depth + 1);
       content.split('\n').forEach((cl, ci) => {
         if (ci === 0) lines.push(`${marker} ${cl}`.replace(/\s+$/, ''));
-        else lines.push(`${contIndent}${cl}`.replace(/\s+$/, ''));
+        // Baris lanjutan tanpa indent agar tidak dibaca sebagai blockquote
+        // saat dibuka ulang; teks tetap utuh sebagai paragraf lanjutan.
+        else lines.push(cl.replace(/\s+$/, ''));
       });
       const childUlDepth = kind === 'ul' ? ulDepth + 1 : ulDepth;
       nestedLists.forEach((nl) => serializeList(nl, depth + 1, childUlDepth));
     });
   };
 
-  const walk = (container: HTMLElement): void => {
+  const walk = (container: HTMLElement, quoteDepth = 0): void => {
+    const emit = (line: string): void => {
+      lines.push(quoteDepth > 0 ? '>'.repeat(quoteDepth) + ' ' + line : line);
+    };
     Array.from(container.childNodes).forEach((node) => {
       if (node.nodeType === Node.TEXT_NODE) {
         const t = (node.nodeValue || '').trim();
-        if (t) lines.push(t);
+        if (t) emit(t);
         return;
       }
       if (node.nodeType !== Node.ELEMENT_NODE) return;
       const el = node as HTMLElement;
       const tag = el.tagName;
       if (tag === 'OL' || tag === 'UL') {
+        const start = lines.length;
         serializeList(el, 0, 0);
+        if (quoteDepth > 0) {
+          for (let i = start; i < lines.length; i++) {
+            lines[i] = '>'.repeat(quoteDepth) + ' ' + lines[i];
+          }
+        }
         return;
       }
       if (tag === 'BLOCKQUOTE') {
-        const start = lines.length;
-        walk(el);
-        for (let i = start; i < lines.length; i++) {
-          if (lines[i]) lines[i] = '> ' + lines[i];
-        }
+        walk(el, quoteDepth + 1);
         return;
       }
       if (tag === 'P' || tag === 'DIV' || /^H[1-6]$/.test(tag)) {
         const text = Array.from(el.childNodes).map(inlineHtmlToMarkers).join('');
         if (!text.replace(/\n/g, '').trim()) {
-          lines.push('');
+          emit('');
           return;
         }
         text
           .replace(/\n+$/g, '')
           .split('\n')
-          .forEach((l) => lines.push(l.replace(/\s+$/, '')));
+          .forEach((l) => emit(l.replace(/\s+$/, '')));
         return;
       }
       const text = inlineHtmlToMarkers(el);
-      if (text.trim()) lines.push(text.replace(/\s+$/, ''));
+      if (text.trim()) emit(text.replace(/\s+$/, ''));
     });
   };
   walk(wrap);
@@ -461,7 +550,6 @@ export function htmlToMarkers(html: string): string {
   const out = lines
     .join('\n')
     .replace(/[ \t]+$/gm, '')
-    .replace(/\n{3,}/g, '\n\n')
     .replace(/^\n+|\n+$/g, '');
   return out;
 }
@@ -541,7 +629,36 @@ export const PA_RICH_EDITOR_CSS = `
   }
 `;
 
+interface MountedEditor {
+  ta: HTMLTextAreaElement;
+  editor: Editor;
+  wrap: HTMLElement;
+}
+
+const mountedEditors: MountedEditor[] = [];
+
+/** Buang editor yang wrapper-nya sudah lepas dari DOM (re-render/PJAX). */
+function pruneMountedEditors(): void {
+  for (let i = mountedEditors.length - 1; i >= 0; i--) {
+    const m = mountedEditors[i];
+    if (m.wrap.isConnected) continue;
+    m.editor.destroy();
+    if (m.ta.dataset.extRteMounted === '1') delete m.ta.dataset.extRteMounted;
+    mountedEditors.splice(i, 1);
+  }
+}
+
+window.addEventListener(
+  'pagehide',
+  () => {
+    for (const m of mountedEditors) m.editor.destroy();
+    mountedEditors.length = 0;
+  },
+  { once: true },
+);
+
 export function mountPaRichEditors(): void {
+  pruneMountedEditors();
   if (!document.getElementById('ext-pa-rte-style')) {
     const style = document.createElement('style');
     style.id = 'ext-pa-rte-style';
@@ -625,6 +742,16 @@ export function mountPaRichEditors(): void {
       'Hasil pemeriksaan';
     editor.view.dom.setAttribute('aria-label', labelText.trim());
     editor.view.dom.setAttribute('aria-multiline', 'true');
+    if (ta.required) {
+      editor.view.dom.setAttribute('aria-required', 'true');
+      // Textarea asli tersembunyi sehingga browser tidak bisa fokus ke sana
+      // saat validasi gagal; arahkan fokus ke editor.
+      ta.addEventListener('invalid', (e) => {
+        e.preventDefault();
+        editor.commands.focus();
+      });
+    }
+    mountedEditors.push({ ta, editor, wrap });
 
     // Serialisasi marker tidak lossless (baris kosong ganda, gambar/tabel HTML
     // lama, heading, dll). Karena itu textarea hanya ditulis ulang bila user
@@ -829,11 +956,7 @@ export function mountPaRichEditors(): void {
       const info = getTextblock();
       if (!info) return false;
       const prefix = bulletStyle === 'disc' ? '• ' : '- ';
-      const currentPrefix = info.text.startsWith('- ')
-        ? '- '
-        : info.text.startsWith('• ')
-          ? '• '
-          : '';
+      const currentPrefix = info.text.match(/^[-•*–—]\s/)?.[0] ?? '';
       const start = info.pos + 1;
       const tr = editor.state.tr;
       if (!currentPrefix) {

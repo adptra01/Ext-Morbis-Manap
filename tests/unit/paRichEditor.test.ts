@@ -343,4 +343,57 @@ B</textarea>
     expect(schema.marks.strike).toBeUndefined();
     expect(schema.marks.link).toBeUndefined();
   });
+
+  it('marker literal di-escape dan kembali utuh', () => {
+    expect(roundTrip('2\\*3 dan p\\_value')).toBe('2\\*3 dan p\\_value');
+    expect(roundTrip('*tebal 2\\*3*')).toBe('*tebal 2\\*3*');
+    const html = markersToHtml('2\\*3');
+    expect(html).toContain('2*3');
+    expect(html).not.toContain('<strong>');
+  });
+
+  it('HTML lama disanitasi sebelum masuk editor', () => {
+    const html = markersToHtml('<p>Ok</p><script>alert(1)</script><p><img alt="foto">teks</p>');
+    expect(html).not.toContain('<script');
+    expect(html).not.toContain('alert');
+    expect(html).toContain('[foto]');
+    expect(html).toContain('Ok');
+  });
+
+  it('baris kosong ganda tidak diciutkan', () => {
+    expect(roundTrip('A\n\n\nB')).toBe('A\n\n\nB');
+  });
+
+  it('paragraf kedua item list jadi baris lanjutan, bukan blockquote', () => {
+    const out = htmlToMarkers('<ul><li><p>A</p><p>B</p></li></ul>');
+    expect(out).toBe('- A\nB');
+    expect(markersToHtml(out)).not.toContain('<blockquote');
+  });
+
+  it('kutipan bertingkat disimpan sebagai >>', () => {
+    expect(htmlToMarkers('<blockquote><blockquote><p>X</p></blockquote></blockquote>')).toBe(
+      '>> X',
+    );
+  });
+
+  it('editor dilepas dan bisa dipasang ulang saat wrapper hilang', () => {
+    document.body.innerHTML = `<textarea name="hasil[1][makroskopis]">A</textarea>`;
+    mountPaRichEditors();
+    const ta = document.querySelector<HTMLTextAreaElement>('textarea')!;
+    expect(document.querySelectorAll('.pa-rte-wrap').length).toBe(1);
+    document.querySelector('.pa-rte-wrap')!.remove();
+    mountPaRichEditors();
+    expect(document.querySelectorAll('.pa-rte-wrap').length).toBe(1);
+    expect(ta.dataset.extRteMounted).toBe('1');
+  });
+
+  it('dash mengganti prefix bullet varian lain', () => {
+    document.body.innerHTML = `<textarea name="hasil[1][makroskopis]">I. – Endometriosis</textarea>`;
+    mountPaRichEditors();
+    const ta = document.querySelector<HTMLTextAreaElement>('textarea')!;
+    Array.from(document.querySelectorAll<HTMLButtonElement>('.pa-rte-btn'))
+      .find((b) => b.textContent === '- Dash')!
+      .click();
+    expect(ta.value).toBe('I. - Endometriosis');
+  });
 });

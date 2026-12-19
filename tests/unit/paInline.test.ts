@@ -21,4 +21,11 @@ describe('paInline — Markdown ringan PA', () => {
       'Tak ada &lt;tag&gt; dan <strong>tebal</strong>',
     );
   });
+
+  it('marker yang di-escape tetap teks literal', () => {
+    expect(applyInlineMarkdown('2\\*3')).toBe('2*3');
+    expect(applyInlineMarkdown('p\\_value')).toBe('p_value');
+    expect(applyInlineMarkdown('*tebal 2\\*3*')).toBe('<strong>tebal 2*3</strong>');
+    expect(applyInlineMarkdown('\\*bukan tebal\\*')).toBe('*bukan tebal*');
+  });
 });
