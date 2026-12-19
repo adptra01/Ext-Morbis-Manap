@@ -558,6 +558,7 @@ whenFeatureEnabled('paLabPrint', function () {
             .split(/\n/)
             .map((l) => {
               const line = l
+                .replace(/\t/g, '  ')
                 .replace(/<(b|strong)\b[^>]*>/gi, '*')
                 .replace(/<\/(b|strong)>/gi, '*')
                 .replace(/<(i|em)\b[^>]*>/gi, '_')
@@ -593,7 +594,9 @@ whenFeatureEnabled('paLabPrint', function () {
             (min, entry) => Math.min(min, entry.leading),
             Number.POSITIVE_INFINITY,
           );
-          const base = Number.isFinite(minLeading) ? minLeading : 0;
+          // Hanya dedent indentasi kosmetik yang besar (format sumber HTML);
+          // indentasi kecil bisa jadi level nested yang bermakna.
+          const base = Number.isFinite(minLeading) && minLeading >= 4 ? minLeading : 0;
           return entries.map(({ leading, cleaned }) => {
             const indentLevel = Math.floor(Math.max(0, leading - base) / 2);
             return indentLevel > 0 ? '  '.repeat(indentLevel) + cleaned : cleaned;
@@ -1756,7 +1759,7 @@ whenFeatureEnabled('paLabPrint', function () {
                   );
                 }
                 const plainIndentStyle =
-                  prevTextCol && !isIntro && !/^\s*>/.test(it)
+                  prevTextCol && !isIntro && parsed.indentLevel <= 1 && !/^\s*>/.test(it)
                     ? ` style="margin-left:${prevTextCol.margin}ch;padding-left:${prevTextCol.padding};"`
                     : indentStyle;
                 return (

@@ -304,7 +304,7 @@ B</textarea>
   });
 
   it('event change hanya dipicu saat blur, bukan tiap ketukan', () => {
-    document.body.innerHTML = `<textarea name="hasil[1][makroskopis]">A</textarea>`;
+    document.body.innerHTML = `<form id="form-pa"><textarea name="hasil[1][makroskopis]">A</textarea></form>`;
     const ta = document.querySelector<HTMLTextAreaElement>('textarea')!;
     mountPaRichEditors();
     let changes = 0;
@@ -323,6 +323,9 @@ B</textarea>
     expect(changes).toBe(0);
     // Event blur editor (dipicu DOM saat fokus keluar) → change sekali.
     editor.emit('blur');
+    expect(changes).toBe(1);
+    // Submit setelah blur tidak mengirim change dua kali.
+    document.getElementById('form-pa')!.dispatchEvent(new Event('submit'));
     expect(changes).toBe(1);
   });
 

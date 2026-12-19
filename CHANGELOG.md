@@ -15,6 +15,8 @@
 
 ### 🐛 fix
 
+- **paInput** — hardening dari review multi-model (`3824e87`)
+- **paPrint** — dedent format HTML sumber + baris lanjutan ikut kolom teks (`a55369e`)
 - **paInput** — amankan simpan editor & rapikan kartu hasil (`78e36e1`)
 - sejajarkan teks lanjutan cetak PA + lanjut penomoran setelah dash (`2b6d405`)
 
@@ -2652,4 +2654,4 @@
 
 - first commit (`a943d05`)
 
-<!-- changelog-upto: 78e36e1cea0813367b9182e7591f5638516c4c60 -->
+<!-- changelog-upto: 3824e87ad842b55bd30102815c3aedda606d6bea -->

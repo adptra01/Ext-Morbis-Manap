@@ -24057,6 +24057,10 @@ ${prefix}
       }
       ta2.style.display = "none";
       ta2.dataset.extRteMounted = "1";
+      const idEsc = ta2.id && typeof CSS !== "undefined" && CSS.escape ? CSS.escape(ta2.id) : ta2.id;
+      const labelText = (idEsc ? document.querySelector(`label[for="${idEsc}"]`)?.textContent : "") || ta2.name || "Hasil pemeriksaan";
+      editor.view.dom.setAttribute("aria-label", labelText.trim());
+      editor.view.dom.setAttribute("aria-multiline", "true");
       let dirty = false;
       const sync = () => {
         const html = editor.isEmpty ? "" : htmlToMarkers(editor.getHTML());
@@ -24070,11 +24074,14 @@ ${prefix}
         sync();
       });
       editor.on("blur", () => {
-        if (dirty) ta2.dispatchEvent(new Event("change", { bubbles: true }));
+        if (!dirty) return;
+        dirty = false;
+        ta2.dispatchEvent(new Event("change", { bubbles: true }));
       });
       ta2.form?.addEventListener("submit", () => {
         if (!dirty) return;
         sync();
+        dirty = false;
         ta2.dispatchEvent(new Event("change", { bubbles: true }));
       });
       const getListContext = () => {
@@ -24705,7 +24712,7 @@ ${prefix}
         tmp.querySelector(".section-title")?.remove();
         const paras = tmp.innerHTML.replace(/\r\n?/g, "\n").replace(/<(?:p|div)[^>]*>\s*(?:<br\s*\/?>|&nbsp;|&#160;|\s)*<\/(?:p|div)>/gi, "\u2028").replace(/<\/(?:p|div|li|h[1-6]|tr|blockquote)\s*>/gi, "\n").replace(/<(?:p|div|li|h[1-6]|tr|blockquote)[^>]*>/gi, "").replace(/<br\s*\/?>[ \t]*\n?/gi, "\n").replace(/\n(?:[ \t]*\n)+/g, "\u2028").split("\u2028").map((block) => {
           const entries = block.split(/\n/).map((l) => {
-            const line = l.replace(/<(b|strong)\b[^>]*>/gi, "*").replace(/<\/(b|strong)>/gi, "*").replace(/<(i|em)\b[^>]*>/gi, "_").replace(/<\/(i|em)>/gi, "_").replace(/<u\b[^>]*>/gi, "__").replace(/<\/u>/gi, "__").replace(/&nbsp;/gi, " ").replace(/&#160;/gi, " ").replace(/<[^>]+>/g, " ");
+            const line = l.replace(/\t/g, "  ").replace(/<(b|strong)\b[^>]*>/gi, "*").replace(/<\/(b|strong)>/gi, "*").replace(/<(i|em)\b[^>]*>/gi, "_").replace(/<\/(i|em)>/gi, "_").replace(/<u\b[^>]*>/gi, "__").replace(/<\/u>/gi, "__").replace(/&nbsp;/gi, " ").replace(/&#160;/gi, " ").replace(/<[^>]+>/g, " ");
             const leading = line.match(/^( +)/)?.[1].length ?? 0;
             let cleaned = cleanPhpNoise(line.trimStart());
             cleaned = cleaned.replace(/\*\*(.+?)\*\*/g, "\0S$1\0S").replace(/(?<!\*)\*(?!\s)([^*\n]+?)(?<!\s)\*(?!\*)/g, "\0B$1\0B").replace(/\*/g, "").replace(/\u0000B/g, "*").replace(/\u0000S/g, "**").replace(/__(.+?)__/g, "\0U$1\0U").replace(/_([^_\n]+?)_/g, "\0I$1\0I").replace(/_/g, "").replace(/\u0000U/g, "__").replace(/\u0000I/g, "_");
@@ -24716,7 +24723,7 @@ ${prefix}
             (min, entry) => Math.min(min, entry.leading),
             Number.POSITIVE_INFINITY
           );
-          const base2 = Number.isFinite(minLeading) ? minLeading : 0;
+          const base2 = Number.isFinite(minLeading) && minLeading >= 4 ? minLeading : 0;
           return entries.map(({ leading, cleaned }) => {
             const indentLevel = Math.floor(Math.max(0, leading - base2) / 2);
             return indentLevel > 0 ? "  ".repeat(indentLevel) + cleaned : cleaned;
@@ -25343,7 +25350,7 @@ ${prefix}
               const rest = boldAll ? "<strong>" + applyInlineMarkdown(esc(mk[1])) + "</strong>" : fmtItem(mk[1]);
               return '<div class="item-list has-marker' + (isSubDash ? " sub-dash" : "") + (inlineDash ? " inline-dash" : "") + paraCls + '"' + indentStyle + '><span class="item-marker">' + (boldAll ? "<strong>" + esc(displayMarker) + "</strong>" : esc(displayMarker)) + "</span><span>" + rest + "</span></div>";
             }
-            const plainIndentStyle = prevTextCol && !isIntro && !/^\s*>/.test(it) ? ` style="margin-left:${prevTextCol.margin}ch;padding-left:${prevTextCol.padding};"` : indentStyle;
+            const plainIndentStyle = prevTextCol && !isIntro && parsed.indentLevel <= 1 && !/^\s*>/.test(it) ? ` style="margin-left:${prevTextCol.margin}ch;padding-left:${prevTextCol.padding};"` : indentStyle;
             return '<div class="item-list' + paraCls + (isIntro ? " item-intro item-flush" : "") + '"' + plainIndentStyle + ">" + (boldAll ? "<strong>" + applyInlineMarkdown(esc(itemText)) + "</strong>" : fmtItem(itemText)) + "</div>";
           }).join("") + "</div>";
         }

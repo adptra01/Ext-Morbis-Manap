@@ -617,6 +617,15 @@ export function mountPaRichEditors(): void {
     ta.style.display = 'none';
     ta.dataset.extRteMounted = '1';
 
+    // Aksesibilitas: editor menggantikan textarea, jadi bawa labelnya.
+    const idEsc = ta.id && typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(ta.id) : ta.id;
+    const labelText =
+      (idEsc ? document.querySelector(`label[for="${idEsc}"]`)?.textContent : '') ||
+      ta.name ||
+      'Hasil pemeriksaan';
+    editor.view.dom.setAttribute('aria-label', labelText.trim());
+    editor.view.dom.setAttribute('aria-multiline', 'true');
+
     // Serialisasi marker tidak lossless (baris kosong ganda, gambar/tabel HTML
     // lama, heading, dll). Karena itu textarea hanya ditulis ulang bila user
     // benar-benar mengedit; membuka record lalu Simpan tidak mengubah isi.
@@ -633,11 +642,14 @@ export function mountPaRichEditors(): void {
       sync();
     });
     editor.on('blur', () => {
-      if (dirty) ta.dispatchEvent(new Event('change', { bubbles: true }));
+      if (!dirty) return;
+      dirty = false;
+      ta.dispatchEvent(new Event('change', { bubbles: true }));
     });
     ta.form?.addEventListener('submit', () => {
       if (!dirty) return;
       sync();
+      dirty = false;
       ta.dispatchEvent(new Event('change', { bubbles: true }));
     });
 

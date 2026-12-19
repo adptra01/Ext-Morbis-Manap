@@ -643,7 +643,7 @@ var __morbis_feature = (() => {
     }
 
     /* --- Sticky action bar bawah --- */
-    #form_pemeriksaan + .field-group {
+    #form_pemeriksaan.pa-redesign + .field-group {
       position: sticky;
       bottom: 0;
       z-index: 40;
@@ -658,7 +658,7 @@ var __morbis_feature = (() => {
       box-shadow: 0 -4px 14px rgba(15, 23, 42, .08);
       backdrop-filter: blur(4px);
     }
-    #form_pemeriksaan + .field-group input.tombol {
+    #form_pemeriksaan.pa-redesign + .field-group input.tombol {
       padding: 7px 16px;
       border-radius: 6px;
       border: 1px solid #cbd5e1;
@@ -669,37 +669,37 @@ var __morbis_feature = (() => {
       cursor: pointer;
       height: auto;
     }
-    #form_pemeriksaan + .field-group input.tombol:hover { background: #f1f5f9; }
-    #form_pemeriksaan + .field-group input#simpan {
+    #form_pemeriksaan.pa-redesign + .field-group input.tombol:hover { background: #f1f5f9; }
+    #form_pemeriksaan.pa-redesign + .field-group input#simpan {
       background: #059669;
       border-color: #047857;
       color: #fff;
     }
-    #form_pemeriksaan + .field-group input#simpan:hover { background: #047857; }
-    #form_pemeriksaan + .field-group input#cetak {
+    #form_pemeriksaan.pa-redesign + .field-group input#simpan:hover { background: #047857; }
+    #form_pemeriksaan.pa-redesign + .field-group input#cetak {
       background: #1e293b;
       border-color: #0f172a;
       color: #fff;
     }
-    #form_pemeriksaan + .field-group input#cetak:hover { background: #0f172a; }
+    #form_pemeriksaan.pa-redesign + .field-group input#cetak:hover { background: #0f172a; }
   `;
     document.head.appendChild(style);
   }
   var COLUMNS = [
-    { id: "keluarga", title: "Data Keluarga", match: /^(nama|alamat) keluarga$|^nama istri$/ },
+    { id: "keluarga", title: "Data Keluarga", match: /^(nama|alamat) keluarga\b|^nama istri\b/ },
     {
       id: "rujukan",
       title: "Asal Rujukan & Nomor PA",
-      match: /^(nama rs|dokter pengirim luar rs|no pa|diterima tanggal|tanggal hasil)$/
+      match: /^(nama rs|dokter pengirim luar rs|no pa|diterima tanggal|tanggal hasil)\b/
     },
     {
       id: "klinis",
       title: "Info Klinis Spesimen",
-      match: /^(lokasi|cara peroleh(an)?|keterangan klinis)$/
+      match: /^(lokasi|cara peroleh(an)?|keterangan klinis)\b/
     }
   ];
   var SUMMARY_MATCH = /^(tanggal|no\.? lab|no\.? rm|nama pasien)$/;
-  var EXTRA_MATCH = /^(saran|icd-?o|catatan)$/;
+  var EXTRA_MATCH = /^(saran|icd-?o|catatan)\b/;
   function makeCardHead(num, title, sub) {
     const head = el("div", "pa-ext-card-head");
     const titleBox = el("div", "pa-ext-card-title");
@@ -721,8 +721,23 @@ var __morbis_feature = (() => {
     const groups = [];
     let current = null;
     const nodes = Array.from(fieldset.childNodes);
+    const startGroup = () => {
+      const g = el("div", "pa-ext-field");
+      g.dataset.label = "";
+      groups.push({ node: g, label: "" });
+      return g;
+    };
     for (const node of nodes) {
       if (node.nodeType === Node.ELEMENT_NODE && node.tagName === "LEGEND") continue;
+      if (node.nodeType === Node.TEXT_NODE) {
+        if (!(node.textContent || "").trim()) {
+          stash.appendChild(node);
+        } else {
+          (current ?? startGroup()).appendChild(node);
+          if (!current) current = groups[groups.length - 1].node;
+        }
+        continue;
+      }
       const elem = node.nodeType === Node.ELEMENT_NODE ? node : null;
       if (elem && elem.tagName === "LABEL") {
         const label = normLabel(elem.textContent || "");
@@ -743,7 +758,9 @@ var __morbis_feature = (() => {
         continue;
       }
       if (current) current.appendChild(node);
-      else stash.appendChild(node);
+      else {
+        startGroup().appendChild(node);
+      }
     }
     fieldset.appendChild(stash);
     return { groups, stash };
@@ -773,6 +790,7 @@ var __morbis_feature = (() => {
     fieldset.insertBefore(grid, fieldset.querySelector(".pa-ext-stash"));
   }
   function buildExtraCard(form, groups) {
+    if (document.getElementById("pa-ext-section-tambahan")) return;
     const extras = groups.filter((g) => EXTRA_MATCH.test(g.label));
     if (!extras.length) return;
     const card = el("section", "pa-ext-card pa-ext-card-tambahan");
@@ -792,14 +810,36 @@ var __morbis_feature = (() => {
     }
     body.append(icd, twoCol);
     card.appendChild(body);
-    const dataList = form.querySelector("#tblDistribusi")?.closest(".data-list") || form.querySelector(".data-list") || form.querySelector("#tblDistribusi")?.closest("div");
-    if (dataList?.parentElement) dataList.parentElement.insertBefore(card, dataList.nextSibling);
+    const dataList = form.querySelector("#tblDistribusi")?.closest(".data-list") || form.querySelector(".data-list");
+    const host = dataList && form.contains(dataList) ? dataList : null;
+    if (host?.parentElement) host.parentElement.insertBefore(card, host.nextSibling);
     else form.appendChild(card);
   }
   function tagResultRows(form) {
     const table = form.querySelector("#tblDistribusi");
     if (!table) return [];
     const rows = Array.from(table.querySelectorAll(":scope > tbody > tr"));
+    rows.forEach(
+      (tr) => tr.classList.remove(
+        "pa-ext-exam-main",
+        "pa-ext-exam-sub",
+        "pa-ext-exam-sub-last",
+        "pa-ext-exam-standalone"
+      )
+    );
+    const headerLabels = Array.from(table.querySelectorAll(":scope > thead th")).map(
+      (th) => (th.textContent || "").trim()
+    );
+    const fallbackLabels = [
+      "No",
+      "Nama Pemeriksaan",
+      "Samakan Dengan",
+      "Dokter Tujuan",
+      "Dokter Konsul",
+      "Lokasi Jaringan",
+      "Makroskopis"
+    ];
+    const cellLabels = headerLabels.length ? headerLabels : fallbackLabels;
     const mains = [];
     let main = null;
     let subs = [];
@@ -807,10 +847,11 @@ var __morbis_feature = (() => {
       if (!main) return;
       if (subs.length) subs[subs.length - 1].classList.add("pa-ext-exam-sub-last");
       else main.classList.add("pa-ext-exam-standalone");
+      main = null;
     };
     for (const tr of rows) {
       const spanTd = tr.querySelector(":scope > td[colspan]");
-      const isSub = !!spanTd && (parseInt(spanTd.getAttribute("colspan") || "1", 10) || 1) > 1;
+      const isSub = tr.children.length === 1 && !!spanTd && (parseInt(spanTd.getAttribute("colspan") || "1", 10) || 1) > 1;
       if (isSub) {
         tr.classList.add("pa-ext-exam-sub");
         if (main) subs.push(tr);
@@ -819,15 +860,6 @@ var __morbis_feature = (() => {
         main = tr;
         subs = [];
         tr.classList.add("pa-ext-exam-main");
-        const cellLabels = [
-          "No",
-          "Nama Pemeriksaan",
-          "Samakan Dengan",
-          "Dokter Tujuan",
-          "Dokter Konsul",
-          "Lokasi Jaringan",
-          "Makroskopis"
-        ];
         Array.from(tr.children).forEach((cell, ci) => {
           const label = cellLabels[ci];
           if (!label) return;
@@ -841,11 +873,9 @@ var __morbis_feature = (() => {
     closeGroup();
     return mains;
   }
-  function buildResultsHead(form) {
-    if (form.querySelector(".pa-ext-section-head")) return;
+  function buildResultsHead(form, mains) {
     const table = form.querySelector("#tblDistribusi");
     if (!table) return;
-    const mains = tagResultRows(form);
     const head = el("div", "pa-ext-section-head");
     const title = el("div", "pa-ext-card-title");
     const badge = el("span", "pa-ext-card-num");
@@ -857,31 +887,47 @@ var __morbis_feature = (() => {
     count.textContent = `${mains.length} Pemeriksaan`;
     head.append(title, count);
     const scroller = table.closest('div[style*="overflow"]');
-    if (scroller) scroller.style.overflow = "visible";
+    if (scroller && form.contains(scroller)) scroller.style.overflow = "visible";
     const host = table.closest(".data-list") || table;
-    host.before(head);
+    if (form.contains(host) && host.parentElement) host.before(head);
+    else table.before(head);
+  }
+  function refreshResultsSection(form) {
+    const mains = tagResultRows(form);
+    const existing = form.querySelector(".pa-ext-section-head");
+    if (existing) {
+      const count = existing.querySelector(".pa-ext-count");
+      if (count) count.textContent = `${mains.length} Pemeriksaan`;
+      return;
+    }
+    buildResultsHead(form, mains);
   }
   function applyPaInputRedesign() {
     if (!document.documentElement.getAttribute("data-ext-lab-history")) return;
     const form = document.querySelector("#form_pemeriksaan");
-    if (!form || form.getAttribute(MARK_ATTR) === "1") return;
-    form.setAttribute(MARK_ATTR, "1");
-    form.classList.add("pa-redesign");
+    if (!form) return;
     ensureStyle();
-    try {
-      const fieldset = Array.from(form.querySelectorAll("fieldset")).find(
-        (fs) => /Data Pasien/i.test(fs.textContent || "")
-      );
-      if (fieldset) {
-        const { groups } = groupFieldsetChildren(fieldset);
-        buildPatientCard(fieldset, groups);
-        buildExtraCard(form, groups);
+    if (form.getAttribute(MARK_ATTR) !== "1") {
+      try {
+        const fieldsets = Array.from(form.querySelectorAll("fieldset"));
+        const byLegend = fieldsets.filter(
+          (fs) => /Data Pasien/i.test(fs.querySelector(":scope > legend")?.textContent || "")
+        );
+        const candidates = byLegend.length ? byLegend : fieldsets.filter((fs) => /Data Pasien/i.test(fs.textContent || ""));
+        const fieldset = candidates.pop();
+        if (fieldset && !fieldset.querySelector(".pa-ext-summary")) {
+          const { groups } = groupFieldsetChildren(fieldset);
+          buildPatientCard(fieldset, groups);
+          buildExtraCard(form, groups);
+        }
+        form.setAttribute(MARK_ATTR, "1");
+        form.classList.add("pa-redesign");
+      } catch (err) {
+        window.console.warn("[paInputRedesign] gagal menerapkan redesign", err);
+        return;
       }
-      buildResultsHead(form);
-    } catch (err) {
-      form.removeAttribute(MARK_ATTR);
-      window.console.warn("[paInputRedesign] gagal menerapkan redesign", err);
     }
+    refreshResultsSection(form);
   }
 
   // src/features/inputHasilPa.ts
