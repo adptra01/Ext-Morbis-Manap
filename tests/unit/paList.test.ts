@@ -68,6 +68,25 @@ describe('paList — splitListMarker', () => {
     expect(parseIndentedListLine('  > abc')).toEqual({ indentLevel: 2, trimmed: 'abc' });
     expect(splitListMarker('> abc')).toBeNull();
   });
+
+  it('tab dan spasi ganjil dinormalkan agar marker dikenali', () => {
+    expect(parseIndentedListLine('\t- Tuba falopii')).toEqual({
+      indentLevel: 1,
+      trimmed: '- Tuba falopii',
+    });
+    expect(parseIndentedListLine(' - Tuba falopii')).toEqual({
+      indentLevel: 0,
+      trimmed: '- Tuba falopii',
+    });
+    expect(parseIndentedListLine('   II. Ovarium')).toEqual({
+      indentLevel: 1,
+      trimmed: 'II. Ovarium',
+    });
+    expect(parseIndentedListLine('\t\t> teks')).toEqual({
+      indentLevel: 3,
+      trimmed: 'teks',
+    });
+  });
 });
 
 describe('paList — normalizeCombinedDashItems', () => {

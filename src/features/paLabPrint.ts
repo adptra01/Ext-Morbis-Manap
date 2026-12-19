@@ -553,8 +553,8 @@ whenFeatureEnabled('paLabPrint', function () {
         .replace(/<br\s*\/?>[ \t]*\n?/gi, '\n')
         .replace(/\n(?:[ \t]*\n)+/g, '\u2028')
         .split('\u2028')
-        .map((block) =>
-          block
+        .map((block) => {
+          const entries = block
             .split(/\n/)
             .map((l) => {
               const line = l
@@ -568,7 +568,6 @@ whenFeatureEnabled('paLabPrint', function () {
                 .replace(/&#160;/gi, ' ')
                 .replace(/<[^>]+>/g, ' ');
               const leading = line.match(/^( +)/)?.[1].length ?? 0;
-              const indentLevel = Math.floor(leading / 2);
               // Bersihkan sisa marker tidak berpasangan dari rich editor.
               let cleaned = cleanPhpNoise(line.trimStart());
               /* eslint-disable no-control-regex */
@@ -584,11 +583,22 @@ whenFeatureEnabled('paLabPrint', function () {
                 .replace(/\u0000U/g, '__')
                 .replace(/\u0000I/g, '_');
               /* eslint-enable no-control-regex */
-              if (!cleaned) return '';
-              return indentLevel > 0 ? '  '.repeat(indentLevel) + cleaned : cleaned;
+              if (!cleaned) return null;
+              return { leading, cleaned };
             })
-            .filter(Boolean),
-        )
+            .filter((entry): entry is { leading: number; cleaned: string } => entry !== null);
+          // Indentasi format sumber HTML (semua baris ikut menjorok) bukan
+          // indentasi bermakna: dedent dulu, sisakan indent relatif.
+          const minLeading = entries.reduce(
+            (min, entry) => Math.min(min, entry.leading),
+            Number.POSITIVE_INFINITY,
+          );
+          const base = Number.isFinite(minLeading) ? minLeading : 0;
+          return entries.map(({ leading, cleaned }) => {
+            const indentLevel = Math.floor(Math.max(0, leading - base) / 2);
+            return indentLevel > 0 ? '  '.repeat(indentLevel) + cleaned : cleaned;
+          });
+        })
         .filter((b) => b.length);
       const items: string[] = [];
       const paraIdx: number[] = [];
@@ -1638,6 +1648,9 @@ whenFeatureEnabled('paLabPrint', function () {
         // Makroskopik/Mikroskopik/Kesimpulan: render HTML rich editor apa
         // adanya (ol/ul/li/p/b/i/u + indentasi) — tanpa splitListMarker.
         // Font & spasi tetap dari panel ⚙️ Gaya lewat class section-isi.
+        // Kolom teks item terakhir yang punya marker: baris lanjutan
+        // (tanpa marker) mengikuti kolom ini agar tidak menjorok sendiri.
+        let prevTextCol: { margin: number; padding: string } | null = null;
         let isi: string;
         if (s.rawHtml !== undefined && !s.bare) {
           isi =
@@ -1655,6 +1668,7 @@ whenFeatureEnabled('paLabPrint', function () {
             '">' +
             s.items
               .map((it, i) => {
+                if (s.para.includes(i)) prevTextCol = null;
                 const paraCls = s.para.includes(i) ? ' item-para' : '';
                 const parsed = parseIndentedListLine(it);
                 const itemText = parsed.trimmed;
@@ -1720,6 +1734,10 @@ whenFeatureEnabled('paLabPrint', function () {
                   // "I. - …": baris lanjutan (wrap) sejajar huruf pertama
                   // setelah dash, bukan di bawah dash.
                   const inlineDash = /^[-•–—*](?:\s|$)/.test(mk[1]);
+                  prevTextCol = {
+                    margin: effectiveIndent * 2.8,
+                    padding: isSubDash ? '0.61em' : inlineDash ? 'calc(2.8ch + 0.61em)' : '2.8ch',
+                  };
                   const rest = boldAll
                     ? '<strong>' + applyInlineMarkdown(esc(mk[1])) + '</strong>'
                     : fmtItem(mk[1]);
@@ -1737,12 +1755,16 @@ whenFeatureEnabled('paLabPrint', function () {
                     '</span></div>'
                   );
                 }
+                const plainIndentStyle =
+                  prevTextCol && !isIntro && !/^\s*>/.test(it)
+                    ? ` style="margin-left:${prevTextCol.margin}ch;padding-left:${prevTextCol.padding};"`
+                    : indentStyle;
                 return (
                   '<div class="item-list' +
                   paraCls +
                   (isIntro ? ' item-intro item-flush' : '') +
                   '"' +
-                  indentStyle +
+                  plainIndentStyle +
                   '>' +
                   (boldAll
                     ? '<strong>' + applyInlineMarkdown(esc(itemText)) + '</strong>'

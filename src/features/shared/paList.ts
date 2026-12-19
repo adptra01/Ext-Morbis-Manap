@@ -16,9 +16,12 @@ export function parseIndentedListLine(rawLine: string): {
   indentLevel: number;
   trimmed: string;
 } {
-  const leadingSpaces = rawLine.match(/^( +)/)?.[1].length ?? 0;
+  // Tab & spasi ganjil dari data lama dinormalkan agar marker tetap
+  // dikenali (sebelumnya baris ber-tab jadi teks polos menempel kiri).
+  const line = (rawLine ?? '').replace(/\t/g, '  ');
+  const afterSpaces = line.trimStart();
+  const leadingSpaces = line.length - afterSpaces.length;
   const spaceIndent = Math.floor(leadingSpaces / 2);
-  const afterSpaces = rawLine.slice(spaceIndent * 2);
   // '>' / '>>' / '>>>' = indent manual tanpa nomor/poin (UI cetak PA).
   const quoteIndent = afterSpaces.match(/^(>{1,3})\s+(.*)$/);
   if (quoteIndent) {

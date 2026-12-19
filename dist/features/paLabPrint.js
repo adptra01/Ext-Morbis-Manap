@@ -185,9 +185,10 @@ var __morbis_feature = (() => {
   // src/features/shared/paList.ts
   var MARKER_RE = /^(---|--|\(?[IVXLC]+[.)]|\d+[.)]|[a-z][.)]|[-•–—*])\s+/i;
   function parseIndentedListLine(rawLine) {
-    const leadingSpaces = rawLine.match(/^( +)/)?.[1].length ?? 0;
+    const line = (rawLine ?? "").replace(/\t/g, "  ");
+    const afterSpaces = line.trimStart();
+    const leadingSpaces = line.length - afterSpaces.length;
     const spaceIndent = Math.floor(leadingSpaces / 2);
-    const afterSpaces = rawLine.slice(spaceIndent * 2);
     const quoteIndent = afterSpaces.match(/^(>{1,3})\s+(.*)$/);
     if (quoteIndent) {
       return {
@@ -24702,17 +24703,25 @@ ${prefix}
         const tmp = document.createElement("div");
         tmp.innerHTML = td.innerHTML;
         tmp.querySelector(".section-title")?.remove();
-        const paras = tmp.innerHTML.replace(/\r\n?/g, "\n").replace(/<(?:p|div)[^>]*>\s*(?:<br\s*\/?>|&nbsp;|&#160;|\s)*<\/(?:p|div)>/gi, "\u2028").replace(/<\/(?:p|div|li|h[1-6]|tr|blockquote)\s*>/gi, "\n").replace(/<(?:p|div|li|h[1-6]|tr|blockquote)[^>]*>/gi, "").replace(/<br\s*\/?>[ \t]*\n?/gi, "\n").replace(/\n(?:[ \t]*\n)+/g, "\u2028").split("\u2028").map(
-          (block) => block.split(/\n/).map((l) => {
+        const paras = tmp.innerHTML.replace(/\r\n?/g, "\n").replace(/<(?:p|div)[^>]*>\s*(?:<br\s*\/?>|&nbsp;|&#160;|\s)*<\/(?:p|div)>/gi, "\u2028").replace(/<\/(?:p|div|li|h[1-6]|tr|blockquote)\s*>/gi, "\n").replace(/<(?:p|div|li|h[1-6]|tr|blockquote)[^>]*>/gi, "").replace(/<br\s*\/?>[ \t]*\n?/gi, "\n").replace(/\n(?:[ \t]*\n)+/g, "\u2028").split("\u2028").map((block) => {
+          const entries = block.split(/\n/).map((l) => {
             const line = l.replace(/<(b|strong)\b[^>]*>/gi, "*").replace(/<\/(b|strong)>/gi, "*").replace(/<(i|em)\b[^>]*>/gi, "_").replace(/<\/(i|em)>/gi, "_").replace(/<u\b[^>]*>/gi, "__").replace(/<\/u>/gi, "__").replace(/&nbsp;/gi, " ").replace(/&#160;/gi, " ").replace(/<[^>]+>/g, " ");
             const leading = line.match(/^( +)/)?.[1].length ?? 0;
-            const indentLevel = Math.floor(leading / 2);
             let cleaned = cleanPhpNoise(line.trimStart());
             cleaned = cleaned.replace(/\*\*(.+?)\*\*/g, "\0S$1\0S").replace(/(?<!\*)\*(?!\s)([^*\n]+?)(?<!\s)\*(?!\*)/g, "\0B$1\0B").replace(/\*/g, "").replace(/\u0000B/g, "*").replace(/\u0000S/g, "**").replace(/__(.+?)__/g, "\0U$1\0U").replace(/_([^_\n]+?)_/g, "\0I$1\0I").replace(/_/g, "").replace(/\u0000U/g, "__").replace(/\u0000I/g, "_");
-            if (!cleaned) return "";
+            if (!cleaned) return null;
+            return { leading, cleaned };
+          }).filter((entry) => entry !== null);
+          const minLeading = entries.reduce(
+            (min, entry) => Math.min(min, entry.leading),
+            Number.POSITIVE_INFINITY
+          );
+          const base2 = Number.isFinite(minLeading) ? minLeading : 0;
+          return entries.map(({ leading, cleaned }) => {
+            const indentLevel = Math.floor(Math.max(0, leading - base2) / 2);
             return indentLevel > 0 ? "  ".repeat(indentLevel) + cleaned : cleaned;
-          }).filter(Boolean)
-        ).filter((b) => b.length);
+          });
+        }).filter((b) => b.length);
         const items = [];
         const paraIdx = [];
         paras.forEach((block, bi) => {
@@ -25300,11 +25309,13 @@ ${prefix}
         const hasRomanSibling = s.items.some(
           (sibling) => /^[IVXLC]+\.\s+/i.test(parseIndentedListLine(sibling).trimmed)
         );
+        let prevTextCol = null;
         let isi;
         if (s.rawHtml !== void 0 && !s.bare) {
           isi = '<div class="section-isi rich-html' + (isKesimpulan ? " section-kesimpulan" : "") + '">' + s.rawHtml + "</div>";
         } else {
           isi = '<div class="' + (s.bare ? "section-isi section-isi-bare" : "section-isi") + (isKesimpulan ? " section-kesimpulan" : "") + (isIcdo && !s.bare ? " section-icdo" : "") + '">' + s.items.map((it, i2) => {
+            if (s.para.includes(i2)) prevTextCol = null;
             const paraCls = s.para.includes(i2) ? " item-para" : "";
             const parsed = parseIndentedListLine(it);
             const itemText = parsed.trimmed;
@@ -25325,10 +25336,15 @@ ${prefix}
               const isNestedDash = mk[0] === "--" || mk[0] === "---";
               const displayMarker = isNestedDash ? "-" : mk[0];
               const inlineDash = /^[-•–—*](?:\s|$)/.test(mk[1]);
+              prevTextCol = {
+                margin: effectiveIndent * 2.8,
+                padding: isSubDash ? "0.61em" : inlineDash ? "calc(2.8ch + 0.61em)" : "2.8ch"
+              };
               const rest = boldAll ? "<strong>" + applyInlineMarkdown(esc(mk[1])) + "</strong>" : fmtItem(mk[1]);
               return '<div class="item-list has-marker' + (isSubDash ? " sub-dash" : "") + (inlineDash ? " inline-dash" : "") + paraCls + '"' + indentStyle + '><span class="item-marker">' + (boldAll ? "<strong>" + esc(displayMarker) + "</strong>" : esc(displayMarker)) + "</span><span>" + rest + "</span></div>";
             }
-            return '<div class="item-list' + paraCls + (isIntro ? " item-intro item-flush" : "") + '"' + indentStyle + ">" + (boldAll ? "<strong>" + applyInlineMarkdown(esc(itemText)) + "</strong>" : fmtItem(itemText)) + "</div>";
+            const plainIndentStyle = prevTextCol && !isIntro && !/^\s*>/.test(it) ? ` style="margin-left:${prevTextCol.margin}ch;padding-left:${prevTextCol.padding};"` : indentStyle;
+            return '<div class="item-list' + paraCls + (isIntro ? " item-intro item-flush" : "") + '"' + plainIndentStyle + ">" + (boldAll ? "<strong>" + applyInlineMarkdown(esc(itemText)) + "</strong>" : fmtItem(itemText)) + "</div>";
           }).join("") + "</div>";
         }
         if (s.bare) return isi;

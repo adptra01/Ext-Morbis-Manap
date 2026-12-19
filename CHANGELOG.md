@@ -15,7 +15,7 @@
 
 ### 🐛 fix
 
-- **paInput** — amankan simpan editor & rapikan kartu hasil (`1aa8905`)
+- **paInput** — amankan simpan editor & rapikan kartu hasil (`78e36e1`)
 - sejajarkan teks lanjutan cetak PA + lanjut penomoran setelah dash (`2b6d405`)
 
 ## 2026-12-18
@@ -2652,4 +2652,4 @@
 
 - first commit (`a943d05`)
 
-<!-- changelog-upto: 1aa8905432c609386cbaf3f775a03bbe59406b53 -->
+<!-- changelog-upto: 78e36e1cea0813367b9182e7591f5638516c4c60 -->
