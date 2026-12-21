@@ -11,11 +11,13 @@
 
 ### ✨ feat
 
+- **batchUpload** — tombol preview dokumen di tab Pindah Dokumen (`6da8226`)
 - **farmasiMark** — simpan lokal, sinkron manual/bertahap + tombol sinkron (`3d355ae`)
 - **batchUpload** — tab Pindah Dokumen untuk memindahkan dokumen ke kunjungan ini (`534e81d`)
 
 ### 🐛 fix
 
+- **telaahResep** — tombol centang semua popup telaah + judul resep asli (`1f52b96`)
 - **farmasiMark** — ganti label mark menjadi penanda (`950c5f3`)
 - **farmasiMark** — tombol sinkron halaman rekap kompatibel tombol native blade (`06ae125`)
 - **paPrint** — rapikan indentasi lintas section + audit lanjutan (`2a78248`)
@@ -2684,4 +2686,4 @@
 
 - first commit (`a943d05`)
 
-<!-- changelog-upto: 950c5f3f52d8063d93d288eeae538f6bee0da52b -->
+<!-- changelog-upto: 6da82266d9998cff335a1668988c3c1bd6648abd -->

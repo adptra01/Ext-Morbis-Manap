@@ -446,16 +446,20 @@ function showBatchUploadModal(): void {
       document.getElementById('ext-move-list')?.addEventListener('change', () => {
         updateMoveStartState();
       });
-      document.getElementById('ext-move-list')?.addEventListener('click', (e) => {
-        const btn = (e.target as HTMLElement | null)?.closest<HTMLButtonElement>(
-          '[data-preview-href]',
-        );
-        if (!btn) return;
-        e.preventDefault();
-        e.stopPropagation();
-        const href = btn.getAttribute('data-preview-href');
-        if (href) window.open(href, '_blank', 'noopener,noreferrer');
-      });
+      const moveListEl = document.getElementById('ext-move-list');
+      if (moveListEl && !moveListEl.dataset.previewBound) {
+        moveListEl.dataset.previewBound = '1';
+        moveListEl.addEventListener('click', (e) => {
+          const btn = (e.target as HTMLElement | null)?.closest<HTMLButtonElement>(
+            '[data-preview-action]',
+          );
+          if (!btn) return;
+          e.preventDefault();
+          e.stopPropagation();
+          const href = btn.getAttribute('data-preview-href');
+          if (href) window.open(href, '_blank', 'noopener,noreferrer');
+        });
+      }
       document.getElementById('ext-move-start-btn')?.addEventListener('click', () => {
         void moveSelectedDocs();
       });
@@ -544,16 +548,20 @@ function closeBatchModal(): void {
       document.getElementById('ext-move-list')?.addEventListener('change', () => {
         updateMoveStartState();
       });
-      document.getElementById('ext-move-list')?.addEventListener('click', (e) => {
-        const btn = (e.target as HTMLElement | null)?.closest<HTMLButtonElement>(
-          '[data-preview-href]',
-        );
-        if (!btn) return;
-        e.preventDefault();
-        e.stopPropagation();
-        const href = btn.getAttribute('data-preview-href');
-        if (href) window.open(href, '_blank', 'noopener,noreferrer');
-      });
+      const moveListEl = document.getElementById('ext-move-list');
+      if (moveListEl && !moveListEl.dataset.previewBound) {
+        moveListEl.dataset.previewBound = '1';
+        moveListEl.addEventListener('click', (e) => {
+          const btn = (e.target as HTMLElement | null)?.closest<HTMLButtonElement>(
+            '[data-preview-action]',
+          );
+          if (!btn) return;
+          e.preventDefault();
+          e.stopPropagation();
+          const href = btn.getAttribute('data-preview-href');
+          if (href) window.open(href, '_blank', 'noopener,noreferrer');
+        });
+      }
       document.getElementById('ext-move-start-btn')?.addEventListener('click', () => {
         void moveSelectedDocs();
       });
@@ -1670,10 +1678,18 @@ function renderMoveList(): void {
   listEl.innerHTML = docs.length
     ? docs
         .map((d) => {
-          const href = d.href ? new URL(d.href, window.location.origin).href : '';
+          let href = '';
+          if (d.href) {
+            try {
+              const u = new URL(d.href, window.location.origin);
+              if (u.protocol === 'http:' || u.protocol === 'https:') href = u.href;
+            } catch {
+              href = '';
+            }
+          }
           const previewBtn = href
-            ? `<button type="button" data-preview-href="${escHtml(href)}" class="ext-btn ext-btn-secondary ext-move-preview-btn" style="padding:4px 8px;font-size:11px;line-height:1;flex:0 0 auto;">Preview</button>`
-            : `<button type="button" class="ext-btn ext-btn-secondary" style="padding:4px 8px;font-size:11px;line-height:1;flex:0 0 auto;opacity:.5;" disabled>Preview</button>`;
+            ? `<button type="button" data-preview-action="1" data-preview-href="${escHtml(href)}" class="ext-btn ext-btn-secondary ext-move-preview-btn" style="padding:4px 8px;font-size:11px;line-height:1;flex:0 0 auto;">Preview</button>`
+            : `<button type="button" data-preview-action="1" aria-disabled="true" tabindex="-1" class="ext-btn ext-btn-secondary ext-move-preview-btn" style="padding:4px 8px;font-size:11px;line-height:1;flex:0 0 auto;opacity:.5;cursor:not-allowed;">Preview</button>`;
           return `
       <label style="display:flex;gap:8px;align-items:flex-start;padding:8px 10px;border-bottom:1px solid #f1f5f9;cursor:pointer;">
         <input type="checkbox" data-doc-id="${escHtml(d.idDokumen)}" style="margin-top:3px;">

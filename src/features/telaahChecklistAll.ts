@@ -85,6 +85,18 @@
     });
   }
 
+  function syncGroup(scope: ParentNode, group: string): void {
+    const items = groupCheckboxes(group, scope);
+    if (!items.length) return;
+    const checked = items.filter((cb) => cb.checked).length;
+    const allChecked = checked === items.length;
+    const btn = scope.querySelector(`.tr-btn-check-all[data-check-group="${CSS.escape(group)}"]`);
+    if (btn) btn.textContent = allChecked ? 'Batal Centang' : 'Centang Semua';
+    const count = scope.querySelector(`[data-count-for="${CSS.escape(group)}"]`);
+    if (count) count.textContent = `${checked} / ${items.length}`;
+    for (const cb of items) syncCheckVisual(cb);
+  }
+
   function scan(root: ParentNode = document): void {
     const boxes = Array.from(root.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'));
     for (const cb of boxes) {
@@ -92,6 +104,23 @@
     }
     const masters = boxes.filter((cb) => cb.dataset.extTelaahMaster === '1');
     for (const m of masters) syncMaster(m);
+
+    const scopes: ParentNode[] = [];
+    const modal = document.querySelector('#tr-modal');
+    if (modal) scopes.push(modal);
+    scopes.push(document);
+    const seen = new Set<string>();
+    for (const scope of scopes) {
+      const groups = Array.from(scope.querySelectorAll<HTMLElement>('[data-check-group]'))
+        .map((el) => el.getAttribute('data-check-group') || '')
+        .filter(Boolean);
+      for (const g of groups) {
+        const key = `${scope === document ? 'doc' : 'modal'}:${g}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        syncGroup(scope, g);
+      }
+    }
   }
 
   // --- Tombol native telaah resep (Centang Semua / Centang Semua Ya/Tidak) ---

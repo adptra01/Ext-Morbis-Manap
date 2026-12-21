@@ -13,9 +13,11 @@ var __morbis_feature = (() => {
       const name = norm(input.getAttribute("name") || "");
       const cls = norm(input.className || "");
       const aria = norm(input.getAttribute("aria-label") || "");
-      const label = input.closest("label")?.textContent || "" || (input.id ? document.querySelector(`label[for="${CSS.escape(input.id)}"]`)?.textContent || "" : "") || (input.parentElement?.textContent || "");
+      const label = input.closest("label")?.textContent || "" || (input.id ? document.querySelector(`label[for="${CSS.escape(input.id)}"]`)?.textContent || "" : "") || input.parentElement?.textContent || "";
       const text = norm(`${label} ${aria}`);
-      const attrHit = /(^|[_\-\s])(check.?all|pilih.?semua|select.?all|semua)($|[_\-\s])/.test(`${id} ${name} ${cls}`);
+      const attrHit = /(^|[_\-\s])(check.?all|pilih.?semua|select.?all|semua)($|[_\-\s])/.test(
+        `${id} ${name} ${cls}`
+      );
       const textHit = /(pilih semua|centang semua|check all|select all|\bsemua\b)/.test(text);
       if (textHit && text.length > 40 && !attrHit) return false;
       return attrHit || textHit;
@@ -52,6 +54,17 @@ var __morbis_feature = (() => {
         master.indeterminate = false;
       });
     }
+    function syncGroup(scope, group) {
+      const items = groupCheckboxes(group, scope);
+      if (!items.length) return;
+      const checked = items.filter((cb) => cb.checked).length;
+      const allChecked = checked === items.length;
+      const btn = scope.querySelector(`.tr-btn-check-all[data-check-group="${CSS.escape(group)}"]`);
+      if (btn) btn.textContent = allChecked ? "Batal Centang" : "Centang Semua";
+      const count = scope.querySelector(`[data-count-for="${CSS.escape(group)}"]`);
+      if (count) count.textContent = `${checked} / ${items.length}`;
+      for (const cb of items) syncCheckVisual(cb);
+    }
     function scan(root = document) {
       const boxes = Array.from(root.querySelectorAll('input[type="checkbox"]'));
       for (const cb of boxes) {
@@ -59,6 +72,20 @@ var __morbis_feature = (() => {
       }
       const masters = boxes.filter((cb) => cb.dataset.extTelaahMaster === "1");
       for (const m of masters) syncMaster(m);
+      const scopes = [];
+      const modal = document.querySelector("#tr-modal");
+      if (modal) scopes.push(modal);
+      scopes.push(document);
+      const seen = /* @__PURE__ */ new Set();
+      for (const scope of scopes) {
+        const groups = Array.from(scope.querySelectorAll("[data-check-group]")).map((el) => el.getAttribute("data-check-group") || "").filter(Boolean);
+        for (const g of groups) {
+          const key = `${scope === document ? "doc" : "modal"}:${g}`;
+          if (seen.has(key)) continue;
+          seen.add(key);
+          syncGroup(scope, g);
+        }
+      }
     }
     function groupCheckboxes(group, scope) {
       const sel = `input[type="checkbox"][data-check-group="${CSS.escape(group)}"]`;
@@ -88,7 +115,9 @@ var __morbis_feature = (() => {
       if (count) count.textContent = `${next ? items.length : 0} / ${items.length}`;
     }
     function syncRadioVisual(scope) {
-      const radios = Array.from(scope.querySelectorAll('input.tr-konseling-radio[type="radio"]'));
+      const radios = Array.from(
+        scope.querySelectorAll('input.tr-konseling-radio[type="radio"]')
+      );
       for (const r of radios) {
         const label = r.closest("label");
         if (label) label.classList.toggle("is-selected", r.checked);
@@ -99,7 +128,9 @@ var __morbis_feature = (() => {
       if (value !== "1" && value !== "0") return;
       const scope = btn.closest("#tr-modal") || btn.closest(".modal") || document;
       const radios = Array.from(
-        scope.querySelectorAll(`input.tr-konseling-radio[type="radio"][value="${value}"]`)
+        scope.querySelectorAll(
+          `input.tr-konseling-radio[type="radio"][value="${value}"]`
+        )
       ).filter((r) => !r.disabled);
       for (const r of radios) {
         r.checked = r.value === value;
@@ -118,7 +149,9 @@ var __morbis_feature = (() => {
           handleCheckAllButton(checkAll);
           return;
         }
-        const konselingAll = t.closest(".tr-btn-check-all-konseling[data-check-value]");
+        const konselingAll = t.closest(
+          ".tr-btn-check-all-konseling[data-check-value]"
+        );
         if (konselingAll) {
           e.preventDefault();
           e.stopPropagation();
@@ -143,16 +176,23 @@ var __morbis_feature = (() => {
             const scope = t.closest("#tr-modal") || t.closest(".modal") || document;
             const items = groupCheckboxes(group, scope);
             const allChecked = items.length > 0 && items.every((cb) => cb.checked);
-            const btn = scope.querySelector(`.tr-btn-check-all[data-check-group="${CSS.escape(group)}"]`);
+            const btn = scope.querySelector(
+              `.tr-btn-check-all[data-check-group="${CSS.escape(group)}"]`
+            );
             if (btn) btn.textContent = allChecked ? "Batal Centang" : "Centang Semua";
             const count = scope.querySelector(`[data-count-for="${CSS.escape(group)}"]`);
-            if (count) count.textContent = `${items.filter((cb) => cb.checked).length} / ${items.length}`;
+            if (count)
+              count.textContent = `${items.filter((cb) => cb.checked).length} / ${items.length}`;
           }
           syncCheckVisual(t);
           if (t.dataset.extTelaahMaster !== "1") {
             const root = containerFor(t);
             if (!root) return;
-            const masters = Array.from(root.querySelectorAll('input[type="checkbox"][data-ext-telaah-master="1"]'));
+            const masters = Array.from(
+              root.querySelectorAll(
+                'input[type="checkbox"][data-ext-telaah-master="1"]'
+              )
+            );
             for (const m of masters) syncMaster(m);
           }
         }
