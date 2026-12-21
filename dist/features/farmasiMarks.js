@@ -1089,7 +1089,7 @@ var __morbis_feature = (() => {
     if (next) out[next] = true;
     return out;
   }
-  var RESEP_ID_NOT_FOUND_MESSAGE = "[MORBIS Ext] Mark farmasi tidak bisa disimpan: ID resep tidak ditemukan di halaman ini. Buka dari halaman detail resep pasien.";
+  var RESEP_ID_NOT_FOUND_MESSAGE = "[MORBIS Ext] Penanda farmasi tidak bisa disimpan: ID resep tidak ditemukan di halaman ini. Buka dari halaman detail resep pasien.";
   function pickResepId(candidates) {
     for (const c of candidates) {
       const v = (c ?? "").trim();
@@ -1152,9 +1152,9 @@ var __morbis_feature = (() => {
   }
   function outboxStatusTitle(status, marked = false) {
     if (status === "pending") {
-      return marked ? 'Belum disinkronkan \u2014 klik tombol "Sinkron Mark" untuk kirim ke server' : 'Belum disinkronkan (pembatalan mark) \u2014 klik tombol "Sinkron Mark" untuk kirim ke server';
+      return marked ? 'Belum disinkronkan \u2014 klik tombol "Sinkron Penanda" untuk kirim ke server' : 'Belum disinkronkan (pembatalan penanda) \u2014 klik tombol "Sinkron Penanda" untuk kirim ke server';
     }
-    if (status === "failed") return 'Gagal sinkron \u2014 klik tombol "Sinkron Mark" untuk coba ulang';
+    if (status === "failed") return 'Gagal sinkron \u2014 klik tombol "Sinkron Penanda" untuk coba ulang';
     if (marked) return "Sudah disinkronkan";
     return "";
   }
@@ -1736,7 +1736,7 @@ var __morbis_feature = (() => {
       const fieldset = document.createElement("fieldset");
       fieldset.id = OWN_FIELDSET_ID;
       fieldset.style.cssText = "margin-top:6px;";
-      fieldset.innerHTML = "<legend>Mark Farmasi</legend>";
+      fieldset.innerHTML = "<legend>Penanda Farmasi</legend>";
       const td = Array.from(document.querySelectorAll('td[valign="top"]')).find(
         (c) => c.querySelector('fieldset#perhatian, fieldset[id="perhatian"]')
       );
@@ -2545,7 +2545,7 @@ var __morbis_feature = (() => {
   if (typeof g.featureModules !== "undefined") {
     g.featureModules["farmasiMarks"] = {
       id: "farmasiMarks",
-      name: "Mark Farmasi (PRB/Iter/Umum/Pre-Op/Post Op/Test)",
+      name: "Penanda Farmasi (PRB/Iter/Umum/Pre-Op/Post Op/Test)",
       description: "Tandai resep PRB / Iter 1x / Iter 2x / Umum / Pre-Op / Post Op / TEST di detail/edit resep (badge merah + drop cetak), sinkron lintas-PC",
       match: {
         oneOf: [

@@ -102,7 +102,7 @@ var __morbis_feature = (() => {
       const after = await getStats();
       if (after.total === 0) {
         setStatus(
-          total === 0 ? "Tidak ada mark lokal yang tertunda." : `Selesai. Terkirim: ${sentTotal}`
+          total === 0 ? "Tidak ada penanda lokal yang tertunda." : `Selesai. Terkirim: ${sentTotal}`
         );
       } else {
         setStatus(
@@ -131,15 +131,15 @@ var __morbis_feature = (() => {
       wrap.style.cssText = "display:inline-flex;align-items:center;gap:8px;margin:8px 0;flex-wrap:wrap;";
       btn.id = BTN_ID;
       btn.type = "button";
-      btn.textContent = "Sinkron Data Mark Farmasi";
+      btn.textContent = "Sinkron Data Penanda Farmasi";
       btn.style.cssText = "padding:8px 14px;border-radius:6px;border:1px solid #2563eb;background:#2563eb;color:#fff;font-weight:600;cursor:pointer;";
-      btn.title = "Kirim mark farmasi lokal (belum sinkron) ke server secara bertahap";
+      btn.title = "Kirim penanda farmasi lokal (belum sinkron) ke server secara bertahap";
       const status = document.createElement("span");
       status.id = STATUS_ID;
       status.style.cssText = "display:none;font-size:12px;color:#444;";
       const note = document.createElement("span");
       note.style.cssText = "font-size:11px;color:#666;";
-      note.textContent = "Mark lokal dikirim bertahap; data server terbaca saat buka detail resep.";
+      note.textContent = "Penanda lokal dikirim bertahap; data server terbaca saat buka detail resep.";
       wrap.appendChild(btn);
       wrap.appendChild(status);
       wrap.appendChild(note);

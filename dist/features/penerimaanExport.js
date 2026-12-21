@@ -506,14 +506,14 @@ var __morbis_feature = (() => {
     const el = document.getElementById(SYNC_STATUS_ID);
     const btn = document.getElementById(SYNC_BTN_ID);
     if (btn) {
-      btn.title = s.total > 0 ? `Sinkronkan ${s.pending} mark farmasi tertunda${s.failed ? `, ${s.failed} gagal` : ""} ke server` : "Tidak ada mark farmasi yang menunggu sinkron";
+      btn.title = s.total > 0 ? `Sinkronkan ${s.pending} penanda farmasi tertunda${s.failed ? `, ${s.failed} gagal` : ""} ke server` : "Tidak ada penanda farmasi yang menunggu sinkron";
     }
     if (!el) return;
     if (btn?.dataset.syncing === "1") return;
     if (s.total > 0) {
       setSyncStatus(`Belum sinkron: ${s.pending}${s.failed ? `, gagal: ${s.failed}` : ""}`);
     } else {
-      setSyncStatus("Semua mark tersinkron");
+      setSyncStatus("Semua penanda tersinkron");
       window.setTimeout(() => {
         const cur = document.getElementById(SYNC_BTN_ID);
         if (cur?.dataset.syncing !== "1") setSyncStatus("");
@@ -529,7 +529,7 @@ var __morbis_feature = (() => {
       const before = await getFarmasiOutboxStats();
       const total = before.total;
       if (total === 0) {
-        setSyncStatus("Semua mark sudah tersinkron");
+        setSyncStatus("Semua penanda sudah tersinkron");
         return;
       }
       let sentTotal = 0;
@@ -609,8 +609,8 @@ var __morbis_feature = (() => {
     const icon = document.createElement("i");
     icon.className = "fa fa-refresh";
     btn.appendChild(icon);
-    btn.appendChild(document.createTextNode(" Sinkron Mark Farmasi"));
-    btn.title = "Sinkronkan mark farmasi lokal ke server (bertahap)";
+    btn.appendChild(document.createTextNode(" Sinkron Penanda Farmasi"));
+    btn.title = "Sinkronkan penanda farmasi lokal ke server (bertahap)";
     const status = document.createElement("span");
     status.id = SYNC_STATUS_ID;
     status.style.cssText = "display:none;margin-left:8px;font-size:12px;color:#555;vertical-align:middle;";

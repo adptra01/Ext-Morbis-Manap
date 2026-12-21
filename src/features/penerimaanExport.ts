@@ -449,8 +449,8 @@ async function refreshSyncBadge(): Promise<void> {
   if (btn) {
     btn.title =
       s.total > 0
-        ? `Sinkronkan ${s.pending} mark farmasi tertunda${s.failed ? `, ${s.failed} gagal` : ''} ke server`
-        : 'Tidak ada mark farmasi yang menunggu sinkron';
+        ? `Sinkronkan ${s.pending} penanda farmasi tertunda${s.failed ? `, ${s.failed} gagal` : ''} ke server`
+        : 'Tidak ada penanda farmasi yang menunggu sinkron';
   }
   if (!el) return;
   // jangan timpa status progress aktif
@@ -458,7 +458,7 @@ async function refreshSyncBadge(): Promise<void> {
   if (s.total > 0) {
     setSyncStatus(`Belum sinkron: ${s.pending}${s.failed ? `, gagal: ${s.failed}` : ''}`);
   } else {
-    setSyncStatus('Semua mark tersinkron');
+    setSyncStatus('Semua penanda tersinkron');
     window.setTimeout(() => {
       const cur = document.getElementById(SYNC_BTN_ID) as HTMLButtonElement | null;
       if (cur?.dataset.syncing !== '1') setSyncStatus('');
@@ -475,7 +475,7 @@ async function runFarmasiSync(): Promise<void> {
     const before = await getFarmasiOutboxStats();
     const total = before.total;
     if (total === 0) {
-      setSyncStatus('Semua mark sudah tersinkron');
+      setSyncStatus('Semua penanda sudah tersinkron');
       return;
     }
     let sentTotal = 0;
@@ -575,8 +575,8 @@ function injectSyncButton(anchor: HTMLElement): void {
   const icon = document.createElement('i');
   icon.className = 'fa fa-refresh';
   btn.appendChild(icon);
-  btn.appendChild(document.createTextNode(' Sinkron Mark Farmasi'));
-  btn.title = 'Sinkronkan mark farmasi lokal ke server (bertahap)';
+  btn.appendChild(document.createTextNode(' Sinkron Penanda Farmasi'));
+  btn.title = 'Sinkronkan penanda farmasi lokal ke server (bertahap)';
 
   const status = document.createElement('span');
   status.id = SYNC_STATUS_ID;

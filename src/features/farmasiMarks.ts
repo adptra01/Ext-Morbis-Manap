@@ -143,7 +143,7 @@ export function toggleExclusivePresence(
 
 /** Pesan terlihat bila ID resep tak ditemukan (klik tidak boleh terasa diam). */
 export const RESEP_ID_NOT_FOUND_MESSAGE =
-  '[MORBIS Ext] Mark farmasi tidak bisa disimpan: ID resep tidak ditemukan di halaman ini. ' +
+  '[MORBIS Ext] Penanda farmasi tidak bisa disimpan: ID resep tidak ditemukan di halaman ini. ' +
   'Buka dari halaman detail resep pasien.';
 
 /** Kandidat ID_RESEP pertama yang terisi (setelah trim). */
@@ -301,10 +301,10 @@ export function cachedPasienInfo(
 export function outboxStatusTitle(status: FarmasiOutboxStatus | null, marked = false): string {
   if (status === 'pending') {
     return marked
-      ? 'Belum disinkronkan — klik tombol "Sinkron Mark" untuk kirim ke server'
-      : 'Belum disinkronkan (pembatalan mark) — klik tombol "Sinkron Mark" untuk kirim ke server';
+      ? 'Belum disinkronkan — klik tombol "Sinkron Penanda" untuk kirim ke server'
+      : 'Belum disinkronkan (pembatalan penanda) — klik tombol "Sinkron Penanda" untuk kirim ke server';
   }
-  if (status === 'failed') return 'Gagal sinkron — klik tombol "Sinkron Mark" untuk coba ulang';
+  if (status === 'failed') return 'Gagal sinkron — klik tombol "Sinkron Penanda" untuk coba ulang';
   if (marked) return 'Sudah disinkronkan';
   return '';
 }
@@ -1028,7 +1028,7 @@ function choose(clicked: FarmasiSlug): void {
 
     // Lokal-saja: JANGAN flush otomatis saat klik. Data tetap di outbox
     // (chrome.storage.local, tahan browser/PC mati) sampai user menekan
-    // tombol "Sinkron Mark" atau sinkron latar belakang bertahap.
+    // tombol "Sinkron Penanda" atau sinkron latar belakang bertahap.
     if (!enqueueFailed) await refreshOutboxStatus(resepId);
     if (!started || gen !== runGen) return;
 
@@ -1060,7 +1060,7 @@ function ownHost(): HTMLElement | null {
     const fieldset = document.createElement('fieldset');
     fieldset.id = OWN_FIELDSET_ID;
     fieldset.style.cssText = 'margin-top:6px;';
-    fieldset.innerHTML = '<legend>Mark Farmasi</legend>';
+    fieldset.innerHTML = '<legend>Penanda Farmasi</legend>';
 
     const td = Array.from(document.querySelectorAll<HTMLTableCellElement>('td[valign="top"]')).find(
       (c) => c.querySelector('fieldset#perhatian, fieldset[id="perhatian"]'),
@@ -2277,7 +2277,7 @@ function stop(): void {
 if (typeof g.featureModules !== 'undefined') {
   g.featureModules['farmasiMarks'] = {
     id: 'farmasiMarks',
-    name: 'Mark Farmasi (PRB/Iter/Umum/Pre-Op/Post Op/Test)',
+    name: 'Penanda Farmasi (PRB/Iter/Umum/Pre-Op/Post Op/Test)',
     description:
       'Tandai resep PRB / Iter 1x / Iter 2x / Umum / Pre-Op / Post Op / TEST di detail/edit resep (badge merah + drop cetak), sinkron lintas-PC',
     match: {
