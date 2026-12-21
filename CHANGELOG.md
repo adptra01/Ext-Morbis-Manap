@@ -7,6 +7,16 @@
 
 ---
 
+## 2026-12-21
+
+### ✨ feat
+
+- **batchUpload** — tab Pindah Dokumen untuk memindahkan dokumen ke kunjungan ini (`534e81d`)
+
+### 🐛 fix
+
+- **paPrint,batchUpload** — indentasi baris pertama + verifikasi upload lebih tahan (`44d82b9`)
+
 ## 2026-12-20
 
 ### ✨ feat
@@ -2668,4 +2678,4 @@
 
 - first commit (`a943d05`)
 
-<!-- changelog-upto: bc58646080b81796a9599fdaadfb758902abde87 -->
+<!-- changelog-upto: 44d82b9011a7ec9374b55d399eb08abe228ba567 -->

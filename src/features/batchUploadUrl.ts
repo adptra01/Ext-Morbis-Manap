@@ -17,7 +17,13 @@ import {
   parseMorbisHtmlResponse,
   summarizeMorbisResponse,
 } from './shared/morbisResponse.js';
-import { verifyDocumentSaved, type SaveVerification } from './shared/uploadVerification.js';
+import {
+  documentMatchNeedle,
+  normalizeForMatch,
+  usableNeedles,
+  verifyDocumentSaved,
+  type SaveVerification,
+} from './shared/uploadVerification.js';
 
 const g = getMorbisGlobals();
 
@@ -320,18 +326,29 @@ function showBatchUploadModal(): void {
     modal.innerHTML = `
       <div class="ext-modal-content">
         <div class="ext-modal-header">
-          <h3 style="margin: 0; font-size: 18px; color: #0f172a; font-weight: 700; letter-spacing: -0.3px;">Upload Dokumen Ulang</h3>
+          <div style="min-width: 0;">
+            <h3 style="margin: 0; font-size: 18px; color: #0f172a; font-weight: 700; letter-spacing: -0.3px;">Upload Dokumen Ulang</h3>
+            <p style="margin: 4px 0 0; font-size: 12px; color: #64748b; line-height: 1.4;">Jika dokumen sudah ada: dipindahkan ke kunjungan ini (tidak di-upload ulang / menumpuk).</p>
+          </div>
           <button class="ext-modal-close" id="ext-modal-close-btn">${Icons.xClose}</button>
         </div>
-        <div class="ext-mode-radio">
-          <label><input type="radio" name="ext-upload-mode" value="file" checked> Upload File (dari komputer)</label>
-          <label><input type="radio" name="ext-upload-mode" value="auto"> Auto-Crawl Rekam Medis</label>
-          <label><input type="radio" name="ext-upload-mode" value="move"> Pindah Dokumen</label>
+        <div class="ext-mode-radio ext-tabs" role="tablist" aria-label="Mode upload">
+          <label class="ext-tab" role="tab">
+            <input type="radio" name="ext-upload-mode" value="file" checked>
+            <span class="ext-tab-title">Upload File</span>
+            <span class="ext-tab-sub">dari komputer</span>
+          </label>
+          <label class="ext-tab" role="tab">
+            <input type="radio" name="ext-upload-mode" value="auto">
+            <span class="ext-tab-title">Auto-Crawl</span>
+            <span class="ext-tab-sub">Rekam Medis</span>
+          </label>
+          <label class="ext-tab" role="tab">
+            <input type="radio" name="ext-upload-mode" value="move">
+            <span class="ext-tab-title">Pindah Dokumen</span>
+            <span class="ext-tab-sub">ke kunjungan ini</span>
+          </label>
         </div>
-        <label style="display:flex;align-items:flex-start;gap:8px;font-size:13px;color:#334155;margin:10px 0;cursor:pointer;">
-          <input type="checkbox" id="ext-dedupe-move" checked style="margin-top:3px;">
-          <span>Jika dokumen sudah ada: <strong>pindahkan ke kunjungan ini</strong> (jangan upload ulang / menumpuk). Matikan untuk tetap upload seperti biasa.</span>
-        </label>
         <div id="ext-file-section">
           <div id="ext-dropzone" style="border:2px dashed #cbd5e1;border-radius:8px;padding:28px 20px;text-align:center;cursor:pointer;background:#f8fafc;transition:background .15s,border-color .15s;">
             <div style="font-size:14px;color:#475569;font-weight:600;margin-bottom:6px;">Seret banyak file ke sini, atau klik untuk memilih</div>
@@ -1183,23 +1200,82 @@ function findDocumentTable(doc: Document): HTMLTableElement | null {
  * memperlakukannya sebagai "tidak bisa diverifikasi", bukan "gagal".
  */
 async function fetchVisitDocumentRows(idVisit: string): Promise<string[] | null> {
-  try {
-    const targetUrl = `${window.location.origin}/admisi/pelaksanaan_pelayanan/dokumen-pasien?id_visit=${encodeURIComponent(idVisit)}&id_kunjungan=`;
-    const response = await fetch(targetUrl, {
-      credentials: 'same-origin',
-      cache: 'no-store',
-      signal: _getBatchAbortSignal(),
-    });
-    if (!response.ok) return null;
-    const doc = new DOMParser().parseFromString(await response.text(), 'text/html');
-    const table = findDocumentTable(doc);
-    if (!table) return null;
-    return Array.from(table.querySelectorAll('tr'))
-      .map((tr) => (tr.textContent || '').replace(/\s+/g, ' ').trim().toLowerCase())
-      .filter((row) => row.length > 0);
-  } catch {
-    return null;
+  const targetUrl = `${window.location.origin}/admisi/pelaksanaan_pelayanan/dokumen-pasien?id_visit=${encodeURIComponent(idVisit)}&id_kunjungan=`;
+  // Satu kali ulang: halaman daftar kadang lambat/putus sesaat, dan
+  // "tidak terbaca" membuat status upload jadi belum terverifikasi.
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    try {
+      const response = await fetch(targetUrl, {
+        credentials: 'same-origin',
+        cache: 'no-store',
+        signal: _getBatchAbortSignal(),
+      });
+      if (!response.ok) {
+        console.warn(
+          `[Batch Upload] Daftar dokumen tidak terbaca: HTTP ${response.status} (percobaan ${attempt}/2)`,
+        );
+        if (attempt < 2) {
+          await sleep(800);
+          continue;
+        }
+        return null;
+      }
+      const doc = new DOMParser().parseFromString(await response.text(), 'text/html');
+      const table = findDocumentTable(doc);
+      if (!table) {
+        console.warn(
+          `[Batch Upload] Daftar dokumen tidak terbaca: tabel dokumen tidak ditemukan (percobaan ${attempt}/2)`,
+        );
+        if (attempt < 2) {
+          await sleep(800);
+          continue;
+        }
+        return null;
+      }
+      return Array.from(table.querySelectorAll('tr'))
+        .map((tr) => (tr.textContent || '').replace(/\s+/g, ' ').trim().toLowerCase())
+        .filter((row) => row.length > 0);
+    } catch (e) {
+      console.warn(
+        `[Batch Upload] Daftar dokumen tidak terbaca: ${(e as Error).message} (percobaan ${attempt}/2)`,
+      );
+      if (_getBatchAbortSignal().aborted) return null;
+      if (attempt < 2) {
+        await sleep(800);
+        continue;
+      }
+      return null;
+    }
   }
+  return null;
+}
+
+/**
+ * Bukti cadangan saat daftar dokumen tidak terbaca: nama upload terlihat di
+ * halaman klaim yang sedang dibuka (preview / URL /assets/dokumen-pasien/).
+ * Modal extension sendiri dikecualikan agar nama di preview tidak dihitung.
+ */
+function claimPageShowsDocument(fileName: string, extraNeedles: readonly string[] = []): boolean {
+  const needles = usableNeedles([documentMatchNeedle(fileName), ...extraNeedles]).filter(
+    (n) => n.length >= 12,
+  );
+  if (!needles.length) return false;
+  const modalId = BATCH_UPLOAD_URL_CONFIG.modalId;
+  const modal = document.getElementById(modalId);
+  const modalText = modal ? modal.textContent || '' : '';
+  const pageText = (document.body?.innerText || '').split(modalText).join(' ');
+  const attrHay = Array.from(document.querySelectorAll<HTMLElement>('[src], [href], [data]'))
+    .filter((el) => !el.closest('#' + modalId))
+    .map(
+      (el) =>
+        `${el.getAttribute('src') || ''} ${el.getAttribute('href') || ''} ${el.getAttribute('data') || ''}`,
+    )
+    .join(' ');
+  const scriptHay = Array.from(document.scripts)
+    .map((sc) => sc.textContent || '')
+    .join(' ');
+  const hay = normalizeForMatch(`${pageText} ${attrHay} ${scriptHay}`);
+  return needles.some((n) => hay.includes(n));
 }
 
 /* ── Dedupe: dokumen sudah ada → pindahkan kunjungan, bukan upload ulang ──
@@ -1664,12 +1740,6 @@ async function moveSelectedDocs(): Promise<void> {
   if (btn) btn.disabled = false;
 }
 
-/** Opsi modal: pindahkan dokumen duplikat alih-alih upload ulang (default aktif). */
-function dedupeMoveEnabled(): boolean {
-  const el = document.getElementById('ext-dedupe-move') as HTMLInputElement | null;
-  return el ? el.checked : true;
-}
-
 /**
  * Snapshot baris daftar dokumen. Hasil "sesudah" upload item sebelumnya dipakai
  * ulang sebagai baseline item berikutnya (TTL 1 menit) → satu request per item,
@@ -1760,6 +1830,13 @@ async function verifyDocumentUpload(
     }
   }
 
+  if (result.status === 'unknown' && claimPageShowsDocument(fileName, extraNeedles)) {
+    return {
+      status: 'saved',
+      detail: 'terlihat di halaman klaim (daftar dokumen tidak terbaca)',
+      source: 'claim',
+    };
+  }
   return { status: result.status, detail: describeVerification(result) };
 }
 
@@ -1873,8 +1950,8 @@ async function processAndUploadSingleUrl(
 
     // Dokumen sudah ada (nama/isi sama) → jangan tambah baris duplikat:
     // pindahkan dokumen lama ke kunjungan yang sedang dibuka (mekanisme
-    // edit native MORBIS), kecuali opsi dedupe dimatikan di modal.
-    if (dedupeMoveEnabled()) {
+    // edit native MORBIS).
+    {
       const candidates = sourceFile ? [file, sourceFile] : [file];
       const dup = await findExistingDuplicate(idVisitStr, candidates);
       if (dup && !dup.verified) {
@@ -2574,9 +2651,15 @@ function injectBatchUploadCSS(): void {
       width:0%;transition:width .3s cubic-bezier(.16,1,.3,1);
     }
     .ext-input-label{display:block;margin-bottom:6px;font-weight:600;font-size:13px;color:#334155}
-    .ext-mode-radio{display:flex;gap:20px;align-items:center;margin-bottom:16px;font-size:13px;color:#475569}
-    .ext-mode-radio label{cursor:pointer;display:flex;align-items:center;gap:6px}
-    .ext-mode-radio input[type="radio"]{accent-color:#2563eb}
+    .ext-mode-radio.ext-tabs{display:flex;gap:4px;flex-wrap:wrap;align-items:flex-end;margin:0 0 16px;padding:0;border-bottom:2px solid #e2e8f0}
+    .ext-tab{position:relative;display:flex;flex-direction:column;gap:1px;padding:9px 16px;margin-bottom:-2px;border:1px solid transparent;border-bottom:2px solid transparent;border-radius:8px 8px 0 0;background:transparent;cursor:pointer;color:#64748b;font-weight:600;line-height:1.2;transition:background .15s,color .15s,border-color .15s;user-select:none}
+    .ext-tab:hover{color:#1e293b;background:#f1f5f9}
+    .ext-tab:has(input:checked){color:#1d4ed8;background:#fff;border-color:#e2e8f0 #e2e8f0 #2563eb}
+    .ext-tab input[type="radio"]{position:absolute;opacity:0;width:1px;height:1px;margin:0;pointer-events:none}
+    .ext-tab:has(input:focus-visible){outline:2px solid #93c5fd;outline-offset:2px}
+    .ext-tab-title{font-size:13px}
+    .ext-tab-sub{font-size:11px;font-weight:400;color:#94a3b8}
+    .ext-tab:has(input:checked) .ext-tab-sub{color:#3b82f6}
     .ext-upload-search-wrap{display:none;margin-bottom:10px}
     .ext-keterangan-input{
       width:100%;padding:6px 10px;font-size:11px;border:1px solid #e2e8f0;border-radius:6px;

@@ -592,6 +592,17 @@ whenFeatureEnabled('paLabPrint', function () {
               return { leading, cleaned };
             })
             .filter((entry): entry is { leading: number; cleaned: string } => entry !== null);
+          // Baris pertama blok <p>: spasi awalnya adalah indentasi format
+          // template server (<p>\n   isi), bukan indentasi bermakna.
+          // Tanpa ini "Negatif keganasan" terdorong 1 level ke kanan
+          // sementara baris berikutnya rata kiri.
+          if (
+            entries.length &&
+            !splitListMarker(entries[0].cleaned) &&
+            !/^>/.test(entries[0].cleaned)
+          ) {
+            entries[0] = { ...entries[0], leading: 0 };
+          }
           // Indentasi format sumber HTML (semua baris ikut menjorok) bukan
           // indentasi bermakna: dedent dulu, sisakan indent relatif.
           const minLeading = entries.reduce(

@@ -24818,6 +24818,9 @@ ${prefix}
             if (!cleaned) return null;
             return { leading, cleaned };
           }).filter((entry) => entry !== null);
+          if (entries.length && !splitListMarker(entries[0].cleaned) && !/^>/.test(entries[0].cleaned)) {
+            entries[0] = { ...entries[0], leading: 0 };
+          }
           const minLeading = entries.reduce(
             (min, entry) => Math.min(min, entry.leading),
             Number.POSITIVE_INFINITY

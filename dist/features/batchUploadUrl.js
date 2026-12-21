@@ -1074,18 +1074,29 @@ ${xrefOffset}
       modal.innerHTML = `
       <div class="ext-modal-content">
         <div class="ext-modal-header">
-          <h3 style="margin: 0; font-size: 18px; color: #0f172a; font-weight: 700; letter-spacing: -0.3px;">Upload Dokumen Ulang</h3>
+          <div style="min-width: 0;">
+            <h3 style="margin: 0; font-size: 18px; color: #0f172a; font-weight: 700; letter-spacing: -0.3px;">Upload Dokumen Ulang</h3>
+            <p style="margin: 4px 0 0; font-size: 12px; color: #64748b; line-height: 1.4;">Jika dokumen sudah ada: dipindahkan ke kunjungan ini (tidak di-upload ulang / menumpuk).</p>
+          </div>
           <button class="ext-modal-close" id="ext-modal-close-btn">${Icons.xClose}</button>
         </div>
-        <div class="ext-mode-radio">
-          <label><input type="radio" name="ext-upload-mode" value="file" checked> Upload File (dari komputer)</label>
-          <label><input type="radio" name="ext-upload-mode" value="auto"> Auto-Crawl Rekam Medis</label>
-          <label><input type="radio" name="ext-upload-mode" value="move"> Pindah Dokumen</label>
+        <div class="ext-mode-radio ext-tabs" role="tablist" aria-label="Mode upload">
+          <label class="ext-tab" role="tab">
+            <input type="radio" name="ext-upload-mode" value="file" checked>
+            <span class="ext-tab-title">Upload File</span>
+            <span class="ext-tab-sub">dari komputer</span>
+          </label>
+          <label class="ext-tab" role="tab">
+            <input type="radio" name="ext-upload-mode" value="auto">
+            <span class="ext-tab-title">Auto-Crawl</span>
+            <span class="ext-tab-sub">Rekam Medis</span>
+          </label>
+          <label class="ext-tab" role="tab">
+            <input type="radio" name="ext-upload-mode" value="move">
+            <span class="ext-tab-title">Pindah Dokumen</span>
+            <span class="ext-tab-sub">ke kunjungan ini</span>
+          </label>
         </div>
-        <label style="display:flex;align-items:flex-start;gap:8px;font-size:13px;color:#334155;margin:10px 0;cursor:pointer;">
-          <input type="checkbox" id="ext-dedupe-move" checked style="margin-top:3px;">
-          <span>Jika dokumen sudah ada: <strong>pindahkan ke kunjungan ini</strong> (jangan upload ulang / menumpuk). Matikan untuk tetap upload seperti biasa.</span>
-        </label>
         <div id="ext-file-section">
           <div id="ext-dropzone" style="border:2px dashed #cbd5e1;border-radius:8px;padding:28px 20px;text-align:center;cursor:pointer;background:#f8fafc;transition:background .15s,border-color .15s;">
             <div style="font-size:14px;color:#475569;font-weight:600;margin-bottom:6px;">Seret banyak file ke sini, atau klik untuk memilih</div>
@@ -1745,21 +1756,66 @@ ${xrefOffset}
     return fallback && fallback.querySelectorAll("tr").length > 1 ? fallback : null;
   }
   async function fetchVisitDocumentRows(idVisit) {
-    try {
-      const targetUrl = `${window.location.origin}/admisi/pelaksanaan_pelayanan/dokumen-pasien?id_visit=${encodeURIComponent(idVisit)}&id_kunjungan=`;
-      const response = await fetch(targetUrl, {
-        credentials: "same-origin",
-        cache: "no-store",
-        signal: _getBatchAbortSignal()
-      });
-      if (!response.ok) return null;
-      const doc = new DOMParser().parseFromString(await response.text(), "text/html");
-      const table = findDocumentTable(doc);
-      if (!table) return null;
-      return Array.from(table.querySelectorAll("tr")).map((tr) => (tr.textContent || "").replace(/\s+/g, " ").trim().toLowerCase()).filter((row) => row.length > 0);
-    } catch {
-      return null;
+    const targetUrl = `${window.location.origin}/admisi/pelaksanaan_pelayanan/dokumen-pasien?id_visit=${encodeURIComponent(idVisit)}&id_kunjungan=`;
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      try {
+        const response = await fetch(targetUrl, {
+          credentials: "same-origin",
+          cache: "no-store",
+          signal: _getBatchAbortSignal()
+        });
+        if (!response.ok) {
+          console.warn(
+            `[Batch Upload] Daftar dokumen tidak terbaca: HTTP ${response.status} (percobaan ${attempt}/2)`
+          );
+          if (attempt < 2) {
+            await sleep(800);
+            continue;
+          }
+          return null;
+        }
+        const doc = new DOMParser().parseFromString(await response.text(), "text/html");
+        const table = findDocumentTable(doc);
+        if (!table) {
+          console.warn(
+            `[Batch Upload] Daftar dokumen tidak terbaca: tabel dokumen tidak ditemukan (percobaan ${attempt}/2)`
+          );
+          if (attempt < 2) {
+            await sleep(800);
+            continue;
+          }
+          return null;
+        }
+        return Array.from(table.querySelectorAll("tr")).map((tr) => (tr.textContent || "").replace(/\s+/g, " ").trim().toLowerCase()).filter((row) => row.length > 0);
+      } catch (e) {
+        console.warn(
+          `[Batch Upload] Daftar dokumen tidak terbaca: ${e.message} (percobaan ${attempt}/2)`
+        );
+        if (_getBatchAbortSignal().aborted) return null;
+        if (attempt < 2) {
+          await sleep(800);
+          continue;
+        }
+        return null;
+      }
     }
+    return null;
+  }
+  function claimPageShowsDocument(fileName, extraNeedles = []) {
+    const needles = usableNeedles([documentMatchNeedle(fileName), ...extraNeedles]).filter(
+      (n) => n.length >= 12
+    );
+    if (!needles.length) return false;
+    const modalId = BATCH_UPLOAD_URL_CONFIG.modalId;
+    const modal = document.getElementById(modalId);
+    const modalText = modal ? modal.textContent || "" : "";
+    const pageText = (document.body?.innerText || "").split(modalText).join(" ");
+    const attrHay = Array.from(document.querySelectorAll("[src], [href], [data]")).filter((el) => !el.closest("#" + modalId)).map(
+      (el) => `${el.getAttribute("src") || ""} ${el.getAttribute("href") || ""} ${el.getAttribute("data") || ""}`
+    ).join(" ");
+    const scriptHay = Array.from(document.scripts).map((sc) => sc.textContent || "").join(" ");
+    const hay = normalizeForMatch(`${pageText} ${attrHay} ${scriptHay}`);
+    return needles.some((n) => hay.includes(n));
   }
   function parseDocumentRowsFromHtml(html) {
     const doc = new DOMParser().parseFromString(html, "text/html");
@@ -2045,7 +2101,9 @@ ${xrefOffset}
     _moveDocs = docs;
     const searchEl = document.getElementById("ext-move-search");
     if (searchEl) searchEl.style.display = docs.length ? "block" : "none";
-    setMoveInfo(`${docs.length} dokumen ditemukan. Pilih satu atau beberapa lalu pindahkan ke kunjungan ini.`);
+    setMoveInfo(
+      `${docs.length} dokumen ditemukan. Pilih satu atau beberapa lalu pindahkan ke kunjungan ini.`
+    );
     renderMoveList();
   }
   async function moveSelectedDocs() {
@@ -2097,10 +2155,6 @@ ${xrefOffset}
     resetDedupeCache();
     if (btn) btn.disabled = false;
   }
-  function dedupeMoveEnabled() {
-    const el = document.getElementById("ext-dedupe-move");
-    return el ? el.checked : true;
-  }
   async function getDocRowsSnapshot(idVisit, options = {}) {
     if (_getBatchAbortSignal().aborted) return null;
     const cached = _docRowsCache;
@@ -2144,6 +2198,13 @@ ${xrefOffset}
       if (result.status === "saved") {
         return { status: "saved", detail: describeVerification(result), source: "rows" };
       }
+    }
+    if (result.status === "unknown" && claimPageShowsDocument(fileName, extraNeedles)) {
+      return {
+        status: "saved",
+        detail: "terlihat di halaman klaim (daftar dokumen tidak terbaca)",
+        source: "claim"
+      };
     }
     return { status: result.status, detail: describeVerification(result) };
   }
@@ -2207,7 +2268,7 @@ ${xrefOffset}
         };
       }
       metadata.norm = norm;
-      if (dedupeMoveEnabled()) {
+      {
         const candidates = sourceFile ? [file, sourceFile] : [file];
         const dup = await findExistingDuplicate(idVisitStr, candidates);
         if (dup && !dup.verified) {
@@ -2751,9 +2812,15 @@ ${xrefOffset}
       width:0%;transition:width .3s cubic-bezier(.16,1,.3,1);
     }
     .ext-input-label{display:block;margin-bottom:6px;font-weight:600;font-size:13px;color:#334155}
-    .ext-mode-radio{display:flex;gap:20px;align-items:center;margin-bottom:16px;font-size:13px;color:#475569}
-    .ext-mode-radio label{cursor:pointer;display:flex;align-items:center;gap:6px}
-    .ext-mode-radio input[type="radio"]{accent-color:#2563eb}
+    .ext-mode-radio.ext-tabs{display:flex;gap:4px;flex-wrap:wrap;align-items:flex-end;margin:0 0 16px;padding:0;border-bottom:2px solid #e2e8f0}
+    .ext-tab{position:relative;display:flex;flex-direction:column;gap:1px;padding:9px 16px;margin-bottom:-2px;border:1px solid transparent;border-bottom:2px solid transparent;border-radius:8px 8px 0 0;background:transparent;cursor:pointer;color:#64748b;font-weight:600;line-height:1.2;transition:background .15s,color .15s,border-color .15s;user-select:none}
+    .ext-tab:hover{color:#1e293b;background:#f1f5f9}
+    .ext-tab:has(input:checked){color:#1d4ed8;background:#fff;border-color:#e2e8f0 #e2e8f0 #2563eb}
+    .ext-tab input[type="radio"]{position:absolute;opacity:0;width:1px;height:1px;margin:0;pointer-events:none}
+    .ext-tab:has(input:focus-visible){outline:2px solid #93c5fd;outline-offset:2px}
+    .ext-tab-title{font-size:13px}
+    .ext-tab-sub{font-size:11px;font-weight:400;color:#94a3b8}
+    .ext-tab:has(input:checked) .ext-tab-sub{color:#3b82f6}
     .ext-upload-search-wrap{display:none;margin-bottom:10px}
     .ext-keterangan-input{
       width:100%;padding:6px 10px;font-size:11px;border:1px solid #e2e8f0;border-radius:6px;
