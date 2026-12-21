@@ -23,6 +23,7 @@ var __morbis_feature = (() => {
   __export(batchUploadUrl_exports, {
     bytesEqual: () => bytesEqual,
     currentDocumentVisit: () => currentDocumentVisit,
+    filterMoveDocuments: () => filterMoveDocuments,
     findDuplicateByName: () => findDuplicateByName,
     findExistingDuplicate: () => findExistingDuplicate,
     moveDocumentToVisit: () => moveDocumentToVisit,
@@ -1079,6 +1080,7 @@ ${xrefOffset}
         <div class="ext-mode-radio">
           <label><input type="radio" name="ext-upload-mode" value="file" checked> Upload File (dari komputer)</label>
           <label><input type="radio" name="ext-upload-mode" value="auto"> Auto-Crawl Rekam Medis</label>
+          <label><input type="radio" name="ext-upload-mode" value="move"> Pindah Dokumen</label>
         </div>
         <label style="display:flex;align-items:flex-start;gap:8px;font-size:13px;color:#334155;margin:10px 0;cursor:pointer;">
           <input type="checkbox" id="ext-dedupe-move" checked style="margin-top:3px;">
@@ -1098,6 +1100,21 @@ ${xrefOffset}
           </div>
           <div id="ext-upload-search-wrap" class="ext-upload-search-wrap" style="display: none;">
             <input type="text" id="ext-upload-search-input" class="ext-search-input" placeholder="Cari dokumen...">
+          </div>
+        </div>
+        <div id="ext-move-section" style="display: none;">
+          <p style="font-size: 13px; color: #64748b; margin-bottom: 12px;">Pindahkan dokumen yang sudah ada ke kunjungan yang sedang dibuka (detail klaim ini) tanpa upload ulang.</p>
+          <div style="display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 10px;">
+            <button class="ext-btn ext-btn-secondary" id="ext-move-load-btn">Muat Daftar Dokumen</button>
+            <input type="text" id="ext-move-search" class="ext-search-input" placeholder="Cari dokumen..." style="display: none; flex: 1; min-width: 180px;">
+          </div>
+          <div id="ext-move-info" style="font-size: 12px; color: #64748b; margin-bottom: 8px;"></div>
+          <div id="ext-move-list" style="display: none; max-height: 320px; overflow: auto; border: 1px solid #e5e7eb; border-radius: 6px;"></div>
+          <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; flex-wrap: wrap;">
+            <label style="display: flex; align-items: center; gap: 6px; font-size: 12px; color: #334155; cursor: pointer;">
+              <input type="checkbox" id="ext-move-select-all"> Pilih semua yang tampil
+            </label>
+            <button class="ext-btn ext-btn-primary" id="ext-move-start-btn" disabled>Pindahkan ke Kunjungan Ini</button>
           </div>
         </div>
         <div id="${BATCH_UPLOAD_URL_CONFIG.previewId}" style="display: none; border: 1px solid #e5e7eb; border-radius: 6px; overflow: hidden;"></div>
@@ -1144,6 +1161,23 @@ ${xrefOffset}
             }
           });
         }
+        document.getElementById("ext-move-load-btn")?.addEventListener("click", () => {
+          void loadMoveDocs();
+        });
+        document.getElementById("ext-move-search")?.addEventListener("input", renderMoveList);
+        document.getElementById("ext-move-select-all")?.addEventListener("change", (e) => {
+          const on = e.target.checked;
+          document.querySelectorAll("#ext-move-list input[data-doc-id]").forEach((cb) => {
+            cb.checked = on;
+          });
+          updateMoveStartState();
+        });
+        document.getElementById("ext-move-list")?.addEventListener("change", () => {
+          updateMoveStartState();
+        });
+        document.getElementById("ext-move-start-btn")?.addEventListener("click", () => {
+          void moveSelectedDocs();
+        });
         document.getElementById("ext-cancel-btn")?.addEventListener("click", closeBatchModal);
         document.getElementById("ext-cancel-batch-btn")?.addEventListener("click", cancelBatchUpload);
         document.getElementById("ext-test-single-btn")?.addEventListener("click", testSingleUpload);
@@ -1153,13 +1187,10 @@ ${xrefOffset}
             const target = e.target;
             const auto = document.getElementById("ext-auto-section");
             const fileSec = document.getElementById("ext-file-section");
-            if (target.value === "file") {
-              if (auto) auto.style.display = "none";
-              if (fileSec) fileSec.style.display = "block";
-            } else {
-              if (auto) auto.style.display = "block";
-              if (fileSec) fileSec.style.display = "none";
-            }
+            const moveSec = document.getElementById("ext-move-section");
+            if (auto) auto.style.display = target.value === "auto" ? "block" : "none";
+            if (fileSec) fileSec.style.display = target.value === "file" ? "block" : "none";
+            if (moveSec) moveSec.style.display = target.value === "move" ? "block" : "none";
             batchQueue = [];
             updatePreview([]);
             updateStatus("");
@@ -1201,6 +1232,23 @@ ${xrefOffset}
       );
       if (buttonsContainer) {
         buttonsContainer.innerHTML = '<button class="ext-btn ext-btn-secondary" id="ext-cancel-btn">Tutup</button><button class="ext-btn ext-btn-danger" id="ext-cancel-batch-btn" style="display:none;" title="Batalkan proses upload yang sedang berjalan">' + Icons.xClose + ' Batalkan Upload</button><button id="ext-test-single-btn" class="ext-btn ext-btn-secondary" style="background: #fef3c7; color: #92400e; border-color: #fde68a;">Test 1 Dokumen</button><button id="ext-start-upload-btn" class="ext-btn ext-btn-primary" disabled>' + Icons.upload + " Mulai Upload</button>";
+        document.getElementById("ext-move-load-btn")?.addEventListener("click", () => {
+          void loadMoveDocs();
+        });
+        document.getElementById("ext-move-search")?.addEventListener("input", renderMoveList);
+        document.getElementById("ext-move-select-all")?.addEventListener("change", (e) => {
+          const on = e.target.checked;
+          document.querySelectorAll("#ext-move-list input[data-doc-id]").forEach((cb) => {
+            cb.checked = on;
+          });
+          updateMoveStartState();
+        });
+        document.getElementById("ext-move-list")?.addEventListener("change", () => {
+          updateMoveStartState();
+        });
+        document.getElementById("ext-move-start-btn")?.addEventListener("click", () => {
+          void moveSelectedDocs();
+        });
         document.getElementById("ext-cancel-btn")?.addEventListener("click", closeBatchModal);
         document.getElementById("ext-cancel-batch-btn")?.addEventListener("click", cancelBatchUpload);
         document.getElementById("ext-test-single-btn")?.addEventListener("click", testSingleUpload);
@@ -1932,6 +1980,122 @@ ${xrefOffset}
     } catch (e) {
       return { ok: false, message: e.message };
     }
+  }
+  function currentVisitId() {
+    return new URLSearchParams(window.location.search).get("id_visit") || "";
+  }
+  function filterMoveDocuments(docs, query) {
+    const q = (query || "").trim().toLowerCase();
+    if (!q) return [...docs];
+    return docs.filter(
+      (d) => [d.namaFile, d.jenis, d.keterangan, d.tglFile, d.tglUpload].some(
+        (v) => String(v || "").toLowerCase().includes(q)
+      )
+    );
+  }
+  var _moveDocs = [];
+  function setMoveInfo(text) {
+    const info = document.getElementById("ext-move-info");
+    if (info) info.textContent = text;
+  }
+  function updateMoveStartState() {
+    const checked = document.querySelectorAll("#ext-move-list input[data-doc-id]:checked").length;
+    const btn = document.getElementById("ext-move-start-btn");
+    if (!btn) return;
+    btn.disabled = checked === 0;
+    btn.textContent = checked ? `Pindahkan ke Kunjungan Ini (${checked})` : "Pindahkan ke Kunjungan Ini";
+  }
+  function renderMoveList() {
+    const listEl = document.getElementById("ext-move-list");
+    if (!listEl) return;
+    if (!_moveDocs.length) {
+      listEl.style.display = "none";
+      return;
+    }
+    const searchEl = document.getElementById("ext-move-search");
+    const docs = filterMoveDocuments(_moveDocs, searchEl?.value || "");
+    listEl.style.display = "block";
+    listEl.innerHTML = docs.length ? docs.map(
+      (d) => `
+      <label style="display:flex;gap:8px;align-items:flex-start;padding:8px 10px;border-bottom:1px solid #f1f5f9;cursor:pointer;">
+        <input type="checkbox" data-doc-id="${escHtml(d.idDokumen)}" style="margin-top:3px;">
+        <span style="min-width:0;">
+          <span style="display:block;font-size:12px;font-weight:600;color:#0f172a;word-break:break-all;">${escHtml(d.namaFile || d.href || "(tanpa nama)")}</span>
+          <span style="display:block;font-size:11px;color:#64748b;">${escHtml([d.jenis, d.keterangan].filter(Boolean).join(" \u2022 ") || "-")}</span>
+          <span style="display:block;font-size:11px;color:#94a3b8;">File: ${escHtml(d.tglFile || "-")} \u2022 Upload: ${escHtml(d.tglUpload || "-")}</span>
+          <span data-status-for="${escHtml(d.idDokumen)}" style="display:block;font-size:11px;margin-top:2px;"></span>
+        </span>
+      </label>`
+    ).join("") : '<div style="padding:10px;font-size:12px;color:#64748b;">Tidak ada dokumen yang cocok.</div>';
+    updateMoveStartState();
+  }
+  async function loadMoveDocs() {
+    const idVisit = currentVisitId();
+    if (!idVisit) {
+      setMoveInfo("Parameter id_visit tidak ditemukan di URL.");
+      return;
+    }
+    setMoveInfo("Memuat daftar dokumen...");
+    resetDedupeCache();
+    const docs = await getExistingDocuments(idVisit);
+    if (!docs) {
+      setMoveInfo("Daftar dokumen tidak terbaca (sesi/login?). Muat ulang halaman lalu coba lagi.");
+      return;
+    }
+    _moveDocs = docs;
+    const searchEl = document.getElementById("ext-move-search");
+    if (searchEl) searchEl.style.display = docs.length ? "block" : "none";
+    setMoveInfo(`${docs.length} dokumen ditemukan. Pilih satu atau beberapa lalu pindahkan ke kunjungan ini.`);
+    renderMoveList();
+  }
+  async function moveSelectedDocs() {
+    const idVisit = currentVisitId();
+    const norm = getPatientNormFromPage();
+    if (!idVisit) {
+      setMoveInfo("Parameter id_visit tidak ditemukan di URL.");
+      return;
+    }
+    if (!norm) {
+      setMoveInfo("NORM pasien tidak terbaca dari halaman.");
+      return;
+    }
+    const ids = Array.from(
+      document.querySelectorAll("#ext-move-list input[data-doc-id]:checked")
+    ).map((cb) => cb.dataset.docId || "").filter(Boolean);
+    if (!ids.length) return;
+    const btn = document.getElementById("ext-move-start-btn");
+    if (btn) btn.disabled = true;
+    let moved = 0;
+    let skipped = 0;
+    let failed = 0;
+    for (let i = 0; i < ids.length; i++) {
+      const id = ids[i];
+      const esc = typeof CSS !== "undefined" && CSS.escape ? CSS.escape(id) : id;
+      const st = document.querySelector(`[data-status-for="${esc}"]`);
+      if (st) {
+        st.textContent = `Memproses ${i + 1}/${ids.length}...`;
+        st.style.color = "#2563eb";
+      }
+      const res = await moveDocumentToVisit(norm, id, idVisit);
+      const isSkip = res.ok && /dilewati/.test(res.message);
+      if (res.ok) {
+        if (isSkip) skipped++;
+        else moved++;
+        if (st) {
+          st.textContent = (isSkip ? "\u2139\uFE0F " : "\u2705 ") + res.message;
+          st.style.color = isSkip ? "#64748b" : "#059669";
+        }
+      } else {
+        failed++;
+        if (st) {
+          st.textContent = "\u274C " + res.message;
+          st.style.color = "#dc2626";
+        }
+      }
+    }
+    setMoveInfo(`Selesai: ${moved} dipindah, ${skipped} sudah di kunjungan ini, ${failed} gagal.`);
+    resetDedupeCache();
+    if (btn) btn.disabled = false;
   }
   function dedupeMoveEnabled() {
     const el = document.getElementById("ext-dedupe-move");

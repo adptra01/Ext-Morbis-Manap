@@ -162,6 +162,18 @@ Cara kerja:
    - "✅ 18 Sukses, ❌ 2 Gagal"
 3. Halaman akan otomatis reload setelah 2 detik untuk menampilkan dokumen baru
 
+### 6. Tab "Pindah Dokumen"
+
+Tab ketiga di modal (selain **Upload File** dan **Auto-Crawl Rekam Medis**) untuk memindahkan dokumen yang sudah ada ke kunjungan yang sedang dibuka di detail klaim (`id_visit` pada URL) tanpa upload ulang.
+
+- Klik **Muat Daftar Dokumen** → daftar dokumen pasien dimuat dari `dokumen-pasien?id_visit=…` (sumber yang sama dengan verifikasi upload).
+- Tiap baris punya checkbox (pilih bebas / bulk), kolom pencarian, dan **Pilih semua yang tampil**.
+- Klik **Pindahkan ke Kunjungan Ini (n)** → tiap dokumen dipindah lewat form edit native:
+  - GET `/admisi/pelaksanaan_pelayanan/dokumen-pasien/form-edit-tanggal-dokumen?id-pasien=…&id-dokumen=…`
+  - POST `/admisi/pelaksanaan_pelayanan/dokumen-pasien/control?sub=edit-tanggal-file` — semua field form dipertahankan, `id-visit` diganti kunjungan ini (tanggal file tidak diubah).
+- Sukses diverifikasi dengan membaca ulang form edit → `#id-visit` harus menunjuk kunjungan baru.
+- Status per baris: ✅ dipindah, ℹ️ sudah di kunjungan ini, ❌ gagal (beserta pesan server).
+
 ## Konfigurasi dan Opsi
 
 ### Aktivasi Fitur
@@ -243,6 +255,7 @@ Cek langsung ke `http://103.147.236.140` (login admin, `id_visit=198915`):
 4. **Preview List**: `<div id="ext-preview-list">` untuk menampilkan hasil parsing
 5. **Progress Bar**: `<div id="ext-progress-bar">` dengan fill indicator
 6. **Status Text**: `<div id="ext-status-text">` untuk feedback real-time
+7. **Tab Pindah Dokumen**: `#ext-move-section` berisi `#ext-move-load-btn`, `#ext-move-search`, `#ext-move-info`, `#ext-move-list`, `#ext-move-select-all`, `#ext-move-start-btn`
 
 ### CSS yang Diinjeksi
 

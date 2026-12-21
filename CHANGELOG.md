@@ -7,6 +7,13 @@
 
 ---
 
+## 2026-12-20
+
+### ✨ feat
+
+- **sidepanel** — pencarian global, toggle tema, dan badge versi (`bc58646`)
+- **update** — pakai requestUpdateCheck + onUpdateAvailable, fallback ke protokol (`95d3b12`)
+
 ## 2026-12-19
 
 ### ✨ feat
@@ -2661,4 +2668,4 @@
 
 - first commit (`a943d05`)
 
-<!-- changelog-upto: 844d4275f377147be7b3dc44be2590098a0cd0cd -->
+<!-- changelog-upto: bc58646080b81796a9599fdaadfb758902abde87 -->

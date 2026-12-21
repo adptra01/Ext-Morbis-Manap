@@ -3,6 +3,7 @@ import { afterEach, describe, it, expect, vi } from 'vitest';
 import {
   bytesEqual,
   currentDocumentVisit,
+  filterMoveDocuments,
   findDuplicateByName,
   findExistingDuplicate,
   moveDocumentToVisit,
@@ -278,5 +279,46 @@ describe('serializeEditDocumentForm & currentDocumentVisit', () => {
     const empty = new DOMParser().parseFromString('<div>tidak ada form</div>', 'text/html');
     expect(serializeEditDocumentForm(empty, '218618').toString()).toBe('');
     expect(currentDocumentVisit(empty)).toBe('');
+  });
+});
+
+describe('filterMoveDocuments (tab Pindah Dokumen)', () => {
+  const docs = [
+    {
+      idDokumen: '1',
+      namaFile: 'hasil-pa.pdf',
+      href: '',
+      jenis: 'Lain-lain',
+      keterangan: 'ovarium',
+      tglFile: '01-12-2026',
+      tglUpload: '02-12-2026',
+    },
+    {
+      idDokumen: '2',
+      namaFile: 'rontgen.jpg',
+      href: '',
+      jenis: 'hasil_lab',
+      keterangan: 'thorax',
+      tglFile: '03-12-2026',
+      tglUpload: '04-12-2026',
+    },
+  ];
+
+  it('tanpa kata kunci mengembalikan semua', () => {
+    expect(filterMoveDocuments(docs, '')).toHaveLength(2);
+    expect(filterMoveDocuments(docs, '   ')).toHaveLength(2);
+  });
+
+  it('mencari di nama, jenis, keterangan, dan tanggal', () => {
+    expect(filterMoveDocuments(docs, 'ovarium').map((d) => d.idDokumen)).toEqual(['1']);
+    expect(filterMoveDocuments(docs, 'hasil_lab').map((d) => d.idDokumen)).toEqual(['2']);
+    expect(filterMoveDocuments(docs, '04-12').map((d) => d.idDokumen)).toEqual(['2']);
+    expect(filterMoveDocuments(docs, 'tidak-ada')).toHaveLength(0);
+  });
+
+  it('tidak mengubah daftar asli', () => {
+    const copy = [...docs];
+    filterMoveDocuments(docs, 'ovarium');
+    expect(docs).toEqual(copy);
   });
 });

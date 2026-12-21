@@ -1741,10 +1741,12 @@ async function fetchLatestVersion(channel = "production", fetcher = fetch, timeo
 /**
 * Baris update versi ekstensi.
 *
-* Ekstensi tidak bisa memasang dirinya sendiri: tombol Update memanggil
-* protokol `morbisext://update` yang didaftarkan installer di PC ini
-* (menjalankan `morbis-utilitas.bat pull`). Setelah pull selesai, klik
-* "Muat ulang" agar Chrome membaca file baru.
+* Tombol Update memakai mekanisme resmi Chrome lebih dulu:
+* `runtime.requestUpdateCheck()` lalu `runtime.onUpdateAvailable` →
+* `runtime.reload()` (hanya untuk instalasi CRX/Store ber-update_url).
+* Bila tidak tersedia (mis. "Load unpacked"), fallback ke protokol
+* `morbisext://update` yang didaftarkan installer di PC ini, lalu
+* "Muat ulang" untuk membaca file baru.
 */
 function UpdateRow({ compact = false }) {
 	const current = currentVersion();
@@ -1760,6 +1762,26 @@ function UpdateRow({ compact = false }) {
 		}).catch(() => {});
 		return () => {
 			alive = false;
+		};
+	}, []);
+	(0, import_react.useEffect)(() => {
+		const onAvailable = (details) => {
+			setNote(`Versi ${details.version} siap dipasang - memuat ulang extension...`);
+			try {
+				chrome.runtime.reload();
+			} catch {
+				setNote("Update siap - buka chrome://extensions lalu klik REFRESH.");
+			}
+		};
+		try {
+			chrome.runtime.onUpdateAvailable.addListener(onAvailable);
+		} catch {
+			return;
+		}
+		return () => {
+			try {
+				chrome.runtime.onUpdateAvailable.removeListener(onAvailable);
+			} catch {}
 		};
 	}, []);
 	const check = (0, import_react.useCallback)(async () => {
@@ -1783,7 +1805,7 @@ function UpdateRow({ compact = false }) {
 			setBusy(false);
 		}
 	}, [current]);
-	const launchUpdater = () => {
+	const openUpdaterProtocol = () => {
 		try {
 			const a = document.createElement("a");
 			a.href = "morbisext://update";
@@ -1794,6 +1816,19 @@ function UpdateRow({ compact = false }) {
 			setNote("Updater dijalankan. Setelah selesai, klik \"Muat ulang\".");
 		} catch {
 			setNote("Protokol morbisext belum terdaftar — jalankan Install_Morbis_Ext.bat.");
+		}
+	};
+	const launchUpdater = () => {
+		const done = (status, version) => {
+			if (status === "update_available") setNote(`Versi ${version ?? "baru"} ditemukan - Chrome mengunduh & memasang otomatis...`);
+			else if (status === "no_update") setNote("Chrome menyatakan extension sudah versi terbaru.");
+			else if (status === "throttled") setNote("Cek update dibatasi Chrome - coba lagi beberapa menit.");
+			else openUpdaterProtocol();
+		};
+		try {
+			chrome.runtime.requestUpdateCheck((status, details) => done(status, details?.version));
+		} catch {
+			openUpdaterProtocol();
 		}
 	};
 	const reload = () => {
