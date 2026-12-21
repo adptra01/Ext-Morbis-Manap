@@ -11,10 +11,12 @@
 
 ### ✨ feat
 
+- **farmasiMark** — simpan lokal, sinkron manual/bertahap + tombol sinkron (`cc9c5cd`)
 - **batchUpload** — tab Pindah Dokumen untuk memindahkan dokumen ke kunjungan ini (`534e81d`)
 
 ### 🐛 fix
 
+- **paPrint** — rapikan indentasi lintas section + audit lanjutan (`2a78248`)
 - **paPrint** — dedent dihitung dari leading asli; cek Romawi/angka (`094bdb4`)
 - **paPrint** — baris pertama ber-marker tidak lagi menjorok (`08b1286`)
 - **paPrint,batchUpload** — indentasi baris pertama + verifikasi upload lebih tahan (`27bfa95`)
@@ -2680,4 +2682,4 @@
 
 - first commit (`a943d05`)
 
-<!-- changelog-upto: 094bdb4fd8eb7a54d72d126e53a4f3bffca9b66a -->
+<!-- changelog-upto: cc9c5cda77f4a07f01af8e3108c1dcd25d59bc3b -->

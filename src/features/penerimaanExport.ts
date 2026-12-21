@@ -48,6 +48,9 @@ const PARAM_MAP: Record<string, string> = {
   // halaman rekap → dibuang diam-diam (halaman punya form filter sendiri).
 };
 
+const SYNC_BTN_ID = 'ext-sync-farmasi-mark-btn';
+const SYNC_STATUS_ID = 'ext-sync-farmasi-mark-status';
+
 function toast(msg: string, ms = 4000): void {
   try {
     let t = document.getElementById('ext-export-toast');
@@ -187,6 +190,8 @@ let rearmTimer: number | null = null;
 let injectTimer: number | null = null;
 let onClickExport: ((e: MouseEvent) => void) | null = null;
 let onSubmitExport: ((e: SubmitEvent) => void) | null = null;
+let onStorageChanged:
+  ((changes: Record<string, chrome.storage.StorageChange>, area: string) => void) | null = null;
 
 /** Masih di halaman list penerimaan? (bukan /detail, bukan route lain). */
 function isListPage(): boolean {
@@ -211,6 +216,14 @@ function cleanup(): void {
   if (onSubmitExport) {
     document.removeEventListener('submit', onSubmitExport, true);
     onSubmitExport = null;
+  }
+  if (onStorageChanged) {
+    try {
+      chrome.storage.onChanged.removeListener(onStorageChanged);
+    } catch {
+      /* ignore */
+    }
+    onStorageChanged = null;
   }
 }
 
@@ -390,6 +403,210 @@ function injectCustomButton(): void {
     e.stopPropagation();
     openRekapPage();
   });
+
+  injectSyncButton(extExportBtn);
+}
+
+async function getFarmasiOutboxStats(): Promise<{
+  pending: number;
+  failed: number;
+  total: number;
+}> {
+  try {
+    const all = (await chrome.storage.local.get(null)) as Record<string, unknown>;
+    let pending = 0;
+    let failed = 0;
+    for (const [k, v] of Object.entries(all)) {
+      if (!k.startsWith('morbis_outbox_farmasi-')) continue;
+      const e = v as { failed?: boolean; mark?: string } | null;
+      if (!e || typeof e !== 'object') continue;
+      if (e.failed) failed++;
+      else pending++;
+    }
+    return { pending, failed, total: pending + failed };
+  } catch {
+    return { pending: 0, failed: 0, total: 0 };
+  }
+}
+
+function setSyncStatus(text: string, busy = false): void {
+  const el = document.getElementById(SYNC_STATUS_ID);
+  if (!el) return;
+  el.textContent = text;
+  el.style.display = text ? 'inline-block' : 'none';
+  const btn = document.getElementById(SYNC_BTN_ID) as HTMLButtonElement | null;
+  if (btn) {
+    btn.disabled = busy;
+    btn.style.opacity = busy ? '0.7' : '';
+    btn.style.cursor = busy ? 'wait' : '';
+  }
+}
+
+async function refreshSyncBadge(): Promise<void> {
+  const s = await getFarmasiOutboxStats();
+  const el = document.getElementById(SYNC_STATUS_ID);
+  const btn = document.getElementById(SYNC_BTN_ID) as HTMLButtonElement | null;
+  if (btn) {
+    btn.title =
+      s.total > 0
+        ? `Sinkronkan ${s.pending} mark farmasi tertunda${s.failed ? `, ${s.failed} gagal` : ''} ke server`
+        : 'Tidak ada mark farmasi yang menunggu sinkron';
+  }
+  if (!el) return;
+  // jangan timpa status progress aktif
+  if (btn?.dataset.syncing === '1') return;
+  if (s.total > 0) {
+    setSyncStatus(`Belum sinkron: ${s.pending}${s.failed ? `, gagal: ${s.failed}` : ''}`);
+  } else {
+    setSyncStatus('Semua mark tersinkron');
+    window.setTimeout(() => {
+      const cur = document.getElementById(SYNC_BTN_ID) as HTMLButtonElement | null;
+      if (cur?.dataset.syncing !== '1') setSyncStatus('');
+    }, 2500);
+  }
+}
+
+async function runFarmasiSync(): Promise<void> {
+  const btn = document.getElementById(SYNC_BTN_ID) as HTMLButtonElement | null;
+  if (!btn || btn.dataset.syncing === '1') return;
+  btn.dataset.syncing = '1';
+  setSyncStatus('Menyiapkan sinkron...', true);
+  try {
+    const before = await getFarmasiOutboxStats();
+    const total = before.total;
+    if (total === 0) {
+      setSyncStatus('Semua mark sudah tersinkron');
+      return;
+    }
+    let sentTotal = 0;
+    let loops = 0;
+    const maxLoops = Math.max(10, Math.ceil(total / 10) + 5);
+    while (loops < maxLoops) {
+      loops++;
+      const stats = await getFarmasiOutboxStats();
+      const done = Math.max(0, total - stats.total);
+      const pct = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 100;
+      setSyncStatus(`Sinkron ${pct}% (${done}/${total})...`, true);
+      if (stats.total === 0) break;
+
+      const res = await new Promise<{
+        ok: boolean;
+        sent?: number;
+        failed?: number;
+        pending?: number;
+        locked?: boolean;
+        error?: string;
+      }>((resolve) => {
+        try {
+          chrome.runtime.sendMessage({ type: 'MARKS_FLUSH', mode: 'farmasi', limit: 20 }, (r) => {
+            const err = chrome.runtime.lastError;
+            if (err) resolve({ ok: false, error: err.message });
+            else
+              resolve(
+                (r as {
+                  ok: boolean;
+                  sent?: number;
+                  failed?: number;
+                  pending?: number;
+                  locked?: boolean;
+                  error?: string;
+                }) || { ok: false, error: 'no response' },
+              );
+          });
+        } catch (e) {
+          resolve({ ok: false, error: e instanceof Error ? e.message : 'send failed' });
+        }
+      });
+
+      if (!res.ok) {
+        setSyncStatus(`Gagal sinkron: ${res.error || 'error'}`, false);
+        return;
+      }
+      const sent = res.sent || 0;
+      const failed = res.failed || 0;
+      const pending = res.pending || 0;
+      sentTotal += sent;
+      // Flush lain sedang berjalan: tunggu sebentar lalu coba lagi.
+      if (res.locked) {
+        setSyncStatus(`Sinkron sedang berjalan di proses lain... (${done}/${total})`, true);
+        await new Promise((r2) => setTimeout(r2, 1200));
+        continue;
+      }
+      // Tidak ada progres (jaringan down / semua backoff) -> stop agar tidak loop panas.
+      if (sent === 0 && failed === 0 && pending > 0) {
+        const s = await getFarmasiOutboxStats();
+        setSyncStatus(
+          `Tertunda ${s.total} (menunggu jaringan/backoff). Terkirim: ${sentTotal}`,
+          false,
+        );
+        return;
+      }
+      // jeda kecil agar tidak membebani
+      await new Promise((r2) => setTimeout(r2, 350));
+    }
+    const after = await getFarmasiOutboxStats();
+    if (after.total === 0) setSyncStatus(`Selesai. Terkirim: ${sentTotal}`);
+    else
+      setSyncStatus(
+        `Sisa belum sinkron: ${after.total}. Terkirim: ${sentTotal}${after.failed ? `, gagal: ${after.failed}` : ''}`,
+      );
+  } finally {
+    if (btn) btn.dataset.syncing = '0';
+    const b = document.getElementById(SYNC_BTN_ID) as HTMLButtonElement | null;
+    if (b) {
+      b.disabled = false;
+      b.style.opacity = '';
+      b.style.cursor = '';
+    }
+    window.setTimeout(() => {
+      void refreshSyncBadge();
+    }, 1200);
+  }
+}
+
+function injectSyncButton(anchor: HTMLElement): void {
+  if (document.getElementById(SYNC_BTN_ID)) return;
+  const btn = document.createElement('button');
+  btn.id = SYNC_BTN_ID;
+  btn.type = 'button';
+  btn.className = anchor.className || 'btn btn-primary';
+  btn.style.display = 'inline-block';
+  btn.style.marginLeft = '6px';
+  const icon = document.createElement('i');
+  icon.className = 'fa fa-refresh';
+  btn.appendChild(icon);
+  btn.appendChild(document.createTextNode(' Sinkron Mark Farmasi'));
+  btn.title = 'Sinkronkan mark farmasi lokal ke server (bertahap)';
+
+  const status = document.createElement('span');
+  status.id = SYNC_STATUS_ID;
+  status.style.cssText =
+    'display:none;margin-left:8px;font-size:12px;color:#555;vertical-align:middle;';
+
+  anchor.parentNode?.insertBefore(btn, anchor.nextSibling);
+  btn.parentNode?.insertBefore(status, btn.nextSibling);
+
+  btn.addEventListener('click', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    void runFarmasiSync();
+  });
+
+  void refreshSyncBadge();
+  // update badge ringan saat storage berubah
+  try {
+    if (!onStorageChanged) {
+      onStorageChanged = (changes, area) => {
+        if (area !== 'local') return;
+        if (Object.keys(changes).some((k) => k.startsWith('morbis_outbox_farmasi-'))) {
+          void refreshSyncBadge();
+        }
+      };
+      chrome.storage.onChanged.addListener(onStorageChanged);
+    }
+  } catch {
+    /* ignore */
+  }
 }
 
 function init(): void {

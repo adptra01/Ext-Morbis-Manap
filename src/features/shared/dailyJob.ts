@@ -94,7 +94,8 @@ export async function checkVersion(now = Date.now()): Promise<UpdateState | null
 }
 
 export async function runDailyJob(now = Date.now()): Promise<DailyResult> {
-  const flushed = await flushMarkOutbox(now);
+  // Non-farmasi otomatis. Farmasi disinkronkan manual/bertahap agar tetap lokal-saja.
+  const flushed = await flushMarkOutbox(now, { onlyFarmasi: false });
   const prefetched = await prefetchMarks(now);
   const update = await checkVersion(now);
   try {

@@ -383,7 +383,7 @@ function requestFlush(): void {
   if (now - flushRequestedAt < 3000) return;
   flushRequestedAt = now;
   try {
-    const p = chrome.runtime.sendMessage({ type: 'MARKS_FLUSH' }) as unknown;
+    const p = chrome.runtime.sendMessage({ type: 'MARKS_FLUSH', mode: 'non-farmasi' }) as unknown;
     if (p && typeof (p as Promise<unknown>).catch === 'function') {
       (p as Promise<unknown>).catch(() => {});
     }

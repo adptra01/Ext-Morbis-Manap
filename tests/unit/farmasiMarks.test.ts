@@ -293,10 +293,11 @@ describe('farmasiMarks — status antrean kirim (enqueue)', () => {
   });
 
   it('title status: pending/failed berisi pesan, null kosong', () => {
-    expect(outboxStatusTitle('pending')).toContain('Menunggu terkirim');
+    expect(outboxStatusTitle('pending')).toContain('Belum disinkronkan');
     expect(outboxStatusTitle('failed')).toContain('Gagal');
-    expect(outboxStatusTitle('failed')).toContain('coba ulang');
+    expect(outboxStatusTitle('failed')).toContain('Sinkron');
     expect(outboxStatusTitle(null)).toBe('');
+    expect(outboxStatusTitle(null, true)).toContain('Sudah disinkronkan');
   });
 });
 

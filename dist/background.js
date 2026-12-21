@@ -453,8 +453,8 @@ var __morbis_bg = (() => {
       return removed;
     });
   }
-  async function countPending(area = defaultOutboxArea()) {
-    return (await listAll(area)).filter((e) => !e.failed).length;
+  async function countPending(area = defaultOutboxArea(), filter) {
+    return (await listAll(area)).filter((e) => !e.failed && (!filter || filter(e))).length;
   }
 
   // src/features/shared/markApi.ts
@@ -531,14 +531,23 @@ var __morbis_bg = (() => {
     const area = deps.area ?? defaultOutboxArea();
     const post = deps.post ?? postCentralStatus;
     const out = { sent: 0, failed: 0, pending: 0 };
+    const matchesMode = (e) => {
+      if (deps.onlyFarmasi === true) return isFarmasiMarkSlug(e.mark);
+      if (deps.onlyFarmasi === false) return !isFarmasiMarkSlug(e.mark);
+      return true;
+    };
     if (flushing) {
-      out.pending = await countPending(area).catch(() => 0);
+      out.pending = await countPending(area, matchesMode).catch(() => 0);
+      out.locked = true;
       return out;
     }
     flushing = true;
     try {
       await pruneExpiredFailed(now, area).catch(() => 0);
-      const due = await listDue(now, area);
+      let due = await listDue(now, area);
+      if (deps.onlyFarmasi === true) due = due.filter((e) => isFarmasiMarkSlug(e.mark));
+      else if (deps.onlyFarmasi === false) due = due.filter((e) => !isFarmasiMarkSlug(e.mark));
+      if (typeof deps.limit === "number" && deps.limit > 0) due = due.slice(0, deps.limit);
       let nextIndex = 0;
       const processOne = async (entry) => {
         const info = {
@@ -574,7 +583,7 @@ var __morbis_bg = (() => {
         }
       );
       await Promise.all(workers);
-      out.pending = await countPending(area);
+      out.pending = await countPending(area, matchesMode);
     } catch {
     } finally {
       flushing = false;
@@ -715,7 +724,7 @@ var __morbis_bg = (() => {
     return state;
   }
   async function runDailyJob(now = Date.now()) {
-    const flushed = await flushMarkOutbox(now);
+    const flushed = await flushMarkOutbox(now, { onlyFarmasi: false });
     const prefetched = await prefetchMarks(now);
     const update = await checkVersion(now);
     try {
@@ -1579,7 +1588,11 @@ var __morbis_bg = (() => {
         case "MARKS_FLUSH": {
           (async () => {
             try {
-              const result = await flushMarkOutbox();
+              const v = validated;
+              const mode = v.mode;
+              const onlyFarmasi = mode === "farmasi" ? true : mode === "non-farmasi" ? false : void 0;
+              const limit = typeof v.limit === "number" ? v.limit : void 0;
+              const result = await flushMarkOutbox(Date.now(), { onlyFarmasi, limit });
               sendResponse({ ok: true, ...result });
             } catch (e) {
               sendResponse({ ok: false, error: e instanceof Error ? e.message : String(e) });
@@ -1641,7 +1654,7 @@ var __morbis_bg = (() => {
   chrome.runtime.onInstalled.addListener(function() {
     createBaseAlarms();
     scheduleDailyAlarm();
-    void flushMarkOutbox().catch(() => {
+    void flushMarkOutbox(Date.now(), { onlyFarmasi: false }).catch(() => {
     });
     void maybeRunDailyCatchUp();
     log.log("Alarms registered (heartbeat, state-sync, daily 09:00)");
@@ -1649,15 +1662,19 @@ var __morbis_bg = (() => {
   chrome.runtime.onStartup.addListener(function() {
     createBaseAlarms();
     scheduleDailyAlarm();
-    void flushMarkOutbox().catch(() => {
+    void flushMarkOutbox(Date.now(), { onlyFarmasi: false }).catch(() => {
     });
     void maybeRunDailyCatchUp();
   });
   chrome.alarms.onAlarm.addListener(function(alarm) {
     if (alarm.name === "morbis-heartbeat") {
       log.log("Heartbeat: SW alive");
-      void flushMarkOutbox().catch(() => {
-      });
+      void (async () => {
+        await flushMarkOutbox(Date.now(), { onlyFarmasi: false }).catch(() => {
+        });
+        await flushMarkOutbox(Date.now(), { onlyFarmasi: true, limit: 10 }).catch(() => {
+        });
+      })();
     }
     if (alarm.name === "morbis-state-sync") {
       syncStateToSession().catch(function() {

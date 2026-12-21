@@ -41,6 +41,7 @@ var __morbis_feature = (() => {
     nextActiveSlug: () => nextActiveSlug,
     nextPopoverIndex: () => nextPopoverIndex,
     outboxStatusFromEntries: () => outboxStatusFromEntries,
+    outboxStatusLabel: () => outboxStatusLabel,
     outboxStatusTitle: () => outboxStatusTitle,
     parseCopyResepId: () => parseCopyResepId,
     parseSalinanResepId: () => parseSalinanResepId,
@@ -1149,11 +1150,18 @@ var __morbis_feature = (() => {
     if (now - entry.at >= PASIEN_INFO_CACHE_TTL_MS) return null;
     return { norm: entry.norm, nama: entry.nama };
   }
-  function outboxStatusTitle(status) {
-    if (status === "pending") return "Menunggu terkirim ke pusat (otomatis, tahan offline)";
-    if (status === "failed")
-      return "Gagal menyimpan ke antrean kirim \u2014 klik pilihan lagi untuk coba ulang";
+  function outboxStatusTitle(status, marked = false) {
+    if (status === "pending") {
+      return marked ? 'Belum disinkronkan \u2014 klik tombol "Sinkron Mark" untuk kirim ke server' : 'Belum disinkronkan (pembatalan mark) \u2014 klik tombol "Sinkron Mark" untuk kirim ke server';
+    }
+    if (status === "failed") return 'Gagal sinkron \u2014 klik tombol "Sinkron Mark" untuk coba ulang';
+    if (marked) return "Sudah disinkronkan";
     return "";
+  }
+  function outboxStatusLabel(status) {
+    if (status === "pending") return "Belum sinkron";
+    if (status === "failed") return "Gagal sinkron";
+    return "Sudah sinkron";
   }
   function isCopyResepPrintPage(pathname) {
     return pathname.includes("/all-cetak/resep/cetak-copy-resep");
@@ -1197,7 +1205,6 @@ var __morbis_feature = (() => {
   var centralTriedAt = 0;
   var CENTRAL_RETRY_MS = 15e3;
   var pasienCache = null;
-  var flushRequestedAt = 0;
   var outboxStatus = null;
   var outboxStatusResepId = null;
   var outboxFailedResepId = null;
@@ -1375,7 +1382,7 @@ var __morbis_feature = (() => {
     btn.setAttribute("aria-expanded", isPopoverOpen() ? "true" : "false");
     syncOutboxAttr(btn);
     const baseTitle = active ? `Ditandai ${FARMASI_LABELS[active]} \u2014 klik untuk mengganti/batalkan` : "Tandai farmasi: PRB / Iter 1x / Iter 2x / Umum / Pre-Op / Post Op / TEST";
-    const extraTitle = outboxStatusTitle(outboxStatus);
+    const extraTitle = outboxStatusTitle(outboxStatus, !!active);
     const title = extraTitle ? `${baseTitle} \u2014 ${extraTitle}` : baseTitle;
     if (btn.title !== title) btn.title = title;
   }
@@ -1539,20 +1546,7 @@ var __morbis_feature = (() => {
   function onWindowResize() {
     if (isPopoverOpen()) positionPopover();
   }
-  function requestFlush() {
-    const now = Date.now();
-    if (now - flushRequestedAt < 1e3) return;
-    flushRequestedAt = now;
-    try {
-      const p = chrome.runtime.sendMessage({ type: "MARKS_FLUSH" });
-      if (p && typeof p.catch === "function") {
-        p.catch(() => void 0);
-      }
-    } catch {
-    }
-  }
   function onWindowOnline() {
-    requestFlush();
     const resepId = resolveResepId();
     if (resepId) void refreshOutboxStatus(resepId);
   }
@@ -1685,7 +1679,6 @@ var __morbis_feature = (() => {
     paintAll();
     closePopover();
     const domInfo = safePasienFromDom();
-    const domComplete = !!(domInfo.norm || domInfo.nama);
     const payload = {
       norm: domInfo.norm || void 0,
       nama: domInfo.nama || void 0,
@@ -1719,7 +1712,6 @@ var __morbis_feature = (() => {
         paintAll();
       }
       if (!started || gen !== runGen) return;
-      if (domComplete || enqueueFailed) requestFlush();
       if (!enqueueFailed) await refreshOutboxStatus(resepId);
       if (!started || gen !== runGen) return;
       try {
@@ -1733,11 +1725,8 @@ var __morbis_feature = (() => {
           );
           if (!started || gen !== runGen) return;
           if (!enqueueFailed) await refreshOutboxStatus(resepId);
-          if (!started || gen !== runGen) return;
         }
       } catch {
-      } finally {
-        if (!domComplete && started && gen === runGen) requestFlush();
       }
     })();
   }
@@ -2531,7 +2520,6 @@ var __morbis_feature = (() => {
     outboxStatusResepId = null;
     outboxFailedResepId = null;
     outboxRefreshSeq += 1;
-    flushRequestedAt = 0;
     outboxUnsubscribe?.();
     outboxUnsubscribe = null;
     detachScrollListener();

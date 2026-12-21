@@ -568,8 +568,11 @@ export async function pendingIds(
   return set;
 }
 
-export async function countPending(area: OutboxArea = defaultOutboxArea()): Promise<number> {
-  return (await listAll(area)).filter((e) => !e.failed).length;
+export async function countPending(
+  area: OutboxArea = defaultOutboxArea(),
+  filter?: (e: MarkOutboxEntry) => boolean,
+): Promise<number> {
+  return (await listAll(area)).filter((e) => !e.failed && (!filter || filter(e))).length;
 }
 
 /** Dengar perubahan antrean (chrome.storage.onChanged). Kembalikan unsubscribe. */

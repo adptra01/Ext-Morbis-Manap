@@ -33,9 +33,16 @@ Fitur Mark Farmasi menempelkan **satu** penanda pada resep di halaman detail/edi
 
 - Engine fitur: `src/features/farmasiMarks.ts` (mount dropdown, state per resep, refresh pusat, badge, drop cetak).
 - Kontrak API & konstanta bersama: `src/features/shared/farmasiMarkApi.ts` (slug/label, path, `fetchFarmasiMarkBatch`, `fetchFarmasiMarkMapForIds`, `farmasiMarkToggleRequest`).
-- Penyimpanan lokal: `src/features/shared/markStorage.ts` (`localStorage` halaman, key `morbis_mark_{slug}_markers` + tombstone unmark `morbis_mark_{slug}_unmarks`) — dibagi dengan mark M-KLAIM.
-- Antrean tulis tahan-offline: `src/features/shared/markOutbox.ts` + pengirim SW `src/features/shared/markOutboxFlush.ts` (memilih endpoint dari slug: `farmasi-*` → `/api/farmasi/mark/*`, sisanya casemix).
+- Penyimpanan lokal mark (tampilan halaman MORBIS): `src/features/shared/markStorage.ts` (`localStorage` halaman, key `morbis_mark_{slug}_markers` + tombstone unmark `morbis_mark_{slug}_unmarks`) — dibagi dengan mark M-KLAIM.
+- Antrean sinkron tahan-offline (extension-owned, lintas origin): `src/features/shared/markOutbox.ts` + pengirim SW `src/features/shared/markOutboxFlush.ts` (memilih endpoint dari slug: `farmasi-*` → `/api/farmasi/mark/*`, sisanya casemix).
+- Tombol sinkron manual: `src/features/penerimaanExport.ts` (halaman penerimaan MORBIS) dan `src/features/farmasiMarkSyncPage.ts` (halaman rekap reports `/rs/penerimaan-resep-antrian`).
 - Label cetak: `src/features/shared/farmasiPrintMark.ts` (`resolveFarmasiMarkLabel`, `resolveFarmasiMarkLabelForPrint`, `installFarmasiMarkPrintBadge`, `farmasiMarkPrintHtml`).
+
+**Mode penyimpanan (farmasi, lokal-saja):**
+
+- Klik mark **tidak** langsung mengirim ke server. Mark disimpan ke localStorage halaman + masuk antrean `chrome.storage.local` (outbox) dengan status **Belum disinkronkan**.
+- Pengiriman ke server hanya saat user menekan **Sinkron Mark Farmasi** (manual, bertahap dengan progress) atau lewat sinkron latar belakang bertahap (alarm SW, batch kecil) untuk mark lama yang belum tersinkron.
+- Auto-flush saat klik/online **dinonaktifkan untuk farmasi**; mark non-farmasi (M-KLAIM) tetap memakai alur auto-flush seperti sebelumnya.
 
 ## Panduan Penggunaan Langkah demi Langkah
 
@@ -43,7 +50,7 @@ Fitur Mark Farmasi menempelkan **satu** penanda pada resep di halaman detail/edi
 2. Di section **Antrian Farmasi** (atau fieldset "Mark Farmasi" buatan ekstensi bila section itu tidak ada) klik tombol **"Tandai Farmasi ▾"**.
 3. Popover berisi 7 opsi: **PRB**, **Iter 1x**, **Iter 2x**, **Umum**, **Pre-Op**, **Post Op**, **TEST**. Pilih satu → tombol berubah menjadi label pilihan dan badge merah muncul sebagai anak pertama bar nomor antrian.
 4. Klik opsi yang sedang aktif (atau buka dropdown lalu klik lagi) untuk **membatalkan** mark.
-5. Selama mark belum ter-ACK pusat, tombol/badge menampilkan cincin berputar (`data-ext-farmasi-outbox="pending"`, `aria-busy="true"`); badge merah putus-putus tebal = gagal masuk antrean, klik opsi lagi untuk coba ulang. Cincin hilang otomatis begitu service worker meng-ACK entry outbox.
+5. Mark yang belum disinkronkan menampilkan cincin berputar (`data-ext-farmasi-outbox="pending"`, `aria-busy="true"`) dan status **Belum disinkronkan**. Klik tombol **Sinkron Mark Farmasi** (sebelah tombol Export resep sudah diterima di `/inventory/resep/penerimaan`, atau tombol sinkron di `/rs/penerimaan-resep-antrian`) untuk mengirim bertahap ke server. Cincin hilang setelah server meng-ACK (sudah sinkron). Gagal = merah putus-putus, coba sinkron ulang.
 
 ## Analisis Kode
 
@@ -63,7 +70,7 @@ Fitur Mark Farmasi menempelkan **satu** penanda pada resep di halaman detail/edi
 
 - Hitung kehadiran efektif (lokal + pusat + tombstone, `resolveMark`), tentukan status berikutnya (`toggleExclusivePresence` → `nextActiveSlug`).
 - **Lokal dulu (sinkron):** `setMark` untuk yang dipilih + `clearUnmark`; `removeMark` untuk slug lain yang sebelumnya aktif. Lalu `paintAll()` dan `closePopover()`.
-- **Antrekan segera dari DOM:** `enqueue(slug, resepId, marked, payload)` langsung memakai `norm`/`nama`/`user` yang sudah terbaca di DOM — tanpa menunggu envelope pasien. `fetchPasienInfo` menyusul di latar (timeout 5 dtk) dan identitasnya ditulis lewat `updateInfo` tanpa mengubah intent/`tries`; bila DOM kosong, flush ditunda sampai info selesai agar baris baru tidak lahir dengan identitas kosong permanen.
+- **Antrekan lokal (tanpa kirim langsung):** `enqueue(slug, resepId, marked, payload)` menyimpan intent ke outbox `chrome.storage.local` (lintas origin). `fetchPasienInfo` menyusul di latar (timeout 5 dtk) dan identitasnya ditulis lewat `updateInfo` tanpa mengubah intent/`tries`. Tidak ada `requestFlush()` otomatis saat klik.
 - **Status dari isi outbox:** `readEntry` per slug menentukan `pending` (entry masih ada, belum di-ACK SW) / `failed` / `null`; `outboxFailedResepId` menjaga failed enqueue tetap tampil sampai enqueue berikutnya sukses, dan `outboxStatusResepId` mencegah status resep lama menempel setelah navigasi SPA. UI diperbarui lewat `subscribeOutbox`, event `online`, dan refresh ber-sequence.
 
 **`refreshCentral(resepId)` / `applyCentralForResep(...)`**
@@ -76,7 +83,10 @@ Fitur Mark Farmasi menempelkan **satu** penanda pada resep di halaman detail/edi
 Klik opsi popover
   → choose(): markStorage berubah (localStorage) + badge/tombol langsung berubah
   → markOutbox.enqueue(slug, resep_id, marked, info)     [chrome.storage.local, prefix morbis_outbox_]
-  → requestFlush() → service worker: flushMarkOutbox()
+  → (TIDAK auto-flush) status = Belum disinkronkan
+
+Tombol "Sinkron Mark Farmasi" / background batch kecil
+  → MARKS_FLUSH (mode farmasi, limit bertahap) → service worker: flushMarkOutbox()
       → isFarmasiMarkSlug(entry.mark) ? farmasiMarkToggleRequest(...) : markToggleRequest(...)
       → POST /api/farmasi/mark/{slug}/toggle  (farmasi-*)
         → 2xx        : ACK — entry dibuang (hanya bila intent belum berubah)
@@ -85,7 +95,7 @@ Klik opsi popover
 ```
 
 - Satu key antrean per `(slug, resep_id)`; intent terbaru menang, ACK kondisional (`ackIfUnchanged`).
-- Pemicu flush: pesan `MARKS_FLUSH` dari halaman (debounce 1 detik), event `online`, alarm heartbeat 1 menit, `onInstalled`/`onStartup`, dan langkah pertama daily job 09:00 (`src/background.ts`, `markOutboxFlush.ts`).
+- Pemicu flush farmasi: tombol **Sinkron Mark Farmasi** (manual, batch/progress) dan sinkron latar belakang bertahap alarm heartbeat (batch kecil, limit 10) untuk mark lama. Tidak dipicu otomatis saat klik/online. Non-farmasi tetap auto-flush seperti sebelumnya (`src/background.ts`, `markOutboxFlush.ts`).
 - Body toggle: `resep_id`, `marked`, `norm`, `nama`, `user` (`farmasiMarkToggleRequest`).
 
 ### Alur Baca (kontrak offline `null`)

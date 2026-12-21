@@ -102,6 +102,7 @@ async function compileFeatureFiles() {
     'visiteKonsul.ts',
     'cpptReader.ts',
     'farmasiMarks.ts',
+    'farmasiMarkSyncPage.ts',
     'fetchWatchdog.ts',
     'fontInterGlobal.ts',
   ];

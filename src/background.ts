@@ -1038,12 +1038,15 @@ chrome.runtime.onMessage.addListener(
       }
 
       case 'MARKS_FLUSH': {
-        // Konten minta antrean mark dikirim sekarang (setelah klik). SW juga
-        // mengirim sendiri lewat alarm 1 menit + startup, jadi ini optimasi
-        // latensi — bukan satu-satunya jalur.
+        // mode: 'farmasi' (manual sinkron farmasi), 'non-farmasi' (m-klaim/legacy non-farmasi), atau undefined (legacy=all).
         (async () => {
           try {
-            const result = await flushMarkOutbox();
+            const v = validated as unknown as { mode?: string; limit?: number };
+            const mode = v.mode;
+            const onlyFarmasi =
+              mode === 'farmasi' ? true : mode === 'non-farmasi' ? false : undefined;
+            const limit = typeof v.limit === 'number' ? v.limit : undefined;
+            const result = await flushMarkOutbox(Date.now(), { onlyFarmasi, limit });
             sendResponse({ ok: true, ...result });
           } catch (e) {
             sendResponse({ ok: false, error: e instanceof Error ? e.message : String(e) });
@@ -1120,8 +1123,8 @@ async function ensureAlarms(): Promise<void> {
 chrome.runtime.onInstalled.addListener(function () {
   createBaseAlarms();
   scheduleDailyAlarm();
-  // Kirim antrean sisa (mis. tab ditutup sebelum respons server).
-  void flushMarkOutbox().catch(() => {});
+  // Kirim antrean non-farmasi (m-klaim) sisa. Farmasi lokal-saja: menunggu tombol Sinkron.
+  void flushMarkOutbox(Date.now(), { onlyFarmasi: false }).catch(() => {});
   void maybeRunDailyCatchUp();
   log.log('Alarms registered (heartbeat, state-sync, daily 09:00)');
 });
@@ -1129,15 +1132,19 @@ chrome.runtime.onInstalled.addListener(function () {
 chrome.runtime.onStartup.addListener(function () {
   createBaseAlarms();
   scheduleDailyAlarm();
-  void flushMarkOutbox().catch(() => {});
+  void flushMarkOutbox(Date.now(), { onlyFarmasi: false }).catch(() => {});
   void maybeRunDailyCatchUp();
 });
 
 chrome.alarms.onAlarm.addListener(function (alarm) {
   if (alarm.name === 'morbis-heartbeat') {
     log.log('Heartbeat: SW alive');
-    // Retry antrean mark tiap menit (backoff per-entry dihormati).
-    void flushMarkOutbox().catch(() => {});
+    // Non-farmasi tetap retry otomatis. Farmasi: batch kecil bertahap di latar.
+    // Jalankan berurutan agar lock `flushing` tidak membuat batch farmasi kelaparan.
+    void (async () => {
+      await flushMarkOutbox(Date.now(), { onlyFarmasi: false }).catch(() => {});
+      await flushMarkOutbox(Date.now(), { onlyFarmasi: true, limit: 10 }).catch(() => {});
+    })();
   }
   if (alarm.name === 'morbis-state-sync') {
     syncStateToSession().catch(function () {});

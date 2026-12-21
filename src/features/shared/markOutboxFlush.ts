@@ -32,11 +32,17 @@ export interface FlushResult {
   sent: number;
   failed: number;
   pending: number;
+  /** true bila dilewati karena flush lain sedang berjalan. */
+  locked?: boolean;
 }
 
 export interface FlushDeps {
   area?: OutboxArea;
   post?: (path: string, body: Record<string, unknown>) => Promise<number | null>;
+  /** true = hanya slug farmasi-*; false = kecuali farmasi-*; undefined = semua. */
+  onlyFarmasi?: boolean;
+  /** Batas entry per putaran (sinkron bertahap). */
+  limit?: number;
 }
 
 let flushing = false;
@@ -51,9 +57,15 @@ export async function flushMarkOutbox(
   const area = deps.area ?? defaultOutboxArea();
   const post = deps.post ?? postCentralStatus;
   const out: FlushResult = { sent: 0, failed: 0, pending: 0 };
+  const matchesMode = (e: MarkOutboxEntry): boolean => {
+    if (deps.onlyFarmasi === true) return isFarmasiMarkSlug(e.mark);
+    if (deps.onlyFarmasi === false) return !isFarmasiMarkSlug(e.mark);
+    return true;
+  };
   // Pengaman: dua pemicu bersamaan (alarm + pesan tab) tidak menggandakan POST.
   if (flushing) {
-    out.pending = await countPending(area).catch(() => 0);
+    out.pending = await countPending(area, matchesMode).catch(() => 0);
+    out.locked = true;
     return out;
   }
   flushing = true;
@@ -61,7 +73,10 @@ export async function flushMarkOutbox(
     // Housekeeping: entry failed yang sudah terlalu tua dibuang diam-diam
     // (pending tidak disentuh). Gagal di sini tidak boleh menggagalkan flush.
     await pruneExpiredFailed(now, area).catch(() => 0);
-    const due = await listDue(now, area);
+    let due = await listDue(now, area);
+    if (deps.onlyFarmasi === true) due = due.filter((e) => isFarmasiMarkSlug(e.mark));
+    else if (deps.onlyFarmasi === false) due = due.filter((e) => !isFarmasiMarkSlug(e.mark));
+    if (typeof deps.limit === 'number' && deps.limit > 0) due = due.slice(0, deps.limit);
     let nextIndex = 0;
     // Anti-starvation: TIDAK ada penghentian putaran pada kegagalan apa pun
     // (termasuk jaringan/null) — semua entry due snapshot ini dicoba.
@@ -114,7 +129,7 @@ export async function flushMarkOutbox(
       },
     );
     await Promise.all(workers);
-    out.pending = await countPending(area);
+    out.pending = await countPending(area, matchesMode);
   } catch {
     /* storage/jaringan error — entry tetap tersimpan, dicoba lagi nanti */
   } finally {

@@ -4266,7 +4266,7 @@ body.ext-detail-marks button.ext-preop-btn.ext-preop-large { display:none !impor
     if (now - flushRequestedAt < 3e3) return;
     flushRequestedAt = now;
     try {
-      const p = chrome.runtime.sendMessage({ type: "MARKS_FLUSH" });
+      const p = chrome.runtime.sendMessage({ type: "MARKS_FLUSH", mode: "non-farmasi" });
       if (p && typeof p.catch === "function") {
         p.catch(() => {
         });

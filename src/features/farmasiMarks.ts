@@ -298,11 +298,22 @@ export function cachedPasienInfo(
 }
 
 /** Keterangan status antrean untuk title tombol (kosong bila tak ada status). */
-export function outboxStatusTitle(status: FarmasiOutboxStatus | null): string {
-  if (status === 'pending') return 'Menunggu terkirim ke pusat (otomatis, tahan offline)';
-  if (status === 'failed')
-    return 'Gagal menyimpan ke antrean kirim — klik pilihan lagi untuk coba ulang';
+export function outboxStatusTitle(status: FarmasiOutboxStatus | null, marked = false): string {
+  if (status === 'pending') {
+    return marked
+      ? 'Belum disinkronkan — klik tombol "Sinkron Mark" untuk kirim ke server'
+      : 'Belum disinkronkan (pembatalan mark) — klik tombol "Sinkron Mark" untuk kirim ke server';
+  }
+  if (status === 'failed') return 'Gagal sinkron — klik tombol "Sinkron Mark" untuk coba ulang';
+  if (marked) return 'Sudah disinkronkan';
   return '';
+}
+
+/** Label status singkat untuk badge/indikator. */
+export function outboxStatusLabel(status: FarmasiOutboxStatus | null): string {
+  if (status === 'pending') return 'Belum sinkron';
+  if (status === 'failed') return 'Gagal sinkron';
+  return 'Sudah sinkron';
 }
 
 /** Halaman cetak copy resep MORBIS (jalur cetak native, bukan generate Ext). */
@@ -364,7 +375,6 @@ let centralTriedAt = 0;
 /** Jeda antar-percobaan pusat yang gagal (offline): jangan spam fetch. */
 const CENTRAL_RETRY_MS = 15000;
 let pasienCache: PasienInfoCacheEntry | null = null;
-let flushRequestedAt = 0;
 /** Status antrean terakhir yang diketahui, diturunkan dari ISI outbox:
  *  pending selama entry masih ada (belum di-ACK SW), failed bila ada entry
  *  failed, null bila antrean untuk resep ini kosong. Di-paint ulang oleh
@@ -579,7 +589,7 @@ function paintButton(active: FarmasiSlug | null): void {
   const baseTitle = active
     ? `Ditandai ${FARMASI_LABELS[active]} — klik untuk mengganti/batalkan`
     : 'Tandai farmasi: PRB / Iter 1x / Iter 2x / Umum / Pre-Op / Post Op / TEST';
-  const extraTitle = outboxStatusTitle(outboxStatus);
+  const extraTitle = outboxStatusTitle(outboxStatus, !!active);
   const title = extraTitle ? `${baseTitle} — ${extraTitle}` : baseTitle;
   if (btn.title !== title) btn.title = title;
 }
@@ -793,24 +803,9 @@ function onWindowResize(): void {
   if (isPopoverOpen()) positionPopover();
 }
 
-/** Minta service worker mengirim antrean sekarang (debounce 1 dtk, pola mKlaimMarks). */
-function requestFlush(): void {
-  const now = Date.now();
-  if (now - flushRequestedAt < 1000) return;
-  flushRequestedAt = now;
-  try {
-    const p = chrome.runtime.sendMessage({ type: 'MARKS_FLUSH' }) as unknown;
-    if (p && typeof (p as Promise<unknown>).catch === 'function') {
-      (p as Promise<unknown>).catch(() => undefined);
-    }
-  } catch {
-    /* SW tidak siap — alarm 1 menit tetap mengirim */
-  }
-}
-
-/** Jaringan kembali online: kirim antrean + tegaskan status dari isi outbox. */
+/** Jaringan kembali online: cukup tegaskan status dari isi outbox.
+ *  JANGAN auto-flush farmasi — sinkron hanya lewat tombol/manual/background bertahap. */
 function onWindowOnline(): void {
-  requestFlush();
   const resepId = resolveResepId();
   if (resepId) void refreshOutboxStatus(resepId);
 }
@@ -993,7 +988,6 @@ function choose(clicked: FarmasiSlug): void {
   // 2) Antrekan SEGERA dari data yang sudah ada di DOM — tanpa menunggu
   //    envelope pasien. Info pasien menyusul di latar lewat updateInfo.
   const domInfo = safePasienFromDom();
-  const domComplete = !!(domInfo.norm || domInfo.nama);
   const payload = {
     norm: domInfo.norm || undefined,
     nama: domInfo.nama || undefined,
@@ -1032,12 +1026,9 @@ function choose(clicked: FarmasiSlug): void {
 
     if (!started || gen !== runGen) return;
 
-    // Flush bertiming: DOM lengkap → kirim sekarang tanpa menunggu jaringan.
-    // DOM kosong → tunda sampai info pasien datang, supaya row BARU di pusat
-    // tidak lahir dengan norm/nama null permanen (updateInfo setelah ACK = false).
-    if (domComplete || enqueueFailed) requestFlush();
-    // Status jujur dari isi outbox: entry masih ada = pending sampai SW meng-ACK.
-    // Bila enqueue sendiri gagal, failed di atas jangan langsung ditimpa bacaan kosong.
+    // Lokal-saja: JANGAN flush otomatis saat klik. Data tetap di outbox
+    // (chrome.storage.local, tahan browser/PC mati) sampai user menekan
+    // tombol "Sinkron Mark" atau sinkron latar belakang bertahap.
     if (!enqueueFailed) await refreshOutboxStatus(resepId);
     if (!started || gen !== runGen) return;
 
@@ -1053,13 +1044,9 @@ function choose(clicked: FarmasiSlug): void {
         );
         if (!started || gen !== runGen) return;
         if (!enqueueFailed) await refreshOutboxStatus(resepId);
-        if (!started || gen !== runGen) return;
       }
     } catch {
       /* info pasien opsional — antrean sudah tersimpan */
-    } finally {
-      // DOM kosong: flush SEKALI setelah info selesai (sukses maupun gagal).
-      if (!domComplete && started && gen === runGen) requestFlush();
     }
   })();
 }
@@ -2261,7 +2248,6 @@ function stop(): void {
   outboxStatusResepId = null;
   outboxFailedResepId = null;
   outboxRefreshSeq += 1;
-  flushRequestedAt = 0;
   outboxUnsubscribe?.();
   outboxUnsubscribe = null;
   detachScrollListener();
