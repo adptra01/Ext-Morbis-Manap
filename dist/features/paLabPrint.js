@@ -214,6 +214,7 @@ var __morbis_feature = (() => {
     if (!m) return null;
     const rest = t.slice(m[0].length).trim();
     if (rest === "") return null;
+    if (/^[A-Z][.)]$/.test(m[1]) && /^[a-z]/.test(rest)) return null;
     return [m[1], rest];
   }
   var DASH_MARKER_RE = /^[-•–—*](?:\s|$)/;
@@ -225,7 +226,7 @@ var __morbis_feature = (() => {
       (min, entry) => Math.min(min, entry.leading),
       Number.POSITIVE_INFINITY
     );
-    const base2 = Number.isFinite(minLeading) && minLeading >= 4 ? minLeading : 0;
+    const base2 = Number.isFinite(minLeading) && minLeading > 0 ? minLeading : 0;
     const firstIsQuote = entries.length > 0 && /^>/.test(entries[0].cleaned);
     return entries.map(({ leading, cleaned }, idx) => {
       const effectiveLeading = idx === 0 && !firstIsQuote ? 0 : Math.max(0, leading - base2);
@@ -237,6 +238,10 @@ var __morbis_feature = (() => {
     let combined = false;
     return items.map((it, i2) => {
       if (para.includes(i2)) combined = false;
+      if (/^\s*>/.test(it)) {
+        combined = false;
+        return it;
+      }
       const { trimmed: rawTrimmed } = parseIndentedListLine(it);
       const trimmed = rawTrimmed.trimStart();
       if (!trimmed.trim()) {
@@ -24720,7 +24725,7 @@ ${prefix}
             curKey = "catatan";
             buckets[curKey] ?? (buckets[curKey] = document.createElement("div"));
             const clone = node.cloneNode(true);
-            stripLeadingSectionLabel(clone, /^\s*\*?catatan\s*:\*?\s*/i);
+            stripLeadingSectionLabel(clone, /^\s*\*{0,2}\s*catatan\s*:?\s*\*{0,2}\s*:?\s*/i);
             if ((clone.textContent || "").trim() || clone instanceof Element && !!clone.querySelector("img, br")) {
               buckets[curKey].appendChild(clone);
             }
@@ -24730,7 +24735,7 @@ ${prefix}
             curKey = "saran";
             buckets[curKey] ?? (buckets[curKey] = document.createElement("div"));
             const clone = node.cloneNode(true);
-            stripLeadingSectionLabel(clone, /^\s*\*?saran\s*:\*?\s*/i);
+            stripLeadingSectionLabel(clone, /^\s*\*{0,2}\s*saran\s*:?\s*\*{0,2}\s*:?\s*/i);
             if ((clone.textContent || "").trim() || clone instanceof Element && !!clone.querySelector("img, br")) {
               buckets[curKey].appendChild(clone);
             }
@@ -24848,7 +24853,10 @@ ${prefix}
           while (paraIdx.length && paraIdx[0] <= 0) paraIdx.shift();
         }
         if (shouldRestoreInitialRomanMarker(finalItems)) {
-          finalItems[0] = "I. " + finalItems[0];
+          const firstTrim = finalItems[0].trimStart();
+          if (!/^\*{0,2}\s*(?:catatan|saran|icd[\s-]*[o0])\b/i.test(firstTrim) && !/^>/.test(firstTrim)) {
+            finalItems[0] = "I. " + finalItems[0];
+          }
         }
         const ntSec = normTitle(title);
         let rawHtml;
@@ -24887,8 +24895,8 @@ ${prefix}
           });
         }
       });
-      const MARK_CATATAN = /^\*?catatan\s*:?\*?/i;
-      const MARK_SARAN = /^\*?saran\s*:?\*?/i;
+      const MARK_CATATAN = /^\*{0,2}\s*catatan\s*:?\s*\*{0,2}\s*:?/i;
+      const MARK_SARAN = /^\*{0,2}\s*saran\s*:?\s*\*{0,2}\s*:?/i;
       const MARK_ICDO = /^\*{0,2}\s*icd[\s-]*[o0]\b\s*\*{0,2}\s*:?/i;
       const splitSections = [];
       for (const s of sections) {
@@ -25202,9 +25210,9 @@ ${prefix}
       const sideLabel = (t) => isSaran(t) ? "Saran:" : "Catatan:";
       const stripSideLabel = (it) => it.trimStart().replace(/^(catatan|saran)\s*:?\s*/i, "").trim();
       const parseSideItem = (it) => {
-        const cleanedRaw = stripSideLabel(it);
-        const parsedLine = parseIndentedListLine(cleanedRaw);
-        const cleaned = parsedLine.trimmed;
+        const parsedLine = parseIndentedListLine(it);
+        const cleanedRaw = stripSideLabel(parsedLine.trimmed);
+        const cleaned = cleanedRaw;
         const mk = splitListMarker(cleaned);
         if (mk) {
           const level = mk[0] === "---" ? 2 : mk[0] === "--" ? 1 : parsedLine.indentLevel;
@@ -25260,10 +25268,46 @@ ${prefix}
             const start = parseInt(listEl.getAttribute("start") || "1", 10) || 1;
             const n = start + idx;
             const t = listEl.getAttribute("type") || (listEl.classList.contains("rich-roman") ? "I" : "1");
-            if (t === "I") return `${n}.`;
-            if (t === "i") return `${n}.`.toLowerCase();
-            if (t === "A") return `${n}.`.toUpperCase();
-            if (t === "a") return `${n}.`;
+            const toRoman3 = (v) => {
+              const map2 = [
+                [1e3, "M"],
+                [900, "CM"],
+                [500, "D"],
+                [400, "CD"],
+                [100, "C"],
+                [90, "XC"],
+                [50, "L"],
+                [40, "XL"],
+                [10, "X"],
+                [9, "IX"],
+                [5, "V"],
+                [4, "IV"],
+                [1, "I"]
+              ];
+              let out = "";
+              let rem = v;
+              for (const [num2, sym] of map2) {
+                while (rem >= num2) {
+                  out += sym;
+                  rem -= num2;
+                }
+              }
+              return out || "I";
+            };
+            const toAlpha = (v) => {
+              let out = "";
+              let rem = Math.max(1, v);
+              while (rem > 0) {
+                rem--;
+                out = String.fromCharCode(65 + rem % 26) + out;
+                rem = Math.floor(rem / 26);
+              }
+              return out;
+            };
+            if (t === "I") return `${toRoman3(n)}.`;
+            if (t === "i") return `${toRoman3(n).toLowerCase()}.`;
+            if (t === "A") return `${toAlpha(n)}.`;
+            if (t === "a") return `${toAlpha(n).toLowerCase()}.`;
             return `${n}.`;
           };
           const convertList = (listEl) => {
@@ -25328,9 +25372,10 @@ ${prefix}
           const isKesimpulan = normTitle(s.title) === "kesimpulan";
           const isIcdo = normTitle(s.title) === "icdo";
           const boldAll = isIcdo || isKesimpulan;
-          const hasRomanSibling = s.items.some(
-            (sibling) => /^[IVXLC]+\.\s+/i.test(parseIndentedListLine(sibling).trimmed)
-          );
+          const hasRomanSibling = s.items.some((sibling) => {
+            const mk = splitListMarker(parseIndentedListLine(sibling).trimmed);
+            return !!mk && /^\(?[IVXLC]+[.)]$/i.test(mk[0]);
+          });
           const fs = isKesimpulan ? r.kesimpulan.fs : r.isi.fs;
           const lh = isKesimpulan ? r.kesimpulan.lh : r.isi.lh;
           if (s.rawHtml !== void 0) {
@@ -25340,6 +25385,7 @@ ${prefix}
           let prevMarginPt = null;
           s.items.forEach((it, i2) => {
             if (s.para.includes(i2)) prevMarginPt = null;
+            if (/^\s*>/.test(it)) prevMarginPt = null;
             const parsed = parseIndentedListLine(it);
             const itemText = parsed.trimmed;
             const mk = splitListMarker(itemText);
@@ -25347,7 +25393,7 @@ ${prefix}
             const isDoubleDash = mk?.[0] === "--";
             const isSingleDash = mk !== null && /^[-•–—*]$/.test(mk[0]);
             const isSubDash = hasRomanSibling && isSingleDash && !isDoubleDash && !isTripleDash && parsed.indentLevel <= 1;
-            const effectiveIndent = isTripleDash ? hasRomanSibling ? 3 : 2 : isDoubleDash ? hasRomanSibling ? 2 : 1 : isSubDash ? 1 : parsed.indentLevel;
+            const effectiveIndent = s.bare || isIcdo ? 0 : isTripleDash ? hasRomanSibling ? 3 : 2 : isDoubleDash ? hasRomanSibling ? 2 : 1 : isSubDash ? 1 : parsed.indentLevel;
             const hasNumberedSibling = s.items.some((sibling) => {
               const siblingParsed = parseIndentedListLine(sibling);
               return /^[\dIVXLCa-z]+[.)]\s+/i.test(siblingParsed.trimmed);
@@ -25358,7 +25404,7 @@ ${prefix}
             const displayText = isNestedDash ? "- " + (mk?.[1] ?? itemText) : itemText;
             const plain = dashOnly ? stripSideLabel(itemText).replace(/^[-•–—*]+\s*/, "").trim() || mk[1] : displayText;
             const body = boldAll ? "<b>" + applyInlineMarkdown(esc(plain)) + "</b>" : fmtItem(plain);
-            const isIntro = !mk && (/:\s*$/.test(itemText) && i2 + 1 < s.items.length && !!splitListMarker(s.items[i2 + 1]) && s.para.includes(i2 + 1) || isPara && effectiveIndent === 0);
+            const isIntro = !mk && (/:\s*$/.test(itemText) && i2 + 1 < s.items.length && !!splitListMarker(parseIndentedListLine(s.items[i2 + 1]).trimmed) && s.para.includes(i2 + 1) || isPara && effectiveIndent === 0);
             const markerWidthEm = (marker) => {
               const wr = {
                 I: 0.278,
@@ -25433,9 +25479,10 @@ ${prefix}
         const isKesimpulan = normTitle(s.title) === "kesimpulan";
         const isIcdo = normTitle(s.title) === "icdo";
         const boldAll = isIcdo || isKesimpulan;
-        const hasRomanSibling = s.items.some(
-          (sibling) => /^[IVXLC]+\.\s+/i.test(parseIndentedListLine(sibling).trimmed)
-        );
+        const hasRomanSibling = s.items.some((sibling) => {
+          const mk = splitListMarker(parseIndentedListLine(sibling).trimmed);
+          return !!mk && /^\(?[IVXLC]+[.)]$/i.test(mk[0]);
+        });
         let prevTextCol = null;
         let isi;
         if (s.rawHtml !== void 0 && !s.bare) {
@@ -25443,6 +25490,7 @@ ${prefix}
         } else {
           isi = '<div class="' + (s.bare ? "section-isi section-isi-bare" : "section-isi") + (isKesimpulan ? " section-kesimpulan" : "") + (isIcdo && !s.bare ? " section-icdo" : "") + '">' + s.items.map((it, i2) => {
             if (s.para.includes(i2)) prevTextCol = null;
+            if (/^\s*>/.test(it)) prevTextCol = null;
             const paraCls = s.para.includes(i2) ? " item-para" : "";
             const parsed = parseIndentedListLine(it);
             const itemText = parsed.trimmed;
@@ -25453,7 +25501,7 @@ ${prefix}
             const isSubDash = hasRomanSibling && isSingleDash && !isDoubleDash && !isTripleDash && parsed.indentLevel <= 1;
             const effectiveIndent = s.bare || isIcdo ? 0 : isTripleDash ? hasRomanSibling ? 3 : 2 : isDoubleDash ? hasRomanSibling ? 2 : 1 : isSubDash ? 1 : parsed.indentLevel;
             const indentStyle = effectiveIndent > 0 ? ` style="margin-left:${effectiveIndent * 2.8}ch;"` : "";
-            const isIntro = !mk && (/:\s*$/.test(itemText) && i2 + 1 < s.items.length && !!splitListMarker(s.items[i2 + 1]) && s.para.includes(i2 + 1) || !!paraCls && effectiveIndent === 0);
+            const isIntro = !mk && (/:\s*$/.test(itemText) && i2 + 1 < s.items.length && !!splitListMarker(parseIndentedListLine(s.items[i2 + 1]).trimmed) && s.para.includes(i2 + 1) || !!paraCls && effectiveIndent === 0);
             const hasNumberedSibling = s.items.some((sibling) => {
               const siblingParsed = parseIndentedListLine(sibling);
               return /^[\dIVXLCa-z]+[.)]\s+/i.test(siblingParsed.trimmed);
@@ -25471,7 +25519,8 @@ ${prefix}
               return '<div class="item-list has-marker' + (isSubDash ? " sub-dash" : "") + (inlineDash ? " inline-dash" : "") + paraCls + '"' + indentStyle + '><span class="item-marker">' + (boldAll ? "<strong>" + esc(displayMarker) + "</strong>" : esc(displayMarker)) + "</span><span>" + rest + "</span></div>";
             }
             const plainIndentStyle = prevTextCol && !isIntro && parsed.indentLevel <= 1 && !/^\s*>/.test(it) ? ` style="margin-left:${prevTextCol.margin}ch;padding-left:${prevTextCol.padding};"` : indentStyle;
-            return '<div class="item-list' + paraCls + (isIntro ? " item-intro item-flush" : "") + '"' + plainIndentStyle + ">" + (boldAll ? "<strong>" + applyInlineMarkdown(esc(itemText)) + "</strong>" : fmtItem(itemText)) + "</div>";
+            const plainText = hideSingleBullet ? mk[1] : itemText;
+            return '<div class="item-list' + paraCls + (isIntro ? " item-intro item-flush" : "") + '"' + plainIndentStyle + ">" + (boldAll ? "<strong>" + applyInlineMarkdown(esc(plainText)) + "</strong>" : fmtItem(plainText)) + "</div>";
           }).join("") + "</div>";
         }
         if (s.bare) return isi;

@@ -364,7 +364,7 @@ whenFeatureEnabled('paLabPrint', function () {
           curKey = 'catatan';
           buckets[curKey] ??= document.createElement('div');
           const clone = node.cloneNode(true);
-          stripLeadingSectionLabel(clone, /^\s*\*?catatan\s*:\*?\s*/i);
+          stripLeadingSectionLabel(clone, /^\s*\*{0,2}\s*catatan\s*:?\s*\*{0,2}\s*:?\s*/i);
           if (
             (clone.textContent || '').trim() ||
             (clone instanceof Element && !!clone.querySelector('img, br'))
@@ -377,7 +377,7 @@ whenFeatureEnabled('paLabPrint', function () {
           curKey = 'saran';
           buckets[curKey] ??= document.createElement('div');
           const clone = node.cloneNode(true);
-          stripLeadingSectionLabel(clone, /^\s*\*?saran\s*:\*?\s*/i);
+          stripLeadingSectionLabel(clone, /^\s*\*{0,2}\s*saran\s*:?\s*\*{0,2}\s*:?\s*/i);
           if (
             (clone.textContent || '').trim() ||
             (clone instanceof Element && !!clone.querySelector('img, br'))
@@ -621,7 +621,15 @@ whenFeatureEnabled('paLabPrint', function () {
       // diawali "I. " — kalau berikutnya "- …" (Mikroskopik), baris
       // pertama tetap dipulihkan (permintaan user).
       if (shouldRestoreInitialRomanMarker(finalItems)) {
-        finalItems[0] = 'I. ' + finalItems[0];
+        const firstTrim = finalItems[0].trimStart();
+        // Jangan menempelkan "I." ke label Catatan/Saran/ICD-O atau baris
+        // kutipan manual ">" — itu bukan item spesimen.
+        if (
+          !/^\*{0,2}\s*(?:catatan|saran|icd[\s-]*[o0])\b/i.test(firstTrim) &&
+          !/^>/.test(firstTrim)
+        ) {
+          finalItems[0] = 'I. ' + finalItems[0];
+        }
       }
       // Makroskopik/Mikroskopik/Kesimpulan: parser daftar terstruktur agar
       // hanging indent & penomoran seragam. Catatan/Saran tetap boleh rich HTML.
@@ -675,8 +683,8 @@ whenFeatureEnabled('paLabPrint', function () {
     // berdiri sendiri dibuang; sisanya ("- …", "ICD-O: …") jadi item baru.
     // "ICD-0" virtual tampil tanpa judul (bare) agar tidak dobel dengan
     // "ICD-O: …" — cukup baris "ICD-O : 8070/3" saja.
-    const MARK_CATATAN = /^\*?catatan\s*:?\*?/i;
-    const MARK_SARAN = /^\*?saran\s*:?\*?/i;
+    const MARK_CATATAN = /^\*{0,2}\s*catatan\s*:?\s*\*{0,2}\s*:?/i;
+    const MARK_SARAN = /^\*{0,2}\s*saran\s*:?\s*\*{0,2}\s*:?/i;
     // Label ICD-O bisa terbungkus bold rich editor ("*ICD-O*: …") dan
     // masih membawa spasi indentasi HTML — tetap dikenali.
     const MARK_ICDO = /^\*{0,2}\s*icd[\s-]*[o0]\b\s*\*{0,2}\s*:?/i;
@@ -1171,9 +1179,11 @@ whenFeatureEnabled('paLabPrint', function () {
         .trim();
 
     const parseSideItem = (it: string): { marker: string; text: string; indent: number } => {
-      const cleanedRaw = stripSideLabel(it);
-      const parsedLine = parseIndentedListLine(cleanedRaw);
-      const cleaned = parsedLine.trimmed;
+      // Parse indentasi dari baris asli dulu (jangan trimStart sebelum
+      // parseIndentedListLine), supaya sub-poin Catatan/Saran tidak hilang.
+      const parsedLine = parseIndentedListLine(it);
+      const cleanedRaw = stripSideLabel(parsedLine.trimmed);
+      const cleaned = cleanedRaw;
       const mk = splitListMarker(cleaned);
       if (mk) {
         const level = mk[0] === '---' ? 2 : mk[0] === '--' ? 1 : parsedLine.indentLevel;
@@ -1262,10 +1272,46 @@ whenFeatureEnabled('paLabPrint', function () {
           const n = start + idx;
           const t =
             listEl.getAttribute('type') || (listEl.classList.contains('rich-roman') ? 'I' : '1');
-          if (t === 'I') return `${n}.`;
-          if (t === 'i') return `${n}.`.toLowerCase();
-          if (t === 'A') return `${n}.`.toUpperCase();
-          if (t === 'a') return `${n}.`;
+          const toRoman = (v: number): string => {
+            const map: Array<[number, string]> = [
+              [1000, 'M'],
+              [900, 'CM'],
+              [500, 'D'],
+              [400, 'CD'],
+              [100, 'C'],
+              [90, 'XC'],
+              [50, 'L'],
+              [40, 'XL'],
+              [10, 'X'],
+              [9, 'IX'],
+              [5, 'V'],
+              [4, 'IV'],
+              [1, 'I'],
+            ];
+            let out = '';
+            let rem = v;
+            for (const [num, sym] of map) {
+              while (rem >= num) {
+                out += sym;
+                rem -= num;
+              }
+            }
+            return out || 'I';
+          };
+          const toAlpha = (v: number): string => {
+            let out = '';
+            let rem = Math.max(1, v);
+            while (rem > 0) {
+              rem--;
+              out = String.fromCharCode(65 + (rem % 26)) + out;
+              rem = Math.floor(rem / 26);
+            }
+            return out;
+          };
+          if (t === 'I') return `${toRoman(n)}.`;
+          if (t === 'i') return `${toRoman(n).toLowerCase()}.`;
+          if (t === 'A') return `${toAlpha(n)}.`;
+          if (t === 'a') return `${toAlpha(n).toLowerCase()}.`;
           return `${n}.`;
         };
 
@@ -1385,9 +1431,10 @@ whenFeatureEnabled('paLabPrint', function () {
         const isKesimpulan = normTitle(s.title) === 'kesimpulan';
         const isIcdo = normTitle(s.title) === 'icdo';
         const boldAll = isIcdo || isKesimpulan;
-        const hasRomanSibling = s.items.some((sibling) =>
-          /^[IVXLC]+\.\s+/i.test(parseIndentedListLine(sibling).trimmed),
-        );
+        const hasRomanSibling = s.items.some((sibling) => {
+          const mk = splitListMarker(parseIndentedListLine(sibling).trimmed);
+          return !!mk && /^\(?[IVXLC]+[.)]$/i.test(mk[0]);
+        });
         // Kesimpulan ikut grup sendiri; ICD-O ikut Isi (menyatu).
         const fs = isKesimpulan ? r.kesimpulan.fs : r.isi.fs;
         const lh = isKesimpulan ? r.kesimpulan.lh : r.isi.lh;
@@ -1410,6 +1457,7 @@ whenFeatureEnabled('paLabPrint', function () {
         let prevMarginPt: number | null = null;
         s.items.forEach((it, i) => {
           if (s.para.includes(i)) prevMarginPt = null;
+          if (/^\s*>/.test(it)) prevMarginPt = null;
           const parsed = parseIndentedListLine(it);
           const itemText = parsed.trimmed;
           const mk = splitListMarker(itemText);
@@ -1424,17 +1472,20 @@ whenFeatureEnabled('paLabPrint', function () {
             !isDoubleDash &&
             !isTripleDash &&
             parsed.indentLevel <= 1;
-          const effectiveIndent = isTripleDash
-            ? hasRomanSibling
-              ? 3
-              : 2
-            : isDoubleDash
-              ? hasRomanSibling
-                ? 2
-                : 1
-              : isSubDash
-                ? 1
-                : parsed.indentLevel;
+          const effectiveIndent =
+            s.bare || isIcdo
+              ? 0
+              : isTripleDash
+                ? hasRomanSibling
+                  ? 3
+                  : 2
+                : isDoubleDash
+                  ? hasRomanSibling
+                    ? 2
+                    : 1
+                  : isSubDash
+                    ? 1
+                    : parsed.indentLevel;
           // Section 1 baris ber-dash ("- …") → tampil polos tanpa "-"
           // (permintaan user 2026-11-06).
           const hasNumberedSibling = s.items.some((sibling) => {
@@ -1463,7 +1514,7 @@ whenFeatureEnabled('paLabPrint', function () {
             !mk &&
             ((/:\s*$/.test(itemText) &&
               i + 1 < s.items.length &&
-              !!splitListMarker(s.items[i + 1]) &&
+              !!splitListMarker(parseIndentedListLine(s.items[i + 1]).trimmed) &&
               s.para.includes(i + 1)) ||
               (isPara && effectiveIndent === 0));
           // Lebar perkiraan penanda (em, Arial) untuk hang indent Word.
@@ -1654,9 +1705,10 @@ whenFeatureEnabled('paLabPrint', function () {
         const isKesimpulan = normTitle(s.title) === 'kesimpulan';
         const isIcdo = normTitle(s.title) === 'icdo';
         const boldAll = isIcdo || isKesimpulan;
-        const hasRomanSibling = s.items.some((sibling) =>
-          /^[IVXLC]+\.\s+/i.test(parseIndentedListLine(sibling).trimmed),
-        );
+        const hasRomanSibling = s.items.some((sibling) => {
+          const mk = splitListMarker(parseIndentedListLine(sibling).trimmed);
+          return !!mk && /^\(?[IVXLC]+[.)]$/i.test(mk[0]);
+        });
 
         // Makroskopik/Mikroskopik/Kesimpulan: render HTML rich editor apa
         // adanya (ol/ul/li/p/b/i/u + indentasi) — tanpa splitListMarker.
@@ -1682,6 +1734,7 @@ whenFeatureEnabled('paLabPrint', function () {
             s.items
               .map((it, i) => {
                 if (s.para.includes(i)) prevTextCol = null;
+                if (/^\s*>/.test(it)) prevTextCol = null;
                 const paraCls = s.para.includes(i) ? ' item-para' : '';
                 const parsed = parseIndentedListLine(it);
                 const itemText = parsed.trimmed;
@@ -1725,7 +1778,7 @@ whenFeatureEnabled('paLabPrint', function () {
                   !mk &&
                   ((/:\s*$/.test(itemText) &&
                     i + 1 < s.items.length &&
-                    !!splitListMarker(s.items[i + 1]) &&
+                    !!splitListMarker(parseIndentedListLine(s.items[i + 1]).trimmed) &&
                     s.para.includes(i + 1)) ||
                     (!!paraCls && effectiveIndent === 0));
                 // Section 1 baris ber-dash → tampil polos tanpa "-"
@@ -1772,6 +1825,7 @@ whenFeatureEnabled('paLabPrint', function () {
                   prevTextCol && !isIntro && parsed.indentLevel <= 1 && !/^\s*>/.test(it)
                     ? ` style="margin-left:${prevTextCol.margin}ch;padding-left:${prevTextCol.padding};"`
                     : indentStyle;
+                const plainText = hideSingleBullet ? mk[1] : itemText;
                 return (
                   '<div class="item-list' +
                   paraCls +
@@ -1780,8 +1834,8 @@ whenFeatureEnabled('paLabPrint', function () {
                   plainIndentStyle +
                   '>' +
                   (boldAll
-                    ? '<strong>' + applyInlineMarkdown(esc(itemText)) + '</strong>'
-                    : fmtItem(itemText)) +
+                    ? '<strong>' + applyInlineMarkdown(esc(plainText)) + '</strong>'
+                    : fmtItem(plainText)) +
                   '</div>'
                 );
               })

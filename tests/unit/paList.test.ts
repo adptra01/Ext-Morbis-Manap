@@ -53,6 +53,8 @@ describe('paList — splitListMarker', () => {
   });
 
   it('bukan penanda → null (teks polos utuh)', () => {
+    expect(splitListMarker('C. albicans ditemukan')).toBeNull();
+    expect(splitListMarker('E. coli pada kultur')).toBeNull();
     expect(splitListMarker('Jaringan ikat tanpa keganasan')).toBeNull();
     expect(splitListMarker('ICD-O : 8070/3')).toBeNull();
     expect(splitListMarker('Dr. Suhair, Sp.OG')).toBeNull();
@@ -125,6 +127,18 @@ describe('paList — normalizeCombinedDashItems', () => {
     ]);
   });
 
+  it('baris ber-indent manual > tidak diubah', () => {
+    expect(normalizeCombinedDashItems(['I. - Endometriosis', '>> - Salpingitis'])).toEqual([
+      'I. - Endometriosis',
+      '>> - Salpingitis',
+    ]);
+    expect(normalizeCombinedDashItems(['I. - A', '> -- B', '- C'])).toEqual([
+      'I. - A',
+      '> -- B',
+      '- C',
+    ]);
+  });
+
   it('tanpa dash di item Romawi, nested dash tidak diubah', () => {
     const items = ['I. Spesimen satu', '- Papilla mamma', '-- Sub-poin'];
     expect(normalizeCombinedDashItems(items)).toEqual(items);
@@ -178,6 +192,33 @@ describe('paList — normalizeBlockIndent', () => {
         { leading: 0, cleaned: '2. Jaringan B' },
       ]),
     ).toEqual(['1. Jaringan A', '2. Jaringan B']);
+  });
+
+  it('dedent seragam < 4 spasi (2/3 spasi template) juga rata', () => {
+    expect(
+      normalizeBlockIndent([
+        { leading: 3, cleaned: 'I. Spesimen A' },
+        { leading: 3, cleaned: 'II. Spesimen B' },
+      ]),
+    ).toEqual(['I. Spesimen A', 'II. Spesimen B']);
+    expect(
+      normalizeBlockIndent([
+        { leading: 2, cleaned: '- A' },
+        { leading: 2, cleaned: '- B' },
+      ]),
+    ).toEqual(['- A', '- B']);
+    expect(
+      normalizeBlockIndent([
+        { leading: 3, cleaned: '> Kutipan manual' },
+        { leading: 3, cleaned: 'lanjutan' },
+      ]),
+    ).toEqual(['> Kutipan manual', 'lanjutan']);
+    expect(
+      normalizeBlockIndent([
+        { leading: 2, cleaned: 'I. Spesimen' },
+        { leading: 4, cleaned: '- Sub' },
+      ]),
+    ).toEqual(['I. Spesimen', '  - Sub']);
   });
 
   it('dedent seragam >= 4 spasi tetap mempertahankan level relatif', () => {

@@ -63,6 +63,9 @@ export function splitListMarker(text: string): [marker: string, rest: string] | 
   if (!m) return null;
   const rest = t.slice(m[0].length).trim();
   if (rest === '') return null;
+  // "C. albicans", "E. coli": singkatan genus di awal kalimat bukan
+  // penanda daftar huruf A./B. (huruf besar + kata berikut huruf kecil).
+  if (/^[A-Z][.)]$/.test(m[1]) && /^[a-z]/.test(rest)) return null;
   return [m[1], rest];
 }
 
@@ -92,7 +95,9 @@ export function normalizeBlockIndent(
     (min, entry) => Math.min(min, entry.leading),
     Number.POSITIVE_INFINITY,
   );
-  const base = Number.isFinite(minLeading) && minLeading >= 4 ? minLeading : 0;
+  // Indentasi seragam berapa pun (2/3/16 spasi) adalah indentasi format
+  // template — dedent semuanya; level relatif antar-baris tetap dihitung.
+  const base = Number.isFinite(minLeading) && minLeading > 0 ? minLeading : 0;
   const firstIsQuote = entries.length > 0 && /^>/.test(entries[0].cleaned);
   return entries.map(({ leading, cleaned }, idx) => {
     const effectiveLeading = idx === 0 && !firstIsQuote ? 0 : Math.max(0, leading - base);
@@ -112,6 +117,11 @@ export function normalizeCombinedDashItems(items: string[], para: number[] = [])
   let combined = false;
   return items.map((it, i) => {
     if (para.includes(i)) combined = false;
+    // Baris ber-indent manual ">" jangan dinormalkan/dibuang prefix-nya.
+    if (/^\s*>/.test(it)) {
+      combined = false;
+      return it;
+    }
     const { trimmed: rawTrimmed } = parseIndentedListLine(it);
     const trimmed = rawTrimmed.trimStart();
     if (!trimmed.trim()) {

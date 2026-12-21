@@ -15,6 +15,8 @@
 
 ### 🐛 fix
 
+- **paPrint** — dedent dihitung dari leading asli; cek Romawi/angka (`094bdb4`)
+- **paPrint** — baris pertama ber-marker tidak lagi menjorok (`08b1286`)
 - **paPrint,batchUpload** — indentasi baris pertama + verifikasi upload lebih tahan (`27bfa95`)
 
 ## 2026-12-20
@@ -2678,4 +2680,4 @@
 
 - first commit (`a943d05`)
 
-<!-- changelog-upto: 27bfa95fcc95d920fdc4aba4a6d72ec39a061170 -->
+<!-- changelog-upto: 094bdb4fd8eb7a54d72d126e53a4f3bffca9b66a -->
