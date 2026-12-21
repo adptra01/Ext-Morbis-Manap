@@ -16,6 +16,8 @@
 
 ### 🐛 fix
 
+- **farmasiMark** — ganti label mark menjadi penanda (`950c5f3`)
+- **farmasiMark** — tombol sinkron halaman rekap kompatibel tombol native blade (`06ae125`)
 - **paPrint** — rapikan indentasi lintas section + audit lanjutan (`2a78248`)
 - **paPrint** — dedent dihitung dari leading asli; cek Romawi/angka (`094bdb4`)
 - **paPrint** — baris pertama ber-marker tidak lagi menjorok (`08b1286`)
@@ -2682,4 +2684,4 @@
 
 - first commit (`a943d05`)
 
-<!-- changelog-upto: 3d355ae06a30b5866db852cd133e93a9abd8d84a -->
+<!-- changelog-upto: 950c5f3f52d8063d93d288eeae538f6bee0da52b -->

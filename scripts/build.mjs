@@ -103,6 +103,7 @@ async function compileFeatureFiles() {
     'cpptReader.ts',
     'farmasiMarks.ts',
     'farmasiMarkSyncPage.ts',
+    'telaahChecklistAll.ts',
     'fetchWatchdog.ts',
     'fontInterGlobal.ts',
   ];

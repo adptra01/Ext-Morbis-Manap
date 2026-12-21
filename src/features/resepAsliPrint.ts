@@ -618,6 +618,7 @@ whenFeatureEnabled('resepAsli', function () {
             '@page{size:105mm 241mm;margin:0}',
             '.halaman *{box-sizing:border-box;font-size:11px!important}',
             '.halaman{font-family:Arial,Helvetica,sans-serif;font-size:11px;line-height:1.25;color:#000;background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}',
+            '.t-title{text-align:center;font-weight:700;font-size:12px;letter-spacing:.3px;margin:2px 0 4px;text-transform:uppercase}',
             /* Header & obat: CSS global dari shared/resepPrintFormat */
             /* Metadata cards */
             '.tm-card{background:#fff;padding:2px 0 4px;margin-bottom:4px;font-size:11px;border-bottom:0.5pt solid #333}',

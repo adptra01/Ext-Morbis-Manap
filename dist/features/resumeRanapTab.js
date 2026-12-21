@@ -30288,6 +30288,8 @@ var __morbis_feature = (() => {
     --color-blue-900: oklch(37.9% 0.146 265.522);
     --color-blue-950: oklch(28.2% 0.091 267.935);
     --color-gray-100: oklch(96.7% 0.003 264.542);
+    --color-gray-400: oklch(70.7% 0.022 261.325);
+    --color-gray-500: oklch(55.1% 0.027 264.364);
     --color-gray-700: oklch(37.3% 0.034 259.733);
     --color-neutral-900: oklch(20.5% 0 none);
     --color-neutral-950: oklch(14.5% 0 none);
@@ -31809,6 +31811,9 @@ var __morbis_feature = (() => {
   .text-foreground {
     color: hsl(var(--foreground));
   }
+  .text-gray-500 {
+    color: var(--color-gray-500);
+  }
   .text-gray-700 {
     color: var(--color-gray-700);
   }
@@ -32486,6 +32491,9 @@ var __morbis_feature = (() => {
   }
   .dark\\:text-blue-300:where(.dark, .dark *) {
     color: var(--color-blue-300);
+  }
+  .dark\\:text-gray-400:where(.dark, .dark *) {
+    color: var(--color-gray-400);
   }
   .dark\\:text-green-300:where(.dark, .dark *) {
     color: var(--color-green-300);
@@ -33270,6 +33278,8 @@ var __morbis_feature = (() => {
     --color-blue-900: oklch(37.9% 0.146 265.522);
     --color-blue-950: oklch(28.2% 0.091 267.935);
     --color-gray-100: oklch(96.7% 0.003 264.542);
+    --color-gray-400: oklch(70.7% 0.022 261.325);
+    --color-gray-500: oklch(55.1% 0.027 264.364);
     --color-gray-700: oklch(37.3% 0.034 259.733);
     --color-neutral-900: oklch(20.5% 0 none);
     --color-neutral-950: oklch(14.5% 0 none);
@@ -34791,6 +34801,9 @@ var __morbis_feature = (() => {
   .text-foreground {
     color: hsl(var(--foreground));
   }
+  .text-gray-500 {
+    color: var(--color-gray-500);
+  }
   .text-gray-700 {
     color: var(--color-gray-700);
   }
@@ -35468,6 +35481,9 @@ var __morbis_feature = (() => {
   }
   .dark\\:text-blue-300:where(.dark, .dark *) {
     color: var(--color-blue-300);
+  }
+  .dark\\:text-gray-400:where(.dark, .dark *) {
+    color: var(--color-gray-400);
   }
   .dark\\:text-green-300:where(.dark, .dark *) {
     color: var(--color-green-300);
