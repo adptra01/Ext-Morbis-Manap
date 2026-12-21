@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+  normalizeBlockIndent,
   normalizeCombinedDashItems,
   normalizeGluedListMarker,
   parseIndentedListLine,
@@ -151,5 +152,56 @@ describe('paList — normalizeGluedListMarker', () => {
     expect(normalizeGluedListMarker('I. Sudah ada spasi')).toBe('I. Sudah ada spasi');
     expect(normalizeGluedListMarker('1.-3 rentang tanpa spasi')).toBe('1.-3 rentang tanpa spasi');
     expect(normalizeGluedListMarker('No. RM 123')).toBe('No. RM 123');
+  });
+});
+
+describe('paList — normalizeBlockIndent', () => {
+  it('mengabaikan indentasi template di baris pertama, termasuk ber-marker', () => {
+    expect(normalizeBlockIndent([{ leading: 2, cleaned: 'Negatif keganasan' }])).toEqual([
+      'Negatif keganasan',
+    ]);
+    expect(
+      normalizeBlockIndent([
+        { leading: 3, cleaned: '- Spesimen adekuat' },
+        { leading: 0, cleaned: '- Atypical Squamous Cells' },
+      ]),
+    ).toEqual(['- Spesimen adekuat', '- Atypical Squamous Cells']);
+    expect(
+      normalizeBlockIndent([
+        { leading: 2, cleaned: 'I. Spesimen pertama' },
+        { leading: 0, cleaned: 'II. Spesimen kedua' },
+      ]),
+    ).toEqual(['I. Spesimen pertama', 'II. Spesimen kedua']);
+    expect(
+      normalizeBlockIndent([
+        { leading: 2, cleaned: '1. Jaringan A' },
+        { leading: 0, cleaned: '2. Jaringan B' },
+      ]),
+    ).toEqual(['1. Jaringan A', '2. Jaringan B']);
+  });
+
+  it('dedent seragam >= 4 spasi tetap mempertahankan level relatif', () => {
+    expect(
+      normalizeBlockIndent([
+        { leading: 16, cleaned: 'I. Bilasan bronkus' },
+        { leading: 16, cleaned: '- Negative for malignancy' },
+        { leading: 18, cleaned: '-- Sub' },
+      ]),
+    ).toEqual(['I. Bilasan bronkus', '- Negative for malignancy', '  -- Sub']);
+  });
+
+  it('indentasi manual > dan baris lanjutan dihormati', () => {
+    expect(
+      normalizeBlockIndent([
+        { leading: 2, cleaned: '> Kutipan' },
+        { leading: 0, cleaned: 'teks' },
+      ]),
+    ).toEqual(['  > Kutipan', 'teks']);
+    expect(
+      normalizeBlockIndent([
+        { leading: 0, cleaned: '- utama' },
+        { leading: 2, cleaned: '- nested' },
+      ]),
+    ).toEqual(['- utama', '  - nested']);
   });
 });

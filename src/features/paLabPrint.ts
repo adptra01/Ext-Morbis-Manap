@@ -10,6 +10,7 @@ import {
   type PaTypo,
 } from './shared/paTypo.js';
 import {
+  normalizeBlockIndent,
   normalizeCombinedDashItems,
   normalizeGluedListMarker,
   parseIndentedListLine,
@@ -592,29 +593,7 @@ whenFeatureEnabled('paLabPrint', function () {
               return { leading, cleaned };
             })
             .filter((entry): entry is { leading: number; cleaned: string } => entry !== null);
-          // Baris pertama blok <p>: spasi awalnya adalah indentasi format
-          // template server (<p>\n   isi), bukan indentasi bermakna.
-          // Tanpa ini "Negatif keganasan" terdorong 1 level ke kanan
-          // sementara baris berikutnya rata kiri.
-          if (entries.length && !/^>/.test(entries[0].cleaned)) {
-            // Berlaku juga untuk baris pertama yang diawali marker ("- …"):
-            // indentasi spasi di sini tetap indentasi format template, bukan
-            // level daftar (mis. "- Spesimen adekuat" di KESIMPULAN).
-            entries[0] = { ...entries[0], leading: 0 };
-          }
-          // Indentasi format sumber HTML (semua baris ikut menjorok) bukan
-          // indentasi bermakna: dedent dulu, sisakan indent relatif.
-          const minLeading = entries.reduce(
-            (min, entry) => Math.min(min, entry.leading),
-            Number.POSITIVE_INFINITY,
-          );
-          // Hanya dedent indentasi kosmetik yang besar (format sumber HTML);
-          // indentasi kecil bisa jadi level nested yang bermakna.
-          const base = Number.isFinite(minLeading) && minLeading >= 4 ? minLeading : 0;
-          return entries.map(({ leading, cleaned }) => {
-            const indentLevel = Math.floor(Math.max(0, leading - base) / 2);
-            return indentLevel > 0 ? '  '.repeat(indentLevel) + cleaned : cleaned;
-          });
+          return normalizeBlockIndent(entries);
         })
         .filter((b) => b.length);
       const items: string[] = [];

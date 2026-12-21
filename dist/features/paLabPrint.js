@@ -220,6 +220,19 @@ var __morbis_feature = (() => {
   function normalizeGluedListMarker(line) {
     return line.replace(/^(\s*)(\(?(?:[IVXLC]+|\d+|[a-zA-Z])[.)])(?=[-•–—*]\s)/, "$1$2 ");
   }
+  function normalizeBlockIndent(entries) {
+    const minLeading = entries.reduce(
+      (min, entry) => Math.min(min, entry.leading),
+      Number.POSITIVE_INFINITY
+    );
+    const base2 = Number.isFinite(minLeading) && minLeading >= 4 ? minLeading : 0;
+    const firstIsQuote = entries.length > 0 && /^>/.test(entries[0].cleaned);
+    return entries.map(({ leading, cleaned }, idx) => {
+      const effectiveLeading = idx === 0 && !firstIsQuote ? 0 : Math.max(0, leading - base2);
+      const indentLevel = Math.floor(effectiveLeading / 2);
+      return indentLevel > 0 ? "  ".repeat(indentLevel) + cleaned : cleaned;
+    });
+  }
   function normalizeCombinedDashItems(items, para = []) {
     let combined = false;
     return items.map((it, i2) => {
@@ -24818,18 +24831,7 @@ ${prefix}
             if (!cleaned) return null;
             return { leading, cleaned };
           }).filter((entry) => entry !== null);
-          if (entries.length && !/^>/.test(entries[0].cleaned)) {
-            entries[0] = { ...entries[0], leading: 0 };
-          }
-          const minLeading = entries.reduce(
-            (min, entry) => Math.min(min, entry.leading),
-            Number.POSITIVE_INFINITY
-          );
-          const base2 = Number.isFinite(minLeading) && minLeading >= 4 ? minLeading : 0;
-          return entries.map(({ leading, cleaned }) => {
-            const indentLevel = Math.floor(Math.max(0, leading - base2) / 2);
-            return indentLevel > 0 ? "  ".repeat(indentLevel) + cleaned : cleaned;
-          });
+          return normalizeBlockIndent(entries);
         }).filter((b) => b.length);
         const items = [];
         const paraIdx = [];

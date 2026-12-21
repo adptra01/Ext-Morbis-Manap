@@ -77,6 +77,31 @@ export function normalizeGluedListMarker(line: string): string {
 }
 
 /**
+ * Normalisasi indentasi spasi satu blok baris (hasil pecahan paragraf HTML).
+ *
+ * Baris pertama blok selalu membawa indentasi format template server
+ * (`<p>\n   isi`), bukan level daftar — berlaku juga bila diawali marker
+ * ("- …", "I. …", "1. …"). Indentasi kosmetik seragam >= 4 spasi pada semua
+ * baris (format HTML lama) di-dedent lebih dulu agar level relatif tetap benar.
+ * Baris berpindah manual ">" tidak di-nol-kan.
+ */
+export function normalizeBlockIndent(
+  entries: readonly { leading: number; cleaned: string }[],
+): string[] {
+  const minLeading = entries.reduce(
+    (min, entry) => Math.min(min, entry.leading),
+    Number.POSITIVE_INFINITY,
+  );
+  const base = Number.isFinite(minLeading) && minLeading >= 4 ? minLeading : 0;
+  const firstIsQuote = entries.length > 0 && /^>/.test(entries[0].cleaned);
+  return entries.map(({ leading, cleaned }, idx) => {
+    const effectiveLeading = idx === 0 && !firstIsQuote ? 0 : Math.max(0, leading - base);
+    const indentLevel = Math.floor(effectiveLeading / 2);
+    return indentLevel > 0 ? '  '.repeat(indentLevel) + cleaned : cleaned;
+  });
+}
+
+/**
  * Baris dash di bawah item bernomor yang sudah memuat dash ("I. - …")
  * diratakan menjadi satu level dash agar sejajar di bawah dash tersebut.
  * Berlaku sampai item bernomor baru, paragraf baru (baris kosong), atau
