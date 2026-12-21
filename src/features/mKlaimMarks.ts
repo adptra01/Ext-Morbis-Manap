@@ -882,6 +882,12 @@ function start(rt: Runtime): void {
   // featureModules + whenFeatureEnabled bisa sama-sama memanggil start;
   // double observer/interval membuat scan & fetch pusat berlipat.
   if (rt.observer) return;
+  // Guard lintas-bundel: salinan modul lain (IIFE terpisah) punya `runtimes`
+  // sendiri, jadi cek objek lokal saja tidak cukup.
+  const startedKey = `__extMkMarksStarted_${rt.cfg.mark}`;
+  const startedW = window as unknown as Record<string, unknown>;
+  if (startedW[startedKey]) return;
+  startedW[startedKey] = true;
   ensureCss();
   bindRetryEvent();
   const detail = (window.location.pathname || '').includes('/detail');

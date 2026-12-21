@@ -105,8 +105,9 @@ whenFeatureEnabled('antrianTools', function () {
         finished();
         return;
       }
-      if (health && elapsed >= UI_MAX_MS && health !== 'ui') {
-        // inject tapi UI tak muncul → buka tirai (native tampil)
+      if (elapsed >= UI_MAX_MS && health !== 'ui') {
+        // Gate ada tapi health tak pernah di-set (inject gagal) ATAU UI tak
+        // muncul → buka tirai; mesin antrian tidak boleh ikut terkunci.
         fadeOutDone();
         finished();
         return;

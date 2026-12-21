@@ -215,6 +215,10 @@ var __morbis_feature = (() => {
   var HOSPITAL_NAME = "RSUD H. Abdul Manap";
 
   // src/features/shared/printKartu.ts
+  var escHtml = (v) => String(v ?? "").replace(
+    /[&<>"']/g,
+    (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]
+  );
   function printKartuAntrian(data) {
     const win = window.open("", "_blank", "width=400,height=560");
     if (!win) {
@@ -227,10 +231,10 @@ var __morbis_feature = (() => {
       });
       return false;
     }
-    const jenisLine = data.jenis || data.unit ? `<div style="font-size:16px;margin-top:2px;">${[data.jenis, data.unit].filter(Boolean).join(" \xB7 ")}</div>` : "";
-    const tglLahirLine = data.tglLahir ? `<div style="font-size:13px;margin-top:4px;color:#555;">${data.tglLahir}</div>` : "";
+    const jenisLine = data.jenis || data.unit ? `<div style="font-size:16px;margin-top:2px;">${escHtml([data.jenis, data.unit].filter(Boolean).join(" \xB7 "))}</div>` : "";
+    const tglLahirLine = data.tglLahir ? `<div style="font-size:13px;margin-top:4px;color:#555;">${escHtml(data.tglLahir)}</div>` : "";
     win.document.write(
-      '<html><head><title>Antrian Farmasi</title></head><body style="width:320px;padding-top:10px;font-family:Arial,Helvetica,sans-serif;text-align:center;"><div style="font-size:16px;font-weight:bold;text-transform:uppercase;">' + HOSPITAL_NAME + `</div><div style="font-size:14px;margin-top:2px;">Antrian Farmasi</div><div style="margin-top:14px;"><div style="font-size:110px;font-weight:900;letter-spacing:-2px;line-height:1;">${data.code}</div></div><div style="font-size:20px;font-weight:bold;margin-top:10px;">${data.nama}</div>` + tglLahirLine + jenisLine + `<div style="font-size:11px;margin-top:10px;color:#333;">${data.tanggal}</div><div style="font-size:13px;margin-top:14px;color:#555;">Silakan menunggu panggilan</div></body></html>`
+      '<html><head><title>Antrian Farmasi</title></head><body style="width:320px;padding-top:10px;font-family:Arial,Helvetica,sans-serif;text-align:center;"><div style="font-size:16px;font-weight:bold;text-transform:uppercase;">' + HOSPITAL_NAME + `</div><div style="font-size:14px;margin-top:2px;">Antrian Farmasi</div><div style="margin-top:14px;"><div style="font-size:110px;font-weight:900;letter-spacing:-2px;line-height:1;">${escHtml(data.code)}</div></div><div style="font-size:20px;font-weight:bold;margin-top:10px;">${escHtml(data.nama)}</div>` + tglLahirLine + jenisLine + `<div style="font-size:11px;margin-top:10px;color:#333;">${escHtml(data.tanggal)}</div><div style="font-size:13px;margin-top:14px;color:#555;">Silakan menunggu panggilan</div></body></html>`
     );
     win.document.close();
     window.setTimeout(() => {
@@ -551,7 +555,10 @@ var __morbis_feature = (() => {
     const fromApi = String(data.NAMA_PAS ?? data.NAMA_PASIEN ?? "").trim();
     return (fromApi || extractNamaPasienFromRow(tr)).toUpperCase();
   }
+  var antrianInFlight = /* @__PURE__ */ new Set();
   async function handleNoAntrian(idResep) {
+    if (antrianInFlight.has(idResep)) return;
+    antrianInFlight.add(idResep);
     let jalurCetakUlang = false;
     try {
       const tr = document.querySelector(`tr[id="${idResep}"]`);
@@ -646,6 +653,8 @@ var __morbis_feature = (() => {
       alert(
         "[MORBIS Ext] " + (jalurCetakUlang ? "Gagal cetak ulang: " : "Gagal mengantrikan resep: ") + msg
       );
+    } finally {
+      antrianInFlight.delete(idResep);
     }
   }
   function wrapNoAntrian() {

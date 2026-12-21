@@ -24090,6 +24090,7 @@ ${prefix}
       const m = mountedEditors[i2];
       if (m.wrap.isConnected) continue;
       if (m.invalidHandler) m.ta.removeEventListener("invalid", m.invalidHandler);
+      if (m.submitHandler && m.ta.form) m.ta.form.removeEventListener("submit", m.submitHandler);
       m.editor.destroy();
       if (m.ta.dataset.extRteMounted === "1") delete m.ta.dataset.extRteMounted;
       mountedEditors.splice(i2, 1);
@@ -24099,6 +24100,7 @@ ${prefix}
     if (event.persisted) return;
     for (const m of mountedEditors) {
       if (m.invalidHandler) m.ta.removeEventListener("invalid", m.invalidHandler);
+      if (m.submitHandler && m.ta.form) m.ta.form.removeEventListener("submit", m.submitHandler);
       m.editor.destroy();
     }
     mountedEditors.length = 0;
@@ -24177,7 +24179,8 @@ ${prefix}
         };
         ta2.addEventListener("invalid", invalidHandler);
       }
-      mountedEditors.push({ ta: ta2, editor, wrap: wrap2, invalidHandler });
+      const mounted = { ta: ta2, editor, wrap: wrap2, invalidHandler };
+      mountedEditors.push(mounted);
       let dirty = false;
       const sync = () => {
         const html = editor.isEmpty ? "" : htmlToMarkers(editor.getHTML());
@@ -24195,12 +24198,14 @@ ${prefix}
         dirty = false;
         ta2.dispatchEvent(new Event("change", { bubbles: true }));
       });
-      ta2.form?.addEventListener("submit", () => {
+      const submitHandler = () => {
         if (!dirty) return;
         sync();
         dirty = false;
         ta2.dispatchEvent(new Event("change", { bubbles: true }));
-      });
+      };
+      mounted.submitHandler = submitHandler;
+      ta2.form?.addEventListener("submit", submitHandler);
       const getListContext = () => {
         const { state } = editor;
         const { $from } = state.selection;
@@ -24512,6 +24517,19 @@ ${prefix}
   // src/features/paLabPrint.ts
   whenFeatureEnabled("paLabPrint", function() {
     "use strict";
+    function sanitizeRichHtml(html) {
+      const tpl = document.createElement("template");
+      tpl.innerHTML = String(html ?? "");
+      tpl.content.querySelectorAll("script,iframe,object,embed,link,meta,base,form").forEach((n) => n.remove());
+      tpl.content.querySelectorAll("*").forEach((el) => {
+        for (const a of Array.from(el.attributes)) {
+          if (/^on/i.test(a.name)) el.removeAttribute(a.name);
+          else if (/^(href|src|action|xlink:href)$/i.test(a.name) && /^\s*javascript:/i.test(a.value))
+            el.removeAttribute(a.name);
+        }
+      });
+      return tpl.innerHTML;
+    }
     function freeTextNow() {
       try {
         neutralizeToUpper(window);
@@ -24636,7 +24654,7 @@ ${prefix}
           (match) => "<br>" + '<span class="rich-blank-line">&nbsp;</span>'.repeat(match.length - 1)
         ).replace(/(<\/(?:p|div|li|ol|ul|blockquote)>|<(?:ol|ul)>)\n/gi, "$1").replace(/\n(<(?:p|div|li|ol|ul|blockquote)\b|<\/(?:ol|ul)>)/gi, "$1").replace(/\n/g, "<br>");
         const wrap2 = document.createElement("div");
-        wrap2.innerHTML = out;
+        wrap2.innerHTML = sanitizeRichHtml(out);
         wrap2.querySelectorAll("[style]").forEach((el) => {
           el.style.removeProperty("font-family");
           el.style.removeProperty("font-size");
@@ -24712,7 +24730,7 @@ ${prefix}
       }
       function splitRichHtmlByMarkers(html, baseTitle) {
         const wrap2 = document.createElement("div");
-        wrap2.innerHTML = html;
+        wrap2.innerHTML = sanitizeRichHtml(html);
         const baseKey = normTitle(baseTitle);
         const buckets = {
           [baseKey]: document.createElement("div")
@@ -25153,7 +25171,7 @@ ${prefix}
         const m = (section.items[0] || "").trimStart().match(/^([IVXLC]+\.)\s+(.+)$/i);
         if (!m) return;
         const wrap2 = document.createElement("div");
-        wrap2.innerHTML = section.rawHtml;
+        wrap2.innerHTML = sanitizeRichHtml(section.rawHtml);
         const walker = document.createTreeWalker(wrap2, NodeFilter.SHOW_TEXT);
         let node = walker.nextNode();
         while (node) {
@@ -25379,7 +25397,7 @@ ${prefix}
           const fs = isKesimpulan ? r.kesimpulan.fs : r.isi.fs;
           const lh = isKesimpulan ? r.kesimpulan.lh : r.isi.lh;
           if (s.rawHtml !== void 0) {
-            hasilDoc += '<div style="margin:0 0 6pt 0;font-size:' + fs + "pt;line-height:" + lh + ";text-align:justify;" + (boldAll ? "font-weight:bold;" : "") + '">' + toWordRichHtml(s.rawHtml, fs, lh, boldAll) + "</div>";
+            hasilDoc += '<div style="margin:0 0 6pt 0;font-size:' + fs + "pt;line-height:" + lh + ";text-align:justify;" + (boldAll ? "font-weight:bold;" : "") + '">' + toWordRichHtml(sanitizeRichHtml(s.rawHtml), fs, lh, boldAll) + "</div>";
             continue;
           }
           let prevMarginPt = null;
@@ -25486,7 +25504,7 @@ ${prefix}
         let prevTextCol = null;
         let isi;
         if (s.rawHtml !== void 0 && !s.bare) {
-          isi = '<div class="section-isi rich-html' + (isKesimpulan ? " section-kesimpulan" : "") + '">' + s.rawHtml + "</div>";
+          isi = '<div class="section-isi rich-html' + (isKesimpulan ? " section-kesimpulan" : "") + '">' + sanitizeRichHtml(s.rawHtml) + "</div>";
         } else {
           isi = '<div class="' + (s.bare ? "section-isi section-isi-bare" : "section-isi") + (isKesimpulan ? " section-kesimpulan" : "") + (isIcdo && !s.bare ? " section-icdo" : "") + '">' + s.items.map((it, i2) => {
             if (s.para.includes(i2)) prevTextCol = null;

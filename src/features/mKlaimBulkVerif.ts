@@ -139,14 +139,24 @@ export function applySelectAll(kind: TableKind, rows: BarisInfo[], checked: bool
  * Dipanggil tepat sebelum proses agar id yang dikirim selalu milik baris nyata.
  * @returns jumlah pilihan yang dibuang
  */
-export function pruneSelection(kind: TableKind, existingRows: BarisInfo[]): number {
+export function pruneSelection(
+  kind: TableKind,
+  existingRows: BarisInfo[],
+  opts: { onlySeen?: boolean } = {},
+): number {
+  const seenIds = new Set<string>();
   const validIds = new Set<string>();
   existingRows.forEach((r) => {
-    if (r.id && r.eligible) validIds.add(r.id);
+    if (!r.id) return;
+    seenIds.add(r.id);
+    if (r.eligible) validIds.add(r.id);
   });
 
   let gugur = 0;
   Array.from(dipilih[kind]).forEach((id) => {
+    // onlySeen: baris di halaman/filter lain bukan bukti "sudah tidak ada";
+    // jangan buang pilihan yang tidak terlihat di DOM halaman aktif.
+    if (opts.onlySeen && !seenIds.has(id)) return;
     if (!validIds.has(id)) {
       dipilih[kind].delete(id);
       gugur += 1;
@@ -697,7 +707,9 @@ async function kirimSatu(endpoint: string, idVisit: string): Promise<HasilSatu> 
  */
 function validasiUlang(target: TableTarget): { valid: string[]; gugur: number } {
   const semua = getSemuaBaris(target).map((tr) => toBarisInfo(target, tr));
-  const gugur = pruneSelection(target.kind, semua);
+  // Tanpa DataTables API kita hanya melihat halaman aktif, jadi jangan hapus
+  // pilihan yang berasal dari halaman/filter lain.
+  const gugur = pruneSelection(target.kind, semua, { onlySeen: !getDataTable(target) });
   return { valid: getSelected(target.kind), gugur };
 }
 

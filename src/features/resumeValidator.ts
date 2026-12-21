@@ -572,7 +572,7 @@ whenFeatureEnabled('resumeValidator', function () {
       { id: 'suhu', min: 30, max: 45, step: 0.1 },
       { id: 'nadi_pulang', min: 20, max: 250, step: 1 },
       { id: 'nadi', min: 20, max: 250, step: 1 },
-      { id: 'rr_pulang', min: 4, max: 80, step: 1 },
+      { id: 'rr_pulang', min: 4, max: 120, step: 1 },
       { id: 'nafas', min: 4, max: 80, step: 1 },
       { id: 'spo2_pulang', min: 50, max: 100, step: 1 },
       { id: 'spo2', min: 50, max: 100, step: 1 },
@@ -589,9 +589,10 @@ whenFeatureEnabled('resumeValidator', function () {
       // FIX: bersihkan nilai "-" (dash dari EMR) sebelum ubah type=number
       // browser error: "The specified value '-' cannot be parsed, or is out of range"
       var currentVal = el.value.trim();
-      if (currentVal === '-' || currentVal === '' || isNaN(Number(currentVal))) {
-        el.value = '';
-      }
+      if (currentVal === '-') el.value = '';
+      // Nilai non-numerik (mis. "36,5" atau "36.5 °C") jangan dihapus diam-diam;
+      // biarkan sebagai text agar isian user tidak hilang saat submit.
+      else if (currentVal !== '' && isNaN(Number(currentVal))) return;
       el.type = 'number';
       el.min = String(f.min);
       el.max = String(f.max);

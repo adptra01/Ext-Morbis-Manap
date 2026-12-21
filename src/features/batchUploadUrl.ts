@@ -193,6 +193,8 @@ async function fetchWithRetry(url: string, init: RequestInit = {}, retries = 2):
 
 let batchQueue: BatchItem[] = [];
 let isProcessing = false;
+/** Nomor run batch; run lama tidak boleh menimpa state UI run baru. */
+let batchRunSeq = 0;
 
 /**
  * Dokumen yang benar-benar akan di-upload.
@@ -315,6 +317,17 @@ function parseMetadataFromUrl(url: string): BatchItem {
   }
 }
 
+/** Pasang listener sekali saja pada elemen yang dipakai ulang (modal dibuka/
+ *  ditutup berulang) agar handler tidak menumpuk. */
+function bindOnce(el: Element | null, type: string, fn: EventListener): void {
+  if (!el) return;
+  const holder = el as Element & Record<string, unknown>;
+  const key = `extBound_${type}`;
+  if (holder[key]) return;
+  holder[key] = true;
+  el.addEventListener(type, fn);
+}
+
 function showBatchUploadModal(): void {
   resetBatchAbort();
   let modal = document.getElementById(BATCH_UPLOAD_URL_CONFIG.modalId) as HTMLElement | null;
@@ -430,11 +443,11 @@ function showBatchUploadModal(): void {
           }
         });
       }
-      document.getElementById('ext-move-load-btn')?.addEventListener('click', () => {
+      bindOnce(document.getElementById('ext-move-load-btn'), 'click', () => {
         void loadMoveDocs();
       });
-      document.getElementById('ext-move-search')?.addEventListener('input', renderMoveList);
-      document.getElementById('ext-move-select-all')?.addEventListener('change', (e) => {
+      bindOnce(document.getElementById('ext-move-search'), 'input', renderMoveList);
+      bindOnce(document.getElementById('ext-move-select-all'), 'change', (e) => {
         const on = (e.target as HTMLInputElement).checked;
         document
           .querySelectorAll<HTMLInputElement>('#ext-move-list input[data-doc-id]')
@@ -443,7 +456,7 @@ function showBatchUploadModal(): void {
           });
         updateMoveStartState();
       });
-      document.getElementById('ext-move-list')?.addEventListener('change', () => {
+      bindOnce(document.getElementById('ext-move-list'), 'change', () => {
         updateMoveStartState();
       });
       const moveListEl = document.getElementById('ext-move-list');
@@ -460,7 +473,7 @@ function showBatchUploadModal(): void {
           if (href) window.open(href, '_blank', 'noopener,noreferrer');
         });
       }
-      document.getElementById('ext-move-start-btn')?.addEventListener('click', () => {
+      bindOnce(document.getElementById('ext-move-start-btn'), 'click', () => {
         void moveSelectedDocs();
       });
       document.getElementById('ext-cancel-btn')?.addEventListener('click', closeBatchModal);
@@ -508,6 +521,10 @@ function showBatchUploadModal(): void {
 
 function closeBatchModal(): void {
   cancelBatchUpload();
+  // Run lama masih bisa menyelesaikan iterasi terakhirnya: cegah menimpa UI
+  // batch berikutnya dan pulihkan kontrol yang dinonaktifkan saat upload.
+  batchRunSeq++;
+  toggleUIProcessingState(false);
   const modal = document.getElementById(BATCH_UPLOAD_URL_CONFIG.modalId);
   if (modal) {
     modal.classList.remove('show');
@@ -532,11 +549,11 @@ function closeBatchModal(): void {
         ' Batalkan Upload</button><button id="ext-test-single-btn" class="ext-btn ext-btn-secondary" style="background: #fef3c7; color: #92400e; border-color: #fde68a;">Test 1 Dokumen</button><button id="ext-start-upload-btn" class="ext-btn ext-btn-primary" disabled>' +
         Icons.upload +
         ' Mulai Upload</button>';
-      document.getElementById('ext-move-load-btn')?.addEventListener('click', () => {
+      bindOnce(document.getElementById('ext-move-load-btn'), 'click', () => {
         void loadMoveDocs();
       });
-      document.getElementById('ext-move-search')?.addEventListener('input', renderMoveList);
-      document.getElementById('ext-move-select-all')?.addEventListener('change', (e) => {
+      bindOnce(document.getElementById('ext-move-search'), 'input', renderMoveList);
+      bindOnce(document.getElementById('ext-move-select-all'), 'change', (e) => {
         const on = (e.target as HTMLInputElement).checked;
         document
           .querySelectorAll<HTMLInputElement>('#ext-move-list input[data-doc-id]')
@@ -545,7 +562,7 @@ function closeBatchModal(): void {
           });
         updateMoveStartState();
       });
-      document.getElementById('ext-move-list')?.addEventListener('change', () => {
+      bindOnce(document.getElementById('ext-move-list'), 'change', () => {
         updateMoveStartState();
       });
       const moveListEl = document.getElementById('ext-move-list');
@@ -562,7 +579,7 @@ function closeBatchModal(): void {
           if (href) window.open(href, '_blank', 'noopener,noreferrer');
         });
       }
-      document.getElementById('ext-move-start-btn')?.addEventListener('click', () => {
+      bindOnce(document.getElementById('ext-move-start-btn'), 'click', () => {
         void moveSelectedDocs();
       });
       document.getElementById('ext-cancel-btn')?.addEventListener('click', closeBatchModal);
@@ -2165,6 +2182,7 @@ async function runBatchQueue(): Promise<void> {
   resetDedupeCache();
 
   isProcessing = true;
+  const runSeq = ++batchRunSeq;
   toggleUIProcessingState(true);
 
   const startBtn = document.getElementById('ext-start-upload-btn') as HTMLButtonElement | null;
@@ -2327,7 +2345,10 @@ async function runBatchQueue(): Promise<void> {
     }
   }
 
-  isProcessing = false;
+  if (runSeq === batchRunSeq) {
+    isProcessing = false;
+    toggleUIProcessingState(false);
+  }
 }
 
 async function testSingleUpload(): Promise<void> {

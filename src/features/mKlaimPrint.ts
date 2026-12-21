@@ -4596,7 +4596,7 @@ ${checksHtml}
       if (/^Laporan Tindakan/i.test(s.title)) return buildLaporanTindakanSection(sections);
       if (/^Bon Makan/i.test(s.title)) return buildBonMakanSection(sections);
       if (/^PEMERIKSAAN$/i.test(s.title)) return buildPemeriksaanSection(sections);
-      return `<section class="rm-page" id="${m.id}">
+      return `<section class="rm-page" id="${esc(m.id)}">
 ${kop(m.code)}
 <div class="rm-form-title">${esc(s.title)}</div>
 <div class="doc-body">${s.html}</div>
@@ -4609,7 +4609,7 @@ ${kop(m.code)}
     `<button type="button" class="tab-btn" data-target="rm-00">RM. 00 Kendali</button>`,
     ...renderSections.map((s, i) => {
       const m = metas[i];
-      return `<button type="button" class="tab-btn" data-target="${m.id}">${m.tab}</button>`;
+      return `<button type="button" class="tab-btn" data-target="${esc(m.id)}">${esc(m.tab)}</button>`;
     }),
   ].join('');
   const opts = [
@@ -4617,7 +4617,7 @@ ${kop(m.code)}
     `<option value="rm-00">RM. 00 — Lembar Kendali &amp; Verifikasi</option>`,
     ...renderSections.map((s, i) => {
       const m = metas[i];
-      return `<option value="${m.id}">${m.option}</option>`;
+      return `<option value="${esc(m.id)}">${esc(m.option)}</option>`;
     }),
   ].join('');
 

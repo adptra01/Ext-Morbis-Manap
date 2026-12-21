@@ -657,7 +657,6 @@ var __morbis_feature = (() => {
       const root = document.querySelector(".page") || document.querySelector(".halaman");
       if (!root || root.getAttribute(PAGE_GUARD)) return;
       const page = root;
-      page.setAttribute(PAGE_GUARD, "1");
       const escHtml = (s) => String(s ?? "").replace(
         /[&<>"']/g,
         (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]
@@ -666,9 +665,10 @@ var __morbis_feature = (() => {
       const idResepInput = page.querySelector('#id_resep, input[name="id_resep"]');
       const resepId = params.get("id_resep") || params.get("id") || params.get("penjualan") || idResepInput?.value?.trim() || "";
       const markIds = normalizeResepPrintIds([resepId, idResepInput?.value?.trim() ?? ""]);
-      const markLabelPromise = startResepPrintMarkLabel(markIds);
       const kop = page.querySelector(".kop") || page.querySelector("#head-cetak-logo");
       if (!kop) return;
+      page.setAttribute(PAGE_GUARD, "1");
+      const markLabelPromise = startResepPrintMarkLabel(markIds);
       let logoSrc = "/assets/images/logo/Kota Jambi.png";
       let hospitalName = "RSUD H. ABDUL MANAP";
       let subHtml = "Jl. Sk. Rd. Syahbudin, Mayang Mangurai, Alam Barajo, Kota Jambi<br/>Telp: (0741) 5910190";

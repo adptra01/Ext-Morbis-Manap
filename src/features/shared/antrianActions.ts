@@ -131,7 +131,7 @@ export async function registerAntrian(idVisit: string): Promise<boolean> {
   })
     .then((r) => {
       console.log('[MORBIS Ext] antrian terdaftar id=' + idVisit, 'status', r.status);
-      return true;
+      return r.ok;
     })
     .catch((e) => {
       console.warn('[MORBIS Ext] gagal mendaftarkan antrian', e);

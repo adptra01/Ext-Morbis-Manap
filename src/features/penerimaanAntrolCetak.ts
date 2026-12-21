@@ -144,8 +144,13 @@ function resolveNamaPasien(data: Record<string, unknown>, tr: HTMLTableRowElemen
   return (fromApi || extractNamaPasienFromRow(tr)).toUpperCase();
 }
 
+/** Lock per resep: klik ganda cepat tidak boleh POST/ENQUEUE dua kali. */
+const antrianInFlight = new Set<string>();
+
 /** Handler baru utk tombol no_antrian(idResep). */
 async function handleNoAntrian(idResep: string): Promise<void> {
+  if (antrianInFlight.has(idResep)) return;
+  antrianInFlight.add(idResep);
   // Dipilih catch utk pesan error: jalur cetak ulang vs alur antrikan.
   let jalurCetakUlang = false;
   try {
@@ -158,7 +163,8 @@ async function handleNoAntrian(idResep: string): Promise<void> {
     const antrianCell = cells[2]; // kolom No Antrian
     const codeAttr = antrianCell ? antrianCell.getAttribute('data-ext-code') || '' : '';
     const appNumberInCell = antrianCell ? extractAppNumber(antrianCell) : '';
-    const sudahTerantri = !!antrianCell && (antrianCell.hasAttribute('data-ext-code') || !!appNumberInCell);
+    const sudahTerantri =
+      !!antrianCell && (antrianCell.hasAttribute('data-ext-code') || !!appNumberInCell);
     jalurCetakUlang = sudahTerantri;
 
     const data = await fetchDataResep(idResep);
@@ -270,6 +276,8 @@ async function handleNoAntrian(idResep: string): Promise<void> {
         (jalurCetakUlang ? 'Gagal cetak ulang: ' : 'Gagal mengantrikan resep: ') +
         msg,
     );
+  } finally {
+    antrianInFlight.delete(idResep);
   }
 }
 

@@ -23,6 +23,25 @@ import { mountPaRichEditors } from './shared/paRichEditor.js';
 whenFeatureEnabled('paLabPrint', function () {
   'use strict';
 
+  /** Buang elemen/atribut berbahaya dari HTML rich sebelum masuk dokumen.
+   *  Textarea PA bisa berisi HTML lama atau hasil tempel; handler inline
+   *  (onerror/onload) akan tereksekusi begitu HTML masuk dokumen hidup. */
+  function sanitizeRichHtml(html: string): string {
+    const tpl = document.createElement('template');
+    tpl.innerHTML = String(html ?? '');
+    tpl.content
+      .querySelectorAll('script,iframe,object,embed,link,meta,base,form')
+      .forEach((n) => n.remove());
+    tpl.content.querySelectorAll('*').forEach((el) => {
+      for (const a of Array.from(el.attributes)) {
+        if (/^on/i.test(a.name)) el.removeAttribute(a.name);
+        else if (/^(href|src|action|xlink:href)$/i.test(a.name) && /^\s*javascript:/i.test(a.value))
+          el.removeAttribute(a.name);
+      }
+    });
+    return tpl.innerHTML;
+  }
+
   // Free text (gabung di fitur ini): netralkan pemaksa besar-kecil huruf
   // MORBIS `toUpper(this)` (keypress/blur di ~31 field input-hasil-pa)
   // agar ejaan bebas (Sp.OG(K), pH, …) tersimpan apa adanya. Berjalan di
@@ -248,7 +267,7 @@ whenFeatureEnabled('paLabPrint', function () {
         .replace(/\n/g, '<br>');
 
       const wrap = document.createElement('div');
-      wrap.innerHTML = out;
+      wrap.innerHTML = sanitizeRichHtml(out);
 
       // 2. Bersihkan font bawaan copy-paste agar tetap ikut ⚙️ Gaya.
       wrap.querySelectorAll<HTMLElement>('[style]').forEach((el) => {
@@ -349,7 +368,7 @@ whenFeatureEnabled('paLabPrint', function () {
      */
     function splitRichHtmlByMarkers(html: string, baseTitle: string): Record<string, string> {
       const wrap = document.createElement('div');
-      wrap.innerHTML = html;
+      wrap.innerHTML = sanitizeRichHtml(html);
 
       const baseKey = normTitle(baseTitle);
       const buckets: Record<string, HTMLElement> = {
@@ -1073,7 +1092,7 @@ whenFeatureEnabled('paLabPrint', function () {
       const m = (section.items[0] || '').trimStart().match(/^([IVXLC]+\.)\s+(.+)$/i);
       if (!m) return;
       const wrap = document.createElement('div');
-      wrap.innerHTML = section.rawHtml;
+      wrap.innerHTML = sanitizeRichHtml(section.rawHtml);
       const walker = document.createTreeWalker(wrap, NodeFilter.SHOW_TEXT);
       let node = walker.nextNode() as Text | null;
       while (node) {
@@ -1449,7 +1468,7 @@ whenFeatureEnabled('paLabPrint', function () {
             ';text-align:justify;' +
             (boldAll ? 'font-weight:bold;' : '') +
             '">' +
-            toWordRichHtml(s.rawHtml, fs, lh, boldAll) +
+            toWordRichHtml(sanitizeRichHtml(s.rawHtml), fs, lh, boldAll) +
             '</div>';
           continue;
         }
@@ -1722,7 +1741,7 @@ whenFeatureEnabled('paLabPrint', function () {
             '<div class="section-isi rich-html' +
             (isKesimpulan ? ' section-kesimpulan' : '') +
             '">' +
-            s.rawHtml +
+            sanitizeRichHtml(s.rawHtml) +
             '</div>';
         } else {
           isi =

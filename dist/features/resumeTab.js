@@ -30223,7 +30223,7 @@ var __morbis_feature = (() => {
     params.set("catatan", notes(data.clinicalNotes.catatan));
     params.set("tindakan", notes(data.clinicalNotes.tindakan));
     params.set("terapi_pengobatan", notes(data.clinicalNotes.terapi_pengobatan));
-    const cleanVital = (val) => (val || "").match(/^([\d/.]+)/)?.[0] || "";
+    const cleanVital = (val) => (val || "").match(/\d+(?:[.,]\d+)?(?:\s*\/\s*\d+(?:[.,]\d+)?)?/)?.[0]?.replace(/\s+/g, "") || "";
     params.set("tensi", cleanVital(data.vitalSigns.tensi));
     params.set("nadi", cleanVital(data.vitalSigns.nadi));
     params.set("suhu", cleanVital(data.vitalSigns.suhu));

@@ -463,14 +463,16 @@ function injectAntrianToolsToMainWorld(): void {
   (document.head || document.documentElement).appendChild(script);
 }
 
+function boot(): void {
+  // Inject setelah config termuat: gate data-ext-antrian-tools di-set oleh
+  // initExtension(), dan antrianTools membuang dirinya bila gate belum ada.
+  void initExtension().then(() => injectAntrianToolsToMainWorld());
+}
+
 if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', () => {
-    initExtension();
-    injectAntrianToolsToMainWorld();
-  });
+  document.addEventListener('DOMContentLoaded', boot);
 } else {
-  initExtension();
-  injectAntrianToolsToMainWorld();
+  boot();
 }
 
 window.OpenDetailExtension = {

@@ -2076,6 +2076,9 @@ var __morbis_feature = (() => {
   }
   whenFeatureEnabled("mKlaimMarks", () => {
     if ((window.location?.pathname ?? "").startsWith("/v2/m-klaim") && !(window.location?.pathname ?? "").includes("/detail")) {
+      const w = window;
+      if (w.__extMkPreOpStarted) return;
+      w.__extMkPreOpStarted = true;
       if (document.readyState === "loading") {
         document.addEventListener("DOMContentLoaded", initPreOpMarker);
       } else {

@@ -74,14 +74,13 @@ describe('telaahResepPrint — header global di format native baru', () => {
     vi.resetModules();
     await import('../../src/features/telaahResepPrint.js');
 
-    await vi.waitFor(
-      () => {
-        expect(document.querySelector('.page')?.getAttribute('ext-telaah-proc')).toBe('1');
-      },
-      { timeout: 3000, interval: 50 },
-    );
+    // Tanpa kop, guard TIDAK dipasang supaya percobaan berikutnya masih bisa
+    // memproses halaman bila kop muncul belakangan. Tunggu sebentar agar
+    // attempt pertama (async config) selesai.
+    await new Promise((r) => setTimeout(r, 500));
 
     // Kontrak hanya mengganti kop: tanpa kop tidak ada header baru.
+    expect(document.querySelector('.page')?.getAttribute('ext-telaah-proc')).toBeNull();
     expect(document.querySelector('.t-head')).toBeNull();
     expect(document.querySelector('.judul')?.textContent).toBe('RESEP ASLI');
     expect(document.querySelectorAll('table.kotak')).toHaveLength(1);

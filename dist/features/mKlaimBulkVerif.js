@@ -311,13 +311,17 @@ var __morbis_feature = (() => {
     });
     return jumlah;
   }
-  function pruneSelection(kind, existingRows) {
+  function pruneSelection(kind, existingRows, opts = {}) {
+    const seenIds = /* @__PURE__ */ new Set();
     const validIds = /* @__PURE__ */ new Set();
     existingRows.forEach((r) => {
-      if (r.id && r.eligible) validIds.add(r.id);
+      if (!r.id) return;
+      seenIds.add(r.id);
+      if (r.eligible) validIds.add(r.id);
     });
     let gugur = 0;
     Array.from(dipilih[kind]).forEach((id) => {
+      if (opts.onlySeen && !seenIds.has(id)) return;
       if (!validIds.has(id)) {
         dipilih[kind].delete(id);
         gugur += 1;
@@ -689,7 +693,7 @@ var __morbis_feature = (() => {
   }
   function validasiUlang(target) {
     const semua = getSemuaBaris(target).map((tr) => toBarisInfo(target, tr));
-    const gugur = pruneSelection(target.kind, semua);
+    const gugur = pruneSelection(target.kind, semua, { onlySeen: !getDataTable(target) });
     return { valid: getSelected(target.kind), gugur };
   }
   async function jalankanAksi(target) {

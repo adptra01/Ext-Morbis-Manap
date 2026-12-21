@@ -2193,6 +2193,9 @@ var __morbis_feature = (() => {
   }
   whenFeatureEnabled("mKlaimMarks", () => {
     if ((window.location?.pathname ?? "").startsWith("/v2/m-klaim") && !(window.location?.pathname ?? "").includes("/detail")) {
+      const w = window;
+      if (w.__extMkPreOpStarted) return;
+      w.__extMkPreOpStarted = true;
       if (document.readyState === "loading") {
         document.addEventListener("DOMContentLoaded", initPreOpMarker);
       } else {
@@ -4024,6 +4027,9 @@ body.ext-detail-marks button.ext-preop-btn.ext-preop-large { display:none !impor
   whenFeatureEnabled("mKlaimMarks", () => {
     const p = window.location?.pathname ?? "";
     if (p.startsWith("/v2/m-klaim")) {
+      const w = window;
+      if (w.__extMkTelaahStarted) return;
+      w.__extMkTelaahStarted = true;
       if (document.readyState === "loading") {
         document.addEventListener("DOMContentLoaded", initTelaah);
       } else {
@@ -4633,6 +4639,10 @@ body.ext-detail-marks button.ext-preop-btn.ext-preop-large { display:none !impor
   }
   function start(rt) {
     if (rt.observer) return;
+    const startedKey = `__extMkMarksStarted_${rt.cfg.mark}`;
+    const startedW = window;
+    if (startedW[startedKey]) return;
+    startedW[startedKey] = true;
     ensureCss();
     bindRetryEvent();
     const detail = (window.location.pathname || "").includes("/detail");

@@ -934,6 +934,9 @@ async function refreshCentral(resepId: string): Promise<void> {
   try {
     // Kontrak baru: null = ada slug gagal dimuat/offline (bukan "kosong").
     const fetched = await fetchFarmasiMarkBatch(resepId);
+    // Fitur bisa di-stop (toggle OFF) saat fetch masih berjalan: jangan tulis
+    // cache/paint setelah teardown, dan jangan pakai hasil run yang sudah basi.
+    if (!started || centralInflightFor !== resepId) return;
     if (fetched === null) return; // offline/gagal — pakai lokal saja, jangan tandai fetched
     centralCache = fetched;
     centralFetchedFor = resepId;

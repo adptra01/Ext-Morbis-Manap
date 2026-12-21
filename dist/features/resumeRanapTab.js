@@ -29339,7 +29339,7 @@ var __morbis_feature = (() => {
                   )
                 ]
               },
-              hit.ID || `${hit.KODE}-${ri}`
+              hit.ID || `${hit.KODE}-${i}`
             );
           })
         }
@@ -36510,7 +36510,7 @@ var __morbis_feature = (() => {
       overlayBtn.disabled = true;
       try {
         const idSekarang = new URLSearchParams(location.search).get("id_visit");
-        if (!cachedData || idSekarang && cachedData.id_visit && cachedData.id_visit !== idSekarang) {
+        if (!cachedData || idSekarang && cachedData.id_visit !== idSekarang) {
           cachedData = await fetchFormData();
         }
         if (!cachedData) {

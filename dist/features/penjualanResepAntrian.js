@@ -468,6 +468,10 @@ var __morbis_feature = (() => {
   var HOSPITAL_NAME = "RSUD H. Abdul Manap";
 
   // src/features/shared/printKartu.ts
+  var escHtml = (v) => String(v ?? "").replace(
+    /[&<>"']/g,
+    (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]
+  );
   function printKartuAntrian(data) {
     const win = window.open("", "_blank", "width=400,height=560");
     if (!win) {
@@ -480,10 +484,10 @@ var __morbis_feature = (() => {
       });
       return false;
     }
-    const jenisLine = data.jenis || data.unit ? `<div style="font-size:16px;margin-top:2px;">${[data.jenis, data.unit].filter(Boolean).join(" \xB7 ")}</div>` : "";
-    const tglLahirLine = data.tglLahir ? `<div style="font-size:13px;margin-top:4px;color:#555;">${data.tglLahir}</div>` : "";
+    const jenisLine = data.jenis || data.unit ? `<div style="font-size:16px;margin-top:2px;">${escHtml([data.jenis, data.unit].filter(Boolean).join(" \xB7 "))}</div>` : "";
+    const tglLahirLine = data.tglLahir ? `<div style="font-size:13px;margin-top:4px;color:#555;">${escHtml(data.tglLahir)}</div>` : "";
     win.document.write(
-      '<html><head><title>Antrian Farmasi</title></head><body style="width:320px;padding-top:10px;font-family:Arial,Helvetica,sans-serif;text-align:center;"><div style="font-size:16px;font-weight:bold;text-transform:uppercase;">' + HOSPITAL_NAME + `</div><div style="font-size:14px;margin-top:2px;">Antrian Farmasi</div><div style="margin-top:14px;"><div style="font-size:110px;font-weight:900;letter-spacing:-2px;line-height:1;">${data.code}</div></div><div style="font-size:20px;font-weight:bold;margin-top:10px;">${data.nama}</div>` + tglLahirLine + jenisLine + `<div style="font-size:11px;margin-top:10px;color:#333;">${data.tanggal}</div><div style="font-size:13px;margin-top:14px;color:#555;">Silakan menunggu panggilan</div></body></html>`
+      '<html><head><title>Antrian Farmasi</title></head><body style="width:320px;padding-top:10px;font-family:Arial,Helvetica,sans-serif;text-align:center;"><div style="font-size:16px;font-weight:bold;text-transform:uppercase;">' + HOSPITAL_NAME + `</div><div style="font-size:14px;margin-top:2px;">Antrian Farmasi</div><div style="margin-top:14px;"><div style="font-size:110px;font-weight:900;letter-spacing:-2px;line-height:1;">${escHtml(data.code)}</div></div><div style="font-size:20px;font-weight:bold;margin-top:10px;">${escHtml(data.nama)}</div>` + tglLahirLine + jenisLine + `<div style="font-size:11px;margin-top:10px;color:#333;">${escHtml(data.tanggal)}</div><div style="font-size:13px;margin-top:14px;color:#555;">Silakan menunggu panggilan</div></body></html>`
     );
     win.document.close();
     window.setTimeout(() => {
@@ -550,7 +554,7 @@ var __morbis_feature = (() => {
       credentials: "include"
     }).then((r) => {
       console.log("[MORBIS Ext] antrian terdaftar id=" + idVisit, "status", r.status);
-      return true;
+      return r.ok;
     }).catch((e) => {
       console.warn("[MORBIS Ext] gagal mendaftarkan antrian", e);
       return false;
@@ -716,7 +720,7 @@ var __morbis_feature = (() => {
   function renderActionBar(state, code) {
     const bar = document.querySelector("#ext-antrian-bar");
     if (!bar) return;
-    const nomorResep = getField("nomor_resep", "id_resep");
+    const nomorResep = getField("id_resep", "nomor_resep");
     if (state === "issued" && code) {
       bar.innerHTML = '<div style="display: flex; flex-direction: column; align-items: flex-start; width: 100%; gap: 6px;"><span style="font-size:18px;font-weight:800;color:#198754;line-height:1.3;">\u2713 Sudah antri \u2014 ' + code + '</span><div style="display: flex; gap: 6px;"><button id="ext-antrian-cetak" class="btn" style="margin:0;background:#6c757d;color:#fff;border-color:#6c757d;" title="Cetak ulang kartu tanpa mengantrikan lagi">Cetak Kembali</button><button id="ext-antrian-batal" class="btn" style="margin:0;background:#dc3545;color:#fff;border-color:#dc3545;" title="Hapus antrian dari DB \u2014 resep bisa di-antrikan ulang">Batal antrian</button></div></div>';
       bar.querySelector("#ext-antrian-cetak")?.addEventListener("click", () => {

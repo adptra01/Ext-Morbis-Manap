@@ -94,7 +94,7 @@ var __morbis_feature = (() => {
           finished();
           return;
         }
-        if (health && elapsed >= UI_MAX_MS && health !== "ui") {
+        if (elapsed >= UI_MAX_MS && health !== "ui") {
           fadeOutDone();
           finished();
           return;

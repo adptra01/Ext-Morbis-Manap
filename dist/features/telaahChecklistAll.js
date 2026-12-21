@@ -36,23 +36,28 @@ var __morbis_feature = (() => {
       const items = itemCheckboxes(master);
       if (!items.length) return;
       const allChecked = items.every((cb) => cb.checked);
-      master.checked = allChecked;
-      master.indeterminate = !allChecked && items.some((cb) => cb.checked);
+      const indeterminate = !allChecked && items.some((cb) => cb.checked);
+      if (master.checked !== allChecked) master.checked = allChecked;
+      if (master.indeterminate !== indeterminate) master.indeterminate = indeterminate;
     }
     function bindMaster(master) {
       if (master.dataset.extTelaahMasterBound === "1") return;
       master.dataset.extTelaahMasterBound = "1";
       master.dataset.extTelaahMaster = "1";
       master.addEventListener("change", () => {
+        const next = master.checked;
         const items = itemCheckboxes(master);
         for (const cb of items) {
-          if (cb.checked !== master.checked) {
-            cb.checked = master.checked;
+          if (cb.checked !== next) {
+            cb.checked = next;
             cb.dispatchEvent(new Event("change", { bubbles: true }));
           }
         }
         master.indeterminate = false;
       });
+    }
+    function setText(el, text) {
+      if (el && el.textContent !== text) el.textContent = text;
     }
     function syncGroup(scope, group) {
       const items = groupCheckboxes(group, scope);
@@ -60,9 +65,9 @@ var __morbis_feature = (() => {
       const checked = items.filter((cb) => cb.checked).length;
       const allChecked = checked === items.length;
       const btn = scope.querySelector(`.tr-btn-check-all[data-check-group="${CSS.escape(group)}"]`);
-      if (btn) btn.textContent = allChecked ? "Batal Centang" : "Centang Semua";
+      setText(btn, allChecked ? "Batal Centang" : "Centang Semua");
       const count = scope.querySelector(`[data-count-for="${CSS.escape(group)}"]`);
-      if (count) count.textContent = `${checked} / ${items.length}`;
+      setText(count, `${checked} / ${items.length}`);
       for (const cb of items) syncCheckVisual(cb);
     }
     function scan(root = document) {
@@ -202,7 +207,15 @@ var __morbis_feature = (() => {
     const run = () => scan(document);
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", run);
     else run();
-    const obs = new MutationObserver(() => scan(document));
+    let scanTimer;
+    const scheduleScan = () => {
+      if (scanTimer !== void 0) return;
+      scanTimer = window.setTimeout(() => {
+        scanTimer = void 0;
+        scan(document);
+      }, 100);
+    };
+    const obs = new MutationObserver(scheduleScan);
     obs.observe(document.documentElement || document.body, { childList: true, subtree: true });
     window.setTimeout(run, 500);
     window.setTimeout(run, 1500);

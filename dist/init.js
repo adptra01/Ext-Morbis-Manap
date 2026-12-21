@@ -368,14 +368,13 @@ var __morbis_init = (() => {
     };
     (document.head || document.documentElement).appendChild(script);
   }
+  function boot() {
+    void initExtension().then(() => injectAntrianToolsToMainWorld());
+  }
   if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", () => {
-      initExtension();
-      injectAntrianToolsToMainWorld();
-    });
+    document.addEventListener("DOMContentLoaded", boot);
   } else {
-    initExtension();
-    injectAntrianToolsToMainWorld();
+    boot();
   }
   window.OpenDetailExtension = {
     getConfig: () => window.currentConfig,

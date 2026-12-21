@@ -23,6 +23,12 @@ export interface KartuAntrian {
   tglLahir?: string; // ponytail: dari #tgl_lahir hidden input / baris tabel
 }
 
+const escHtml = (v: unknown): string =>
+  String(v ?? '').replace(
+    /[&<>"']/g,
+    (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] as string,
+  );
+
 export function printKartuAntrian(data: KartuAntrian): boolean {
   const win = window.open('', '_blank', 'width=400,height=560');
   if (!win) {
@@ -37,10 +43,10 @@ export function printKartuAntrian(data: KartuAntrian): boolean {
   }
   const jenisLine =
     data.jenis || data.unit
-      ? `<div style="font-size:16px;margin-top:2px;">${[data.jenis, data.unit].filter(Boolean).join(' · ')}</div>`
+      ? `<div style="font-size:16px;margin-top:2px;">${escHtml([data.jenis, data.unit].filter(Boolean).join(' · '))}</div>`
       : '';
   const tglLahirLine = data.tglLahir
-    ? `<div style="font-size:13px;margin-top:4px;color:#555;">${data.tglLahir}</div>`
+    ? `<div style="font-size:13px;margin-top:4px;color:#555;">${escHtml(data.tglLahir)}</div>`
     : '';
   win.document.write(
     '<html><head><title>Antrian Farmasi</title></head>' +
@@ -50,12 +56,12 @@ export function printKartuAntrian(data: KartuAntrian): boolean {
       '</div>' +
       '<div style="font-size:14px;margin-top:2px;">Antrian Farmasi</div>' +
       '<div style="margin-top:14px;">' +
-      `<div style="font-size:110px;font-weight:900;letter-spacing:-2px;line-height:1;">${data.code}</div>` +
+      `<div style="font-size:110px;font-weight:900;letter-spacing:-2px;line-height:1;">${escHtml(data.code)}</div>` +
       '</div>' +
-      `<div style="font-size:20px;font-weight:bold;margin-top:10px;">${data.nama}</div>` +
+      `<div style="font-size:20px;font-weight:bold;margin-top:10px;">${escHtml(data.nama)}</div>` +
       tglLahirLine +
       jenisLine +
-      `<div style="font-size:11px;margin-top:10px;color:#333;">${data.tanggal}</div>` +
+      `<div style="font-size:11px;margin-top:10px;color:#333;">${escHtml(data.tanggal)}</div>` +
       '<div style="font-size:13px;margin-top:14px;color:#555;">Silakan menunggu panggilan</div>' +
       '</body></html>',
   );

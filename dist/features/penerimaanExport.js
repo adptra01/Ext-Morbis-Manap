@@ -312,7 +312,8 @@ var __morbis_feature = (() => {
   var onSubmitExport = null;
   var onStorageChanged = null;
   function isListPage() {
-    return /\/inventory\/resep\/penerimaan/.test(location.pathname);
+    const p = location.pathname;
+    return /\/inventory\/resep\/penerimaan/.test(p) && !p.includes("/detail");
   }
   function cleanup() {
     if (rearmTimer !== null) {
@@ -598,7 +599,15 @@ var __morbis_feature = (() => {
       }, 1200);
     }
   }
+  function hasExtensionApis() {
+    try {
+      return typeof chrome !== "undefined" && !!chrome.storage?.local && !!chrome.runtime?.sendMessage;
+    } catch {
+      return false;
+    }
+  }
   function injectSyncButton(anchor) {
+    if (!hasExtensionApis()) return;
     if (document.getElementById(SYNC_BTN_ID)) return;
     const btn = document.createElement("button");
     btn.id = SYNC_BTN_ID;

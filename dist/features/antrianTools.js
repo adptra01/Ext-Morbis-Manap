@@ -40,6 +40,7 @@ var __morbis_feature = (() => {
 
   // src/features/antrianTools.ts
   whenFeatureEnabled("antrianTools", function() {
+    if (document.documentElement.getAttribute("data-ext-antrian-tools") !== "1") return;
     if (window.__extAntrianToolsLoaded) return;
     window.__extAntrianToolsLoaded = true;
     function onlyDigits(s) {

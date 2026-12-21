@@ -768,7 +768,9 @@ function serializeRawatJalan(data: ResumeData): string {
   // ═══════════════════════════════════════════════════════════
   // 4. OVERLAY: vital signs dari React state
   // ═══════════════════════════════════════════════════════════
-  const cleanVital = (val: string): string => (val || '').match(/^([\d/.]+)/)?.[0] || '';
+  const cleanVital = (val: string): string =>
+    (val || '').match(/\d+(?:[.,]\d+)?(?:\s*\/\s*\d+(?:[.,]\d+)?)?/)?.[0]?.replace(/\s+/g, '') ||
+    '';
   params.set('tensi', cleanVital(data.vitalSigns.tensi));
   params.set('nadi', cleanVital(data.vitalSigns.nadi));
   params.set('suhu', cleanVital(data.vitalSigns.suhu));

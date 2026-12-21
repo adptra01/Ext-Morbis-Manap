@@ -54,7 +54,7 @@ whenFeatureEnabled('fontInterGlobal', function () {
     s.id = SID;
     s.textContent =
       fontFace +
-      "*:not(i):not(.fa):not(.fas):not(.far):not(.fab):not([class*='icofont']):not(.glyphicon)" +
+      "*:not(i):not(.fa):not(.fas):not(.far):not(.fab):not(.ms):not([class*='material-symbols']):not([class*='icofont']):not(.glyphicon)" +
       "{font-family:'Inter',system-ui,-apple-system,'Segoe UI',Arial,sans-serif !important;}" +
       '.leafribbon .asseticon p{font-weight:700 !important;}';
     (document.head || document.documentElement).appendChild(s);

@@ -1988,7 +1988,7 @@ var __morbis_feature = (() => {
         { id: "suhu", min: 30, max: 45, step: 0.1 },
         { id: "nadi_pulang", min: 20, max: 250, step: 1 },
         { id: "nadi", min: 20, max: 250, step: 1 },
-        { id: "rr_pulang", min: 4, max: 80, step: 1 },
+        { id: "rr_pulang", min: 4, max: 120, step: 1 },
         { id: "nafas", min: 4, max: 80, step: 1 },
         { id: "spo2_pulang", min: 50, max: 100, step: 1 },
         { id: "spo2", min: 50, max: 100, step: 1 },
@@ -2002,9 +2002,8 @@ var __morbis_feature = (() => {
         var el = document.getElementById(f.id);
         if (!el) return;
         var currentVal = el.value.trim();
-        if (currentVal === "-" || currentVal === "" || isNaN(Number(currentVal))) {
-          el.value = "";
-        }
+        if (currentVal === "-") el.value = "";
+        else if (currentVal !== "" && isNaN(Number(currentVal))) return;
         el.type = "number";
         el.min = String(f.min);
         el.max = String(f.max);

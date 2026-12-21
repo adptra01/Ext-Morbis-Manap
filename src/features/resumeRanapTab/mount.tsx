@@ -727,10 +727,9 @@ async function init() {
       // Cache HARUS sesuai id_visit — SPA navigation ke pasien lain
       // tidak reload halaman, kalau tidak akan memakai data pasien sebelumnya.
       const idSekarang = new URLSearchParams(location.search).get('id_visit');
-      if (
-        !cachedData ||
-        (idSekarang && cachedData.id_visit && cachedData.id_visit !== idSekarang)
-      ) {
+      if (!cachedData || (idSekarang && cachedData.id_visit !== idSekarang)) {
+        // Cache tanpa hidden id_visit (form legacy) tidak boleh dipakai untuk
+        // pasien lain setelah navigasi SPA.
         cachedData = await fetchFormData();
       }
       if (!cachedData) {

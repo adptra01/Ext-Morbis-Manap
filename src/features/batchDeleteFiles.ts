@@ -21,6 +21,13 @@ const BATCH_DELETE_CONFIG = {
   statusId: 'ext-delete-status-text',
 };
 
+function escHtml(v: unknown): string {
+  return String(v ?? '').replace(
+    /[&<>"']/g,
+    (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] as string,
+  );
+}
+
 interface DeleteItem {
   id_dokumen: string;
   filename: string;
@@ -479,17 +486,17 @@ function updateDeletePreview(): void {
         <input type="checkbox" data-index="${idx}" class="ext-checkbox" ${item.selected ? 'checked' : ''} ${isDisabled ? 'disabled' : ''}>
         <div style="flex: 1; min-width: 0;">
           <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 8px;">
-            <strong style="font-size: 13px; color: #000000; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${idx + 1}. ${item.filename}</strong>
+            <strong style="font-size: 13px; color: #000000; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${idx + 1}. ${escHtml(item.filename)}</strong>
             ${item.status !== 'pending' ? `<span class="ext-status-badge" data-status="${item.status === 'success' ? 'success' : item.status === 'error' ? 'error' : 'deleting'}">${item.status === 'success' ? 'Selesai' : item.status === 'error' ? 'Gagal' : 'Memproses'}</span>` : ''}
           </div>
           <div style="font-size: 11px; color: #4b5563; margin-top: 6px; display: flex; gap: 8px; flex-wrap: wrap;">
-            <span>ID: <strong style="color: #111827;">${item.id_dokumen}</strong></span>
+            <span>ID: <strong style="color: #111827;">${escHtml(item.id_dokumen)}</strong></span>
             <span style="color: #d1d5db;">|</span>
-            <span>${item.tglFile}</span>
+            <span>${escHtml(item.tglFile)}</span>
             <span style="color: #d1d5db;">|</span>
-            <span>${item.tglUpload}</span>
+            <span>${escHtml(item.tglUpload)}</span>
           </div>
-          <div style="font-size: 11px; color: #6b7280; margin-top: 2px;">${item.keterangan}</div>
+          <div style="font-size: 11px; color: #6b7280; margin-top: 2px;">${escHtml(item.keterangan)}</div>
         </div>
       </label>
       <button data-index="${idx}" class="ext-delete-preview-btn" ${isDisabled ? 'disabled' : ''}>${Icons.eye} Preview</button>

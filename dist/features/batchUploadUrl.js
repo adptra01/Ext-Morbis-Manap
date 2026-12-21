@@ -988,6 +988,7 @@ ${xrefOffset}
   }
   var batchQueue = [];
   var isProcessing = false;
+  var batchRunSeq = 0;
   function isUploadCandidate(item) {
     return item.selected !== false && item.status !== "success";
   }
@@ -1063,6 +1064,14 @@ ${xrefOffset}
         error: "Invalid URL format"
       };
     }
+  }
+  function bindOnce(el, type, fn) {
+    if (!el) return;
+    const holder = el;
+    const key = `extBound_${type}`;
+    if (holder[key]) return;
+    holder[key] = true;
+    el.addEventListener(type, fn);
   }
   function showBatchUploadModal() {
     resetBatchAbort();
@@ -1172,18 +1181,18 @@ ${xrefOffset}
             }
           });
         }
-        document.getElementById("ext-move-load-btn")?.addEventListener("click", () => {
+        bindOnce(document.getElementById("ext-move-load-btn"), "click", () => {
           void loadMoveDocs();
         });
-        document.getElementById("ext-move-search")?.addEventListener("input", renderMoveList);
-        document.getElementById("ext-move-select-all")?.addEventListener("change", (e) => {
+        bindOnce(document.getElementById("ext-move-search"), "input", renderMoveList);
+        bindOnce(document.getElementById("ext-move-select-all"), "change", (e) => {
           const on = e.target.checked;
           document.querySelectorAll("#ext-move-list input[data-doc-id]").forEach((cb) => {
             cb.checked = on;
           });
           updateMoveStartState();
         });
-        document.getElementById("ext-move-list")?.addEventListener("change", () => {
+        bindOnce(document.getElementById("ext-move-list"), "change", () => {
           updateMoveStartState();
         });
         const moveListEl = document.getElementById("ext-move-list");
@@ -1200,7 +1209,7 @@ ${xrefOffset}
             if (href) window.open(href, "_blank", "noopener,noreferrer");
           });
         }
-        document.getElementById("ext-move-start-btn")?.addEventListener("click", () => {
+        bindOnce(document.getElementById("ext-move-start-btn"), "click", () => {
           void moveSelectedDocs();
         });
         document.getElementById("ext-cancel-btn")?.addEventListener("click", closeBatchModal);
@@ -1238,6 +1247,8 @@ ${xrefOffset}
   }
   function closeBatchModal() {
     cancelBatchUpload();
+    batchRunSeq++;
+    toggleUIProcessingState(false);
     const modal = document.getElementById(BATCH_UPLOAD_URL_CONFIG.modalId);
     if (modal) {
       modal.classList.remove("show");
@@ -1257,18 +1268,18 @@ ${xrefOffset}
       );
       if (buttonsContainer) {
         buttonsContainer.innerHTML = '<button class="ext-btn ext-btn-secondary" id="ext-cancel-btn">Tutup</button><button class="ext-btn ext-btn-danger" id="ext-cancel-batch-btn" style="display:none;" title="Batalkan proses upload yang sedang berjalan">' + Icons.xClose + ' Batalkan Upload</button><button id="ext-test-single-btn" class="ext-btn ext-btn-secondary" style="background: #fef3c7; color: #92400e; border-color: #fde68a;">Test 1 Dokumen</button><button id="ext-start-upload-btn" class="ext-btn ext-btn-primary" disabled>' + Icons.upload + " Mulai Upload</button>";
-        document.getElementById("ext-move-load-btn")?.addEventListener("click", () => {
+        bindOnce(document.getElementById("ext-move-load-btn"), "click", () => {
           void loadMoveDocs();
         });
-        document.getElementById("ext-move-search")?.addEventListener("input", renderMoveList);
-        document.getElementById("ext-move-select-all")?.addEventListener("change", (e) => {
+        bindOnce(document.getElementById("ext-move-search"), "input", renderMoveList);
+        bindOnce(document.getElementById("ext-move-select-all"), "change", (e) => {
           const on = e.target.checked;
           document.querySelectorAll("#ext-move-list input[data-doc-id]").forEach((cb) => {
             cb.checked = on;
           });
           updateMoveStartState();
         });
-        document.getElementById("ext-move-list")?.addEventListener("change", () => {
+        bindOnce(document.getElementById("ext-move-list"), "change", () => {
           updateMoveStartState();
         });
         const moveListEl = document.getElementById("ext-move-list");
@@ -1285,7 +1296,7 @@ ${xrefOffset}
             if (href) window.open(href, "_blank", "noopener,noreferrer");
           });
         }
-        document.getElementById("ext-move-start-btn")?.addEventListener("click", () => {
+        bindOnce(document.getElementById("ext-move-start-btn"), "click", () => {
           void moveSelectedDocs();
         });
         document.getElementById("ext-cancel-btn")?.addEventListener("click", closeBatchModal);
@@ -2439,6 +2450,7 @@ ${xrefOffset}
     resetDocRowsCache();
     resetDedupeCache();
     isProcessing = true;
+    const runSeq = ++batchRunSeq;
     toggleUIProcessingState(true);
     const startBtn = document.getElementById("ext-start-upload-btn");
     if (startBtn) startBtn.textContent = "Memproses...";
@@ -2562,7 +2574,10 @@ ${xrefOffset}
         });
       }
     }
-    isProcessing = false;
+    if (runSeq === batchRunSeq) {
+      isProcessing = false;
+      toggleUIProcessingState(false);
+    }
   }
   async function testSingleUpload() {
     if (batchQueue.length === 0) {

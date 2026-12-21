@@ -37,7 +37,6 @@ whenFeatureEnabled('telaahResep', function () {
     const root = document.querySelector('.page') || document.querySelector('.halaman');
     if (!root || root.getAttribute(PAGE_GUARD)) return;
     const page: Element = root;
-    page.setAttribute(PAGE_GUARD, '1'); // set awal agar tidak double-fire
 
     const escHtml = (s: unknown): string =>
       String(s ?? '').replace(
@@ -57,7 +56,6 @@ whenFeatureEnabled('telaahResep', function () {
       idResepInput?.value?.trim() ||
       '';
     const markIds = normalizeResepPrintIds([resepId, idResepInput?.value?.trim() ?? '']);
-    const markLabelPromise = startResepPrintMarkLabel(markIds);
 
     // Data header diambil dari kop native (logo, nama RS, baris alamat) —
     // formatnya global, isinya mengikuti halaman asli.
@@ -65,6 +63,10 @@ whenFeatureEnabled('telaahResep', function () {
     // ada, jangan menambah header baru — halaman native dibiarkan utuh.
     const kop = page.querySelector('.kop') || page.querySelector('#head-cetak-logo');
     if (!kop) return;
+    // Guard baru setelah kop dipastikan ada: kalau kop muncul belakangan,
+    // percobaan berikutnya masih boleh memproses halaman.
+    page.setAttribute(PAGE_GUARD, '1');
+    const markLabelPromise = startResepPrintMarkLabel(markIds);
     let logoSrc = '/assets/images/logo/Kota Jambi.png';
     let hospitalName = 'RSUD H. ABDUL MANAP';
     let subHtml =

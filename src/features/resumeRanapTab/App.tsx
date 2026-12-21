@@ -266,7 +266,7 @@ function IcdAutocomplete({
             const active = i === activeIdx;
             return (
               <div
-                key={hit.ID || `${hit.KODE}-${ri}`}
+                key={hit.ID || `${hit.KODE}-${i}`}
                 ref={active ? activeRef : undefined}
                 onClick={() => pick(hit)}
                 onMouseEnter={() => setActiveIdx(i)}

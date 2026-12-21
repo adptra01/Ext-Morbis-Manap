@@ -84,7 +84,7 @@ type RequestMap = {
   TTS_LOCAL: { type: 'TTS_LOCAL'; text: string };
 
   // Kirim antrean mark sekarang (idempoten).
-  MARKS_FLUSH: { type: 'MARKS_FLUSH' };
+  MARKS_FLUSH: { type: 'MARKS_FLUSH'; mode?: 'farmasi' | 'non-farmasi'; limit?: number };
 
   // Batch actions
   BATCH_UPLOAD_ACTION: { type: 'BATCH_UPLOAD_ACTION'; payload: unknown };
@@ -116,7 +116,14 @@ type ResponseMap = {
   PROXY_FETCH: { success: boolean; html?: string; error?: string };
   QUEUE_API: { ok: boolean; status?: number; contentType?: string; data?: unknown; error?: string };
   TTS_LOCAL: { ok: boolean; mime?: string; data?: string; reason?: string };
-  MARKS_FLUSH: { ok: boolean; sent?: number; failed?: number; pending?: number; error?: string };
+  MARKS_FLUSH: {
+    ok: boolean;
+    sent?: number;
+    failed?: number;
+    pending?: number;
+    locked?: boolean;
+    error?: string;
+  };
 };
 
 export function sendMessage<T extends MessageType>(

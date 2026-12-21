@@ -757,6 +757,9 @@ if (typeof g.featureModules !== 'undefined') {
 whenFeatureEnabled('mKlaimMarks', () => {
   const p = window.location?.pathname ?? '';
   if (p.startsWith('/v2/m-klaim')) {
+    const w = window as unknown as Record<string, unknown>;
+    if (w.__extMkTelaahStarted) return;
+    w.__extMkTelaahStarted = true;
     if (document.readyState === 'loading') {
       document.addEventListener('DOMContentLoaded', initTelaah);
     } else {

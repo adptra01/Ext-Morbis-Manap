@@ -109,7 +109,7 @@ const reader: AntrianFieldReader = {
 function renderActionBar(state: 'ready' | 'issued', code?: string): void {
   const bar = document.querySelector<HTMLElement>('#ext-antrian-bar');
   if (!bar) return;
-  const nomorResep = getField('nomor_resep', 'id_resep');
+  const nomorResep = getField('id_resep', 'nomor_resep');
   if (state === 'issued' && code) {
     bar.innerHTML =
       '<div style="display: flex; flex-direction: column; align-items: flex-start; width: 100%; gap: 6px;">' +

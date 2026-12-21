@@ -639,6 +639,7 @@ interface MountedEditor {
   editor: Editor;
   wrap: HTMLElement;
   invalidHandler?: (event: Event) => void;
+  submitHandler?: () => void;
 }
 
 const mountedEditors: MountedEditor[] = [];
@@ -649,6 +650,7 @@ function pruneMountedEditors(): void {
     const m = mountedEditors[i];
     if (m.wrap.isConnected) continue;
     if (m.invalidHandler) m.ta.removeEventListener('invalid', m.invalidHandler);
+    if (m.submitHandler && m.ta.form) m.ta.form.removeEventListener('submit', m.submitHandler);
     m.editor.destroy();
     if (m.ta.dataset.extRteMounted === '1') delete m.ta.dataset.extRteMounted;
     mountedEditors.splice(i, 1);
@@ -660,6 +662,7 @@ window.addEventListener('pagehide', (event) => {
   if (event.persisted) return;
   for (const m of mountedEditors) {
     if (m.invalidHandler) m.ta.removeEventListener('invalid', m.invalidHandler);
+    if (m.submitHandler && m.ta.form) m.ta.form.removeEventListener('submit', m.submitHandler);
     m.editor.destroy();
   }
   mountedEditors.length = 0;
@@ -761,7 +764,8 @@ export function mountPaRichEditors(): void {
       };
       ta.addEventListener('invalid', invalidHandler);
     }
-    mountedEditors.push({ ta, editor, wrap, invalidHandler });
+    const mounted: MountedEditor = { ta, editor, wrap, invalidHandler };
+    mountedEditors.push(mounted);
 
     // Serialisasi marker tidak lossless (baris kosong ganda, gambar/tabel HTML
     // lama, heading, dll). Karena itu textarea hanya ditulis ulang bila user
@@ -783,12 +787,14 @@ export function mountPaRichEditors(): void {
       dirty = false;
       ta.dispatchEvent(new Event('change', { bubbles: true }));
     });
-    ta.form?.addEventListener('submit', () => {
+    const submitHandler = (): void => {
       if (!dirty) return;
       sync();
       dirty = false;
       ta.dispatchEvent(new Event('change', { bubbles: true }));
-    });
+    };
+    mounted.submitHandler = submitHandler;
+    ta.form?.addEventListener('submit', submitHandler);
 
     const getListContext = (): {
       itemNode: typeof editor.state.doc;

@@ -195,7 +195,8 @@ let onStorageChanged:
 
 /** Masih di halaman list penerimaan? (bukan /detail, bukan route lain). */
 function isListPage(): boolean {
-  return /\/inventory\/resep\/penerimaan/.test(location.pathname);
+  const p = location.pathname;
+  return /\/inventory\/resep\/penerimaan/.test(p) && !p.includes('/detail');
 }
 
 /** Cleanup: hentikan interval + lepas listener document saat SPA pindah
@@ -564,7 +565,20 @@ async function runFarmasiSync(): Promise<void> {
   }
 }
 
+function hasExtensionApis(): boolean {
+  try {
+    return (
+      typeof chrome !== 'undefined' && !!chrome.storage?.local && !!chrome.runtime?.sendMessage
+    );
+  } catch {
+    return false;
+  }
+}
+
 function injectSyncButton(anchor: HTMLElement): void {
+  // UI sinkron butuh chrome.storage/chrome.runtime; di MAIN world API itu tidak
+  // tersedia sehingga tombol hanya akan menampilkan status palsu "tersinkron".
+  if (!hasExtensionApis()) return;
   if (document.getElementById(SYNC_BTN_ID)) return;
   const btn = document.createElement('button');
   btn.id = SYNC_BTN_ID;

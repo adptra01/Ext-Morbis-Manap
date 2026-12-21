@@ -1642,6 +1642,7 @@ var __morbis_feature = (() => {
     centralInflightFor = resepId;
     try {
       const fetched = await fetchFarmasiMarkBatch(resepId);
+      if (!started || centralInflightFor !== resepId) return;
       if (fetched === null) return;
       centralCache = fetched;
       centralFetchedFor = resepId;
