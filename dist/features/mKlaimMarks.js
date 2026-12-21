@@ -2164,7 +2164,8 @@ var __morbis_feature = (() => {
         updateSyncBadge();
       }, 3e3);
     });
-    window.addEventListener("pagehide", () => {
+    window.addEventListener("pagehide", (event) => {
+      if (event.persisted) return;
       try {
         _observer?.disconnect();
         if (_scanIntervalId !== null) {
@@ -2700,7 +2701,13 @@ body.ext-detail-marks button.ext-preop-btn.ext-preop-large { display:none !impor
       if (legacy && !(legacy instanceof HTMLButtonElement && legacy.disabled)) {
         legacy.click();
       }
-      window.setTimeout(paint, 50);
+      window.setTimeout(() => {
+        const live = new Set(readDetailMarks(defs));
+        popover.querySelectorAll('input[type="checkbox"]').forEach((cb2) => {
+          cb2.checked = live.has(cb2.value);
+        });
+        paint();
+      }, 50);
     });
     trigger.addEventListener("click", (e) => {
       e.preventDefault();
@@ -3997,7 +4004,8 @@ body.ext-detail-marks button.ext-preop-btn.ext-preop-large { display:none !impor
       } catch {
       }
     }, 3e3);
-    window.addEventListener("pagehide", () => {
+    window.addEventListener("pagehide", (event) => {
+      if (event.persisted) return;
       try {
         if (_scanIntervalId2 !== null) {
           window.clearInterval(_scanIntervalId2);
@@ -4685,7 +4693,8 @@ body.ext-detail-marks button.ext-preop-btn.ext-preop-large { display:none !impor
         if (!detail) refreshCentral2(rt);
       }, 3e3);
     });
-    window.addEventListener("pagehide", () => {
+    window.addEventListener("pagehide", (event) => {
+      if (event.persisted) return;
       unsubscribeOutbox();
       rt.stopped = true;
       rt.observer?.disconnect();

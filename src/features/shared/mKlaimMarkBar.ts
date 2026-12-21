@@ -659,7 +659,15 @@ export function startDetailMarkBar(enabledKeys: ReadonlySet<string>): void {
     if (legacy && !(legacy instanceof HTMLButtonElement && legacy.disabled)) {
       (legacy as HTMLButtonElement).click();
     }
-    window.setTimeout(paint, 50);
+    window.setTimeout(() => {
+      // Konfirmasi legacy bisa dibatalkan: checkbox harus mencerminkan state
+      // nyata, bukan asumsi klik berhasil.
+      const live = new Set(readDetailMarks(defs));
+      popover.querySelectorAll<HTMLInputElement>('input[type="checkbox"]').forEach((cb) => {
+        cb.checked = live.has(cb.value);
+      });
+      paint();
+    }, 50);
   });
 
   trigger.addEventListener('click', (e) => {

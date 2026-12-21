@@ -666,45 +666,53 @@ export function App() {
                   Aksi Halaman
                 </h2>
                 <div className="space-y-4">
-                  {pageContext?.feature === 'mKlaimDetail' && tabId && (
-                    <div className="space-y-4">
-                      <div
-                        className="flex p-1 bg-muted rounded-lg"
-                        role="group"
-                        aria-label="Jenis aksi dokumen"
-                      >
-                        <button
-                          type="button"
-                          aria-pressed={toolsSubTab === 'upload'}
-                          onClick={() => setToolsSubTab('upload')}
-                          className={`flex-1 py-1 text-[11px] font-semibold rounded-md transition-colors duration-150 [touch-action:manipulation] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 ${
-                            toolsSubTab === 'upload'
-                              ? 'bg-background text-foreground shadow-sm'
-                              : 'text-muted-foreground hover:text-foreground'
-                          }`}
+                  {pageContext?.feature === 'mKlaimDetail' &&
+                    tabId &&
+                    (features.batchUpload !== false || features.batchDelete !== false) && (
+                      <div className="space-y-4">
+                        <div
+                          className="flex p-1 bg-muted rounded-lg"
+                          role="group"
+                          aria-label="Jenis aksi dokumen"
                         >
-                          Upload Dokumen
-                        </button>
-                        <button
-                          type="button"
-                          aria-pressed={toolsSubTab === 'delete'}
-                          onClick={() => setToolsSubTab('delete')}
-                          className={`flex-1 py-1 text-[11px] font-semibold rounded-md transition-colors duration-150 [touch-action:manipulation] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 ${
-                            toolsSubTab === 'delete'
-                              ? 'bg-background text-foreground shadow-sm'
-                              : 'text-muted-foreground hover:text-foreground'
-                          }`}
-                        >
-                          Hapus Dokumen
-                        </button>
+                          {features.batchUpload !== false && (
+                            <button
+                              type="button"
+                              aria-pressed={toolsSubTab === 'upload'}
+                              onClick={() => setToolsSubTab('upload')}
+                              className={`flex-1 py-1 text-[11px] font-semibold rounded-md transition-colors duration-150 [touch-action:manipulation] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 ${
+                                toolsSubTab === 'upload'
+                                  ? 'bg-background text-foreground shadow-sm'
+                                  : 'text-muted-foreground hover:text-foreground'
+                              }`}
+                            >
+                              Upload Dokumen
+                            </button>
+                          )}
+                          {features.batchDelete !== false && (
+                            <button
+                              type="button"
+                              aria-pressed={toolsSubTab === 'delete'}
+                              onClick={() => setToolsSubTab('delete')}
+                              className={`flex-1 py-1 text-[11px] font-semibold rounded-md transition-colors duration-150 [touch-action:manipulation] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 ${
+                                toolsSubTab === 'delete'
+                                  ? 'bg-background text-foreground shadow-sm'
+                                  : 'text-muted-foreground hover:text-foreground'
+                              }`}
+                            >
+                              Hapus Dokumen
+                            </button>
+                          )}
+                        </div>
+                        {toolsSubTab === 'upload' && features.batchUpload !== false ? (
+                          <BatchUploadPanel tabId={tabId} />
+                        ) : features.batchDelete !== false ? (
+                          <BatchDeletePanel tabId={tabId} />
+                        ) : (
+                          <BatchUploadPanel tabId={tabId} />
+                        )}
                       </div>
-                      {toolsSubTab === 'upload' ? (
-                        <BatchUploadPanel tabId={tabId} />
-                      ) : (
-                        <BatchDeletePanel tabId={tabId} />
-                      )}
-                    </div>
-                  )}
+                    )}
                   {pageContext?.feature === 'batchUpload' && tabId && (
                     <BatchUploadPanel tabId={tabId} />
                   )}

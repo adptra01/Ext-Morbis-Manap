@@ -86,7 +86,9 @@ whenFeatureEnabled('paLabPrint', function () {
         startRte();
       }
       const rteTimer = window.setInterval(startRte, 2000);
-      window.addEventListener('pagehide', () => window.clearInterval(rteTimer), { once: true });
+      window.addEventListener('pagehide', (e) => {
+        if (!e.persisted) window.clearInterval(rteTimer);
+      });
     }
     return;
   }
@@ -1357,8 +1359,10 @@ whenFeatureEnabled('paLabPrint', function () {
                 const p = child.cloneNode(true) as HTMLElement;
                 p.style.cssText = `margin:0 0 2pt 0;${boldAll ? 'font-weight:bold;' : ''}`;
                 bodyHtml += '<p>' + p.innerHTML + '</p>';
-              } else {
-                bodyHtml += child.cloneNode(true).outerHTML;
+              } else if (child.nodeType === 1) {
+                bodyHtml += (child as Element).outerHTML;
+              } else if (child.nodeType === 3) {
+                bodyHtml += child.nodeValue || '';
               }
             });
 
@@ -2049,6 +2053,8 @@ whenFeatureEnabled('paLabPrint', function () {
             box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1);
             box-sizing: border-box;
             border-radius: 4px;
+            overflow-wrap: anywhere;
+            word-break: break-word;
         }
 
         /* User Header Styles */
@@ -2213,6 +2219,8 @@ whenFeatureEnabled('paLabPrint', function () {
                 box-shadow: none;
                 width: 100%;
                 padding: 10mm;
+                overflow-wrap: anywhere;
+                word-break: break-word;
             }
 
             .nav-container,

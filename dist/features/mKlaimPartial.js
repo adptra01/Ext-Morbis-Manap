@@ -2455,7 +2455,8 @@ var __morbis_feature = (() => {
         updateSyncBadge();
       }, 3e3);
     });
-    window.addEventListener("pagehide", () => {
+    window.addEventListener("pagehide", (event) => {
+      if (event.persisted) return;
       try {
         _observer?.disconnect();
         if (_scanIntervalId !== null) {
@@ -3147,7 +3148,8 @@ var __morbis_feature = (() => {
       } catch {
       }
     }, 3e3);
-    window.addEventListener("pagehide", () => {
+    window.addEventListener("pagehide", (event) => {
+      if (event.persisted) return;
       try {
         if (_scanIntervalId2 !== null) {
           window.clearInterval(_scanIntervalId2);
@@ -3599,7 +3601,8 @@ var __morbis_feature = (() => {
       scanOnce2();
       refreshPartialCentral();
     }, 3e3);
-    window.addEventListener("pagehide", () => {
+    window.addEventListener("pagehide", (event) => {
+      if (event.persisted) return;
       try {
         if (_scanIntervalId3 !== null) {
           window.clearInterval(_scanIntervalId3);

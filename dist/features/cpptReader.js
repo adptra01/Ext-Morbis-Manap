@@ -563,9 +563,12 @@ var __morbis_feature = (() => {
     if (g?.isFeatureAllowed && !g.isFeatureAllowed("detailKunjungan")) return false;
     return true;
   }
+  var startGen = 0;
   function start() {
+    const gen = ++startGen;
     let attempts = 0;
     const tick = () => {
+      if (gen !== startGen) return;
       attempts += 1;
       if (mount(attempts > 6) || attempts >= 20) return;
       window.setTimeout(tick, 500);
@@ -578,6 +581,7 @@ var __morbis_feature = (() => {
     hookKronisAutoCheck();
   }
   function stop() {
+    startGen += 1;
     kronisObserver?.disconnect();
     kronisObserver = null;
     kronisHooked = false;

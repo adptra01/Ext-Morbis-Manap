@@ -79,8 +79,17 @@ function updateButtonVisibility(container: HTMLElement): void {
   );
 }
 
+function ensureNoPrintStyle(): void {
+  if (document.getElementById('ext-scroll-noprint')) return;
+  const st = document.createElement('style');
+  st.id = 'ext-scroll-noprint';
+  st.textContent = '@media print{[data-scroll-buttons]{display:none !important;}}';
+  (document.head || document.documentElement).appendChild(st);
+}
+
 function renderScrollButtons(): void {
   if (scrollButtonsExist()) return;
+  ensureNoPrintStyle();
 
   const container = document.createElement('div');
   container.dataset.scrollButtons = 'true';

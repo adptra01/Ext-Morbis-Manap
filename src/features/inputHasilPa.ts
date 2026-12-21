@@ -524,7 +524,9 @@ whenFeatureEnabled('labHistory', function () {
 
   // FIX: hentikan interval poller keep-case saat halaman benar-benar
   // ditinggalkan (pagehide) agar tidak menggantung di tab/background.
-  window.addEventListener('pagehide', () => {
+  window.addEventListener('pagehide', (event) => {
+    // bfcache: halaman bisa dipulihkan; biarkan interval/observer hidup.
+    if (event.persisted) return;
     if (_keepCaseIntervalId !== null) {
       clearInterval(_keepCaseIntervalId);
       _keepCaseIntervalId = null;

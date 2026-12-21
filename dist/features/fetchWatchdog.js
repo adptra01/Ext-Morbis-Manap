@@ -78,11 +78,23 @@ var __morbis_feature = (() => {
           } catch {
           }
         }, REQUEST_TIMEOUT_MS);
-        this.addEventListener("loadend", () => {
+        this.addEventListener(
+          "loadend",
+          () => {
+            window.clearTimeout(timer);
+            state.active -= 1;
+            maybeSettle();
+          },
+          { once: true }
+        );
+        try {
+          return origSend.apply(this, args);
+        } catch (e) {
           window.clearTimeout(timer);
           state.active -= 1;
           maybeSettle();
-        });
+          throw e;
+        }
       }
       return origSend.apply(this, args);
     };

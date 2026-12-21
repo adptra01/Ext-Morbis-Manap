@@ -721,12 +721,16 @@ function isDetailKunjunganEnabled(): boolean {
   return true;
 }
 
+let startGen = 0;
+
 function start(): void {
   // Section antrian bisa muncul belakangan (config async) — coba berkala.
   // 6 tick pertama (~3s) hanya menempel ke section antrian; setelah itu boleh
   // membuat fieldset sendiri agar fitur tetap jalan saat antrianFarmasi OFF.
+  const gen = ++startGen;
   let attempts = 0;
   const tick = (): void => {
+    if (gen !== startGen) return; // stop() terjadi: jangan mount lagi
     attempts += 1;
     if (mount(attempts > 6) || attempts >= 20) return;
     window.setTimeout(tick, 500);
@@ -740,6 +744,7 @@ function start(): void {
 }
 
 function stop(): void {
+  startGen += 1;
   kronisObserver?.disconnect();
   kronisObserver = null;
   kronisHooked = false;

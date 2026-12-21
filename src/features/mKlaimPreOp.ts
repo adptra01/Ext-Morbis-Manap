@@ -988,7 +988,9 @@ export function initPreOpMarker(): void {
   });
 
   // Berhenti total saat halaman dibongkar (hemat CPU + cegah kerja hantu di bfcache).
-  window.addEventListener('pagehide', () => {
+  window.addEventListener('pagehide', (event) => {
+    // bfcache: browser membekukan timer/observer; jangan matikan permanen.
+    if (event.persisted) return;
     try {
       _observer?.disconnect();
       if (_scanIntervalId !== null) {

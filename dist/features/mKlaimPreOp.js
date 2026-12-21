@@ -2047,7 +2047,8 @@ var __morbis_feature = (() => {
         updateSyncBadge();
       }, 3e3);
     });
-    window.addEventListener("pagehide", () => {
+    window.addEventListener("pagehide", (event) => {
+      if (event.persisted) return;
       try {
         _observer?.disconnect();
         if (_scanIntervalId !== null) {

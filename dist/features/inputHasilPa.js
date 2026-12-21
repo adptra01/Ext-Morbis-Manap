@@ -1325,7 +1325,8 @@ var __morbis_feature = (() => {
       setTimeout(injectUi, 100);
     };
     window.addEventListener("popstate", () => setTimeout(injectUi, 100));
-    window.addEventListener("pagehide", () => {
+    window.addEventListener("pagehide", (event) => {
+      if (event.persisted) return;
       if (_keepCaseIntervalId !== null) {
         clearInterval(_keepCaseIntervalId);
         _keepCaseIntervalId = null;

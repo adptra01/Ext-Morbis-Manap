@@ -278,7 +278,15 @@ function overrideCetakEtiket(): void {
     const tLahir = document.getElementById('tgl_lahir') as HTMLInputElement | null;
     const nPasien = document.getElementById('nama') as HTMLInputElement | null;
     const normEl = document.getElementById('norm') as HTMLInputElement | null;
-    const noResep = 178686;
+    const noResep =
+      (document.getElementById('no_resep') as HTMLInputElement | null)?.value?.trim() ||
+      new URLSearchParams(location.search).get('no_resep') ||
+      new URLSearchParams(location.search).get('id') ||
+      '';
+    if (!noResep) {
+      showPrintToast('<strong>No. resep tidak ditemukan.</strong>');
+      return;
+    }
 
     let daftar = '';
     if (ta && ta.value.trim()) daftar += '&daftar_aturan[]=' + encodeURIComponent(ta.value.trim());

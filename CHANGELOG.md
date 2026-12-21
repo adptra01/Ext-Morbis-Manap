@@ -17,6 +17,8 @@
 
 ### 🐛 fix
 
+- tindak lanjut audit 6 cluster fitur (temuan reviewer) (`7962ff4`)
+- **telaahResep** — cegah double-inject + harden preview pindah dokumen (`f0faf7d`)
 - **telaahResep** — tombol centang semua popup telaah + judul resep asli (`1f52b96`)
 - **farmasiMark** — ganti label mark menjadi penanda (`950c5f3`)
 - **farmasiMark** — tombol sinkron halaman rekap kompatibel tombol native blade (`06ae125`)
@@ -2686,4 +2688,4 @@
 
 - first commit (`a943d05`)
 
-<!-- changelog-upto: 6da82266d9998cff335a1668988c3c1bd6648abd -->
+<!-- changelog-upto: 7962ff4cf96c8766b56249671079e261847465ce -->

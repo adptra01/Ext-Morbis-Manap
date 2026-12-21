@@ -301,7 +301,11 @@ var __morbis_feature = (() => {
       const tLahir = document.getElementById("tgl_lahir");
       const nPasien = document.getElementById("nama");
       const normEl = document.getElementById("norm");
-      const noResep = 178686;
+      const noResep = document.getElementById("no_resep")?.value?.trim() || new URLSearchParams(location.search).get("no_resep") || new URLSearchParams(location.search).get("id") || "";
+      if (!noResep) {
+        showPrintToast("<strong>No. resep tidak ditemukan.</strong>");
+        return;
+      }
       let daftar = "";
       if (ta && ta.value.trim()) daftar += "&daftar_aturan[]=" + encodeURIComponent(ta.value.trim());
       if (ma && ma.value.trim()) daftar += "&daftar_aturan[]=" + encodeURIComponent(ma.value.trim());

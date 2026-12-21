@@ -2567,26 +2567,26 @@ function App() {
 						}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 							className: "space-y-4",
 							children: [
-								pageContext?.feature === "mKlaimDetail" && tabId && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								pageContext?.feature === "mKlaimDetail" && tabId && (features.batchUpload !== false || features.batchDelete !== false) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 									className: "space-y-4",
 									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 										className: "flex p-1 bg-muted rounded-lg",
 										role: "group",
 										"aria-label": "Jenis aksi dokumen",
-										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+										children: [features.batchUpload !== false && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 											type: "button",
 											"aria-pressed": toolsSubTab === "upload",
 											onClick: () => setToolsSubTab("upload"),
 											className: `flex-1 py-1 text-[11px] font-semibold rounded-md transition-colors duration-150 [touch-action:manipulation] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 ${toolsSubTab === "upload" ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`,
 											children: "Upload Dokumen"
-										}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+										}), features.batchDelete !== false && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 											type: "button",
 											"aria-pressed": toolsSubTab === "delete",
 											onClick: () => setToolsSubTab("delete"),
 											className: `flex-1 py-1 text-[11px] font-semibold rounded-md transition-colors duration-150 [touch-action:manipulation] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 ${toolsSubTab === "delete" ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`,
 											children: "Hapus Dokumen"
 										})]
-									}), toolsSubTab === "upload" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(BatchUploadPanel, { tabId }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(BatchDeletePanel, { tabId })]
+									}), toolsSubTab === "upload" && features.batchUpload !== false ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(BatchUploadPanel, { tabId }) : features.batchDelete !== false ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(BatchDeletePanel, { tabId }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(BatchUploadPanel, { tabId })]
 								}),
 								pageContext?.feature === "batchUpload" && tabId && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(BatchUploadPanel, { tabId }),
 								pageContext?.feature === "batchDelete" && tabId && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(BatchDeletePanel, { tabId }),

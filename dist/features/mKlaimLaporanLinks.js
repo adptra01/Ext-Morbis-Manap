@@ -264,10 +264,12 @@ var __morbis_feature = (() => {
       }
     }
   }
+  var _laporanIntervalId = null;
   function initLaporanLinks() {
     if (window.location.pathname.includes("/detail")) return;
     runWhenIdle(injectLaporanButtons);
-    window.setInterval(() => {
+    if (_laporanIntervalId !== null) return;
+    _laporanIntervalId = window.setInterval(() => {
       try {
         if (document.hidden) return;
       } catch {
@@ -275,6 +277,14 @@ var __morbis_feature = (() => {
       injectLaporanButtons();
     }, 3e3);
   }
+  if (typeof window.addEventListener === "function")
+    window.addEventListener("pagehide", (event) => {
+      if (event.persisted) return;
+      if (_laporanIntervalId !== null) {
+        window.clearInterval(_laporanIntervalId);
+        _laporanIntervalId = null;
+      }
+    });
   if (typeof g.featureModules !== "undefined") {
     g.featureModules.laporanLinks = {
       id: "laporanLinks",

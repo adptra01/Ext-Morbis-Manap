@@ -125,10 +125,15 @@ export function injectLaporanButtons(): void {
   }
 }
 
+let _laporanIntervalId: number | null = null;
+
 export function initLaporanLinks(): void {
   if (window.location.pathname.includes('/detail')) return;
   runWhenIdle(injectLaporanButtons);
-  window.setInterval(() => {
+  // Dipanggil dari dua jalur (featureModules + whenFeatureEnabled): jangan
+  // menumpuk interval.
+  if (_laporanIntervalId !== null) return;
+  _laporanIntervalId = window.setInterval(() => {
     try {
       if (document.hidden) return;
     } catch {
@@ -137,6 +142,16 @@ export function initLaporanLinks(): void {
     injectLaporanButtons();
   }, 3000);
 }
+
+if (typeof window.addEventListener === 'function')
+  window.addEventListener('pagehide', (event) => {
+    // bfcache: browser membekukan timer; biarkan hidup saat halaman dipulihkan.
+    if (event.persisted) return;
+    if (_laporanIntervalId !== null) {
+      window.clearInterval(_laporanIntervalId);
+      _laporanIntervalId = null;
+    }
+  });
 
 if (typeof g.featureModules !== 'undefined') {
   g.featureModules.laporanLinks = {

@@ -541,7 +541,9 @@ export function initPartial(): void {
     scanOnce();
     refreshPartialCentral();
   }, 3000);
-  window.addEventListener('pagehide', () => {
+  window.addEventListener('pagehide', (event) => {
+    // bfcache: browser membekukan timer/observer; jangan matikan permanen.
+    if (event.persisted) return;
     try {
       if (_scanIntervalId !== null) {
         window.clearInterval(_scanIntervalId);

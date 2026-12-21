@@ -24560,7 +24560,9 @@ ${prefix}
           startRte();
         }
         const rteTimer = window.setInterval(startRte, 2e3);
-        window.addEventListener("pagehide", () => window.clearInterval(rteTimer), { once: true });
+        window.addEventListener("pagehide", (e) => {
+          if (!e.persisted) window.clearInterval(rteTimer);
+        });
       }
       return;
     }
@@ -25345,8 +25347,10 @@ ${prefix}
                   const p = child.cloneNode(true);
                   p.style.cssText = `margin:0 0 2pt 0;${boldAll ? "font-weight:bold;" : ""}`;
                   bodyHtml += "<p>" + p.innerHTML + "</p>";
-                } else {
-                  bodyHtml += child.cloneNode(true).outerHTML;
+                } else if (child.nodeType === 1) {
+                  bodyHtml += child.outerHTML;
+                } else if (child.nodeType === 3) {
+                  bodyHtml += child.nodeValue || "";
                 }
               });
               tr2 += tdMark;
@@ -25625,6 +25629,8 @@ ${prefix}
             box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1);
             box-sizing: border-box;
             border-radius: 4px;
+            overflow-wrap: anywhere;
+            word-break: break-word;
         }
 
         /* User Header Styles */
@@ -25789,6 +25795,8 @@ ${prefix}
                 box-shadow: none;
                 width: 100%;
                 padding: 10mm;
+                overflow-wrap: anywhere;
+                word-break: break-word;
             }
 
             .nav-container,

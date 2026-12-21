@@ -939,7 +939,9 @@ function start(rt: Runtime): void {
       if (!detail) refreshCentral(rt);
     }, 3000);
   });
-  window.addEventListener('pagehide', () => {
+  window.addEventListener('pagehide', (event) => {
+    // bfcache: browser membekukan timer/observer; jangan matikan permanen.
+    if (event.persisted) return;
     unsubscribeOutbox();
     rt.stopped = true;
     rt.observer?.disconnect();
