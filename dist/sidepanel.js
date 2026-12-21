@@ -333,6 +333,10 @@ var roleOptions = [
 	{
 		value: "igd",
 		label: "IGD"
+	},
+	{
+		value: "labor",
+		label: "Labor"
 	}
 ];
 function RoleSelector({ value, onChange }) {

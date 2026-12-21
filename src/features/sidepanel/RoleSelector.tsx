@@ -8,6 +8,7 @@ const roleOptions: { value: Role; label: string }[] = [
   { value: 'admin', label: 'Admin' },
   { value: 'pendaftaran', label: 'Pendaftaran' },
   { value: 'igd', label: 'IGD' },
+  { value: 'labor', label: 'Labor' },
 ];
 
 interface RoleSelectorProps {
