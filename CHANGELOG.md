@@ -11,7 +11,7 @@
 
 ### ✨ feat
 
-- **farmasiMark** — simpan lokal, sinkron manual/bertahap + tombol sinkron (`cc9c5cd`)
+- **farmasiMark** — simpan lokal, sinkron manual/bertahap + tombol sinkron (`3d355ae`)
 - **batchUpload** — tab Pindah Dokumen untuk memindahkan dokumen ke kunjungan ini (`534e81d`)
 
 ### 🐛 fix
@@ -2682,4 +2682,4 @@
 
 - first commit (`a943d05`)
 
-<!-- changelog-upto: cc9c5cda77f4a07f01af8e3108c1dcd25d59bc3b -->
+<!-- changelog-upto: 3d355ae06a30b5866db852cd133e93a9abd8d84a -->

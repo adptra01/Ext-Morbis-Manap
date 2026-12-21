@@ -57,9 +57,7 @@ async function refreshBadge(): Promise<void> {
   else setStatus('');
 }
 
-function sendFlush(
-  limit: number,
-): Promise<{
+function sendFlush(limit: number): Promise<{
   ok: boolean;
   sent?: number;
   failed?: number;
@@ -152,47 +150,58 @@ async function runSync(): Promise<void> {
 }
 
 function mount(): void {
-  if (byId(BTN_ID)) return;
-  const anchor =
-    (document.querySelector(
-      'a[href*="export"], button[type="submit"], .btn-primary, .btn-success',
-    ) as HTMLElement | null) ||
-    document.querySelector('form') ||
-    document.body;
+  const existingBtn = byId<HTMLButtonElement>(BTN_ID);
+  const btn = existingBtn || document.createElement('button');
+  if (!existingBtn) {
+    const anchor =
+      (document.querySelector(
+        'a[href*="export"], button[type="submit"], .btn-primary, .btn-success',
+      ) as HTMLElement | null) ||
+      document.querySelector('form') ||
+      document.body;
 
-  const wrap = document.createElement('div');
-  wrap.id = 'ext-sync-farmasi-mark-report-wrap';
-  wrap.style.cssText =
-    'display:inline-flex;align-items:center;gap:8px;margin:8px 0;flex-wrap:wrap;';
+    const wrap = document.createElement('div');
+    wrap.id = 'ext-sync-farmasi-mark-report-wrap';
+    wrap.style.cssText =
+      'display:inline-flex;align-items:center;gap:8px;margin:8px 0;flex-wrap:wrap;';
 
-  const btn = document.createElement('button');
-  btn.id = BTN_ID;
-  btn.type = 'button';
-  btn.textContent = 'Sinkron Data Mark Farmasi';
-  btn.style.cssText =
-    'padding:8px 14px;border-radius:6px;border:1px solid #2563eb;background:#2563eb;color:#fff;font-weight:600;cursor:pointer;';
-  btn.title = 'Kirim mark farmasi lokal (belum sinkron) ke server secara bertahap';
+    btn.id = BTN_ID;
+    btn.type = 'button';
+    btn.textContent = 'Sinkron Data Mark Farmasi';
+    btn.style.cssText =
+      'padding:8px 14px;border-radius:6px;border:1px solid #2563eb;background:#2563eb;color:#fff;font-weight:600;cursor:pointer;';
+    btn.title = 'Kirim mark farmasi lokal (belum sinkron) ke server secara bertahap';
 
-  const status = document.createElement('span');
-  status.id = STATUS_ID;
-  status.style.cssText = 'display:none;font-size:12px;color:#444;';
+    const status = document.createElement('span');
+    status.id = STATUS_ID;
+    status.style.cssText = 'display:none;font-size:12px;color:#444;';
 
-  const note = document.createElement('span');
-  note.style.cssText = 'font-size:11px;color:#666;';
-  note.textContent = 'Mark lokal dikirim bertahap; data server terbaca saat buka detail resep.';
+    const note = document.createElement('span');
+    note.style.cssText = 'font-size:11px;color:#666;';
+    note.textContent = 'Mark lokal dikirim bertahap; data server terbaca saat buka detail resep.';
 
-  btn.addEventListener('click', (e) => {
-    e.preventDefault();
-    void runSync();
-  });
-  wrap.appendChild(btn);
-  wrap.appendChild(status);
-  wrap.appendChild(note);
-
-  if (anchor.parentNode) {
-    anchor.parentNode.insertBefore(wrap, anchor.nextSibling);
+    wrap.appendChild(btn);
+    wrap.appendChild(status);
+    wrap.appendChild(note);
+    if (anchor.parentNode) anchor.parentNode.insertBefore(wrap, anchor.nextSibling);
+    else document.body.insertBefore(wrap, document.body.firstChild);
   } else {
-    document.body.insertBefore(wrap, document.body.firstChild);
+    // Tombol native (blade reports-app) sudah ada — cukup tambahkan span status bila belum ada.
+    if (!byId(STATUS_ID)) {
+      const status = document.createElement('span');
+      status.id = STATUS_ID;
+      status.className = 'text-xs text-gray-500 dark:text-gray-400';
+      status.style.display = 'none';
+      existingBtn.parentNode?.insertBefore(status, existingBtn.nextSibling);
+    }
+  }
+
+  if (!btn.dataset.extFarmasiSyncWired) {
+    btn.dataset.extFarmasiSyncWired = '1';
+    btn.addEventListener('click', (e) => {
+      e.preventDefault();
+      void runSync();
+    });
   }
 
   try {
