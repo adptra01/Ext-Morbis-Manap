@@ -15,7 +15,7 @@
 
 ### 🐛 fix
 
-- **paPrint,batchUpload** — indentasi baris pertama + verifikasi upload lebih tahan (`44d82b9`)
+- **paPrint,batchUpload** — indentasi baris pertama + verifikasi upload lebih tahan (`27bfa95`)
 
 ## 2026-12-20
 
@@ -2678,4 +2678,4 @@
 
 - first commit (`a943d05`)
 
-<!-- changelog-upto: 44d82b9011a7ec9374b55d399eb08abe228ba567 -->
+<!-- changelog-upto: 27bfa95fcc95d920fdc4aba4a6d72ec39a061170 -->

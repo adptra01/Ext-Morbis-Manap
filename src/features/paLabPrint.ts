@@ -596,11 +596,10 @@ whenFeatureEnabled('paLabPrint', function () {
           // template server (<p>\n   isi), bukan indentasi bermakna.
           // Tanpa ini "Negatif keganasan" terdorong 1 level ke kanan
           // sementara baris berikutnya rata kiri.
-          if (
-            entries.length &&
-            !splitListMarker(entries[0].cleaned) &&
-            !/^>/.test(entries[0].cleaned)
-          ) {
+          if (entries.length && !/^>/.test(entries[0].cleaned)) {
+            // Berlaku juga untuk baris pertama yang diawali marker ("- …"):
+            // indentasi spasi di sini tetap indentasi format template, bukan
+            // level daftar (mis. "- Spesimen adekuat" di KESIMPULAN).
             entries[0] = { ...entries[0], leading: 0 };
           }
           // Indentasi format sumber HTML (semua baris ikut menjorok) bukan
