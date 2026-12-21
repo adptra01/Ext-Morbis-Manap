@@ -1186,6 +1186,14 @@ ${xrefOffset}
         document.getElementById("ext-move-list")?.addEventListener("change", () => {
           updateMoveStartState();
         });
+        document.getElementById("ext-move-list")?.addEventListener("click", (e) => {
+          const btn = e.target?.closest("[data-preview-href]");
+          if (!btn) return;
+          e.preventDefault();
+          e.stopPropagation();
+          const href = btn.getAttribute("data-preview-href");
+          if (href) window.open(href, "_blank", "noopener,noreferrer");
+        });
         document.getElementById("ext-move-start-btn")?.addEventListener("click", () => {
           void moveSelectedDocs();
         });
@@ -1256,6 +1264,14 @@ ${xrefOffset}
         });
         document.getElementById("ext-move-list")?.addEventListener("change", () => {
           updateMoveStartState();
+        });
+        document.getElementById("ext-move-list")?.addEventListener("click", (e) => {
+          const btn = e.target?.closest("[data-preview-href]");
+          if (!btn) return;
+          e.preventDefault();
+          e.stopPropagation();
+          const href = btn.getAttribute("data-preview-href");
+          if (href) window.open(href, "_blank", "noopener,noreferrer");
         });
         document.getElementById("ext-move-start-btn")?.addEventListener("click", () => {
           void moveSelectedDocs();
@@ -2071,18 +2087,21 @@ ${xrefOffset}
     const searchEl = document.getElementById("ext-move-search");
     const docs = filterMoveDocuments(_moveDocs, searchEl?.value || "");
     listEl.style.display = "block";
-    listEl.innerHTML = docs.length ? docs.map(
-      (d) => `
+    listEl.innerHTML = docs.length ? docs.map((d) => {
+      const href = d.href ? new URL(d.href, window.location.origin).href : "";
+      const previewBtn = href ? `<button type="button" data-preview-href="${escHtml(href)}" class="ext-btn ext-btn-secondary ext-move-preview-btn" style="padding:4px 8px;font-size:11px;line-height:1;flex:0 0 auto;">Preview</button>` : `<button type="button" class="ext-btn ext-btn-secondary" style="padding:4px 8px;font-size:11px;line-height:1;flex:0 0 auto;opacity:.5;" disabled>Preview</button>`;
+      return `
       <label style="display:flex;gap:8px;align-items:flex-start;padding:8px 10px;border-bottom:1px solid #f1f5f9;cursor:pointer;">
         <input type="checkbox" data-doc-id="${escHtml(d.idDokumen)}" style="margin-top:3px;">
-        <span style="min-width:0;">
+        <span style="min-width:0;flex:1;">
           <span style="display:block;font-size:12px;font-weight:600;color:#0f172a;word-break:break-all;">${escHtml(d.namaFile || d.href || "(tanpa nama)")}</span>
           <span style="display:block;font-size:11px;color:#64748b;">${escHtml([d.jenis, d.keterangan].filter(Boolean).join(" \u2022 ") || "-")}</span>
           <span style="display:block;font-size:11px;color:#94a3b8;">File: ${escHtml(d.tglFile || "-")} \u2022 Upload: ${escHtml(d.tglUpload || "-")}</span>
           <span data-status-for="${escHtml(d.idDokumen)}" style="display:block;font-size:11px;margin-top:2px;"></span>
         </span>
-      </label>`
-    ).join("") : '<div style="padding:10px;font-size:12px;color:#64748b;">Tidak ada dokumen yang cocok.</div>';
+        ${previewBtn}
+      </label>`;
+    }).join("") : '<div style="padding:10px;font-size:12px;color:#64748b;">Tidak ada dokumen yang cocok.</div>';
     updateMoveStartState();
   }
   async function loadMoveDocs() {
