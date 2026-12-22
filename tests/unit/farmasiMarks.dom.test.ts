@@ -497,7 +497,7 @@ describe('farmasiMarks DOM — Copy Resep', () => {
     expect(document.querySelector('.ext-farmasi-mark-wrap')).toBeNull();
   });
 
-  it('salinan resep: header + metadata pasien/dokter format global, daftar obat native utuh', async () => {
+  it('salinan resep: rebuild penuh dengan format yang sama seperti copy resep', async () => {
     document.body.innerHTML =
       '<div class="halaman">' +
       '<center>SALINAN RESEP</center>' +
@@ -540,22 +540,21 @@ describe('farmasiMarks DOM — Copy Resep', () => {
     expect(host?.firstElementChild?.classList.contains('t-head')).toBe(true);
     expect(document.querySelector('.t-antrian')).not.toBeNull();
     expect(host?.getAttribute('ext-salinan-proc')).toBe('1');
-    // Metadata dibangun ulang dengan format kartu global; daftar obat tidak.
+    // Rebuild penuh: kartu metadata, daftar obat, tabel admin, telaah.
     expect(document.querySelectorAll('.tm-card')).toHaveLength(2);
-    expect(document.querySelector('.t-meds')).toBeNull();
-    expect(document.querySelector('.t-admin')).toBeNull();
+    expect(document.querySelector('.t-meds')).not.toBeNull();
+    expect(document.querySelector('.t-admin')).not.toBeNull();
+    expect(document.querySelector('.t-main')).not.toBeNull();
     // Judul native diganti judul global (posisi: di bawah mark).
     expect(document.querySelector('center')).toBeNull();
     expect(document.querySelector('.t-title')?.textContent).toBe('Salinan Resep');
-    // Nilai info pasien & dokter + obat native tetap ada.
+    // Nilai info pasien & dokter + obat tetap ada setelah rebuild.
     const native = host?.textContent ?? '';
     expect(native).toContain('PASIEN UJI');
     expect(native).toContain('dr. Uji');
-    expect(native).toContain('Lansoprazol Kapsul 30 mg Kapsul Jml. 7');
+    expect(native).toContain('Lansoprazol');
     expect(native).toContain('1x1 pagi AC');
-    // Tabel metadata native diganti kartu; tabel obat tetap.
-    expect(document.querySelectorAll('.halaman table')).toHaveLength(1);
-    // Layout halaman disamakan dengan copy resep (105x241mm, style body global).
+    // Layout halaman sama dengan copy resep (105x241mm, style body global).
     expect(document.getElementById('ext-resep-print-body-style')).not.toBeNull();
   });
 
@@ -733,7 +732,7 @@ describe('farmasiMarks DOM — Copy Resep', () => {
     expect(heads).toEqual(['Hitung', 'Timbang', 'Kemas', 'Paraf']);
   });
 
-  it('salinan resep berakar .page: header global ditambah, body native utuh', async () => {
+  it('salinan resep berakar .page: di-rebuild dengan format global', async () => {
     document.body.innerHTML =
       '<div class="page">' +
       '<table><tr><td>Nama Pasien</td><td>: PASIEN UJI</td></tr></table>' +
@@ -752,11 +751,10 @@ describe('farmasiMarks DOM — Copy Resep', () => {
       },
       { timeout: 3000, interval: 50 },
     );
-    // Hanya header: tidak ada rebuild tabel/obat/kartu metadata.
-    expect(document.querySelector('.page .t-meds')).toBeNull();
-    expect(document.querySelector('.page .tm-card')).toBeNull();
-    // Info pasien native tetap ada.
-    expect(document.querySelector('.page')?.textContent).toContain('PASIEN UJI');
+    // Rebuild penuh dengan format global.
+    expect(document.querySelector('.t-meds')).not.toBeNull();
+    expect(document.querySelector('.tm-card')?.textContent).toContain('PASIEN UJI');
     expect(document.querySelector('.page')?.getAttribute('ext-salinan-proc')).toBe('1');
+    expect(document.querySelector('.t-title')?.textContent).toBe('Salinan Resep');
   });
 });

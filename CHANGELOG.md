@@ -15,6 +15,8 @@
 
 ### 🐛 fix
 
+- **resepPrint** — samakan layout salinan resep dengan copy resep (`d7c6764`)
+- **resepPrint** — judul di bawah mark + metadata salinan resep (`037f85c`)
 - **paPrint** — sejajarkan dash lanjutan dengan dash pertama (`cf024bd`)
 
 ## 2026-12-21
@@ -2700,4 +2702,4 @@
 
 - first commit (`a943d05`)
 
-<!-- changelog-upto: 5d40065c057cbe3974d2e776ea9352e24bd5c033 -->
+<!-- changelog-upto: d7c67642bc0c6c99a58cc1f61a68ab3c7955d9bc -->

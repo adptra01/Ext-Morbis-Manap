@@ -1490,6 +1490,7 @@ function installCopyBodyStyle(): void {
 
 interface CopyPrintData {
   header: ResepPrintHeader;
+  title: string;
   patientRows: CopyPrintRow[];
   doctorRows: CopyPrintRow[];
   diagnosisText: string;
@@ -1626,7 +1627,9 @@ function buildCopyPrintHtml(data: CopyPrintData): string {
   return (
     buildResepPrintHeader(data.header) +
     data.farmasiMarkHtml +
-    '<div class="t-title">Copy Resep</div>' +
+    '<div class="t-title">' +
+    copyEsc(data.title) +
+    '</div>' +
     '<main class="t-main">' +
     '<section class="t-left">' +
     patientMetaHtml +
@@ -1900,6 +1903,7 @@ async function runCopyPrintRebuild(
 
   host.innerHTML = buildCopyPrintHtml({
     header: readNativePrintHeader(host),
+    title: isSalinanResepPrintPage(window.location.pathname) ? 'Salinan Resep' : 'Copy Resep',
     patientRows,
     doctorRows,
     diagnosisText,
@@ -1981,7 +1985,24 @@ function runSalinanPrint(): void {
   if (!host || !isPrintRoot(host) || host.getAttribute('ext-salinan-proc')) return;
   host.setAttribute('ext-salinan-proc', '1');
 
-  // Header + metadata global; body/daftar obat tetap native.
+  // Samakan dengan halaman copy resep bila daftar obat native terbaca;
+  // kalau tidak, minimal header + metadata global di atas body native.
+  let parsed: CopyParsedPage | null;
+  try {
+    parsed = parseCopyPage(host);
+  } catch {
+    parsed = null;
+  }
+  if (parsed && parsed.meds.length) {
+    void runCopyPrintRebuild(parsed, resepId, gen)
+      .then((ok) => {
+        if (!ok && started && gen === runGen) runSalinanHeaderOnly(resepId, gen);
+      })
+      .catch(() => {
+        if (started && gen === runGen) runSalinanHeaderOnly(resepId, gen);
+      });
+    return;
+  }
   runSalinanHeaderOnly(resepId, gen);
 }
 

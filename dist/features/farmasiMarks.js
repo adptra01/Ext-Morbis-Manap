@@ -2069,7 +2069,7 @@ var __morbis_feature = (() => {
     const adminHtml = '<table class="t-admin"><thead><tr>' + data.adminHeads.map((h) => '<th class="c">' + copyEsc(h) + "</th>").join("") + "</tr></thead><tbody><tr>" + Array.from({ length: data.adminHeads.length }).map(() => '<td class="blk"></td>').join("") + "</tr></tbody></table>";
     const lampiranHtml = '<table class="t-admin t-lampiran"><thead><tr><th class="c third">Srt. Rujuk Balik</th><th class="c third">Surat Iter</th><th class="c third">Hasil Lab</th></tr></thead><tbody><tr><td class="blk"></td><td class="blk"></td><td class="blk"></td></tr></tbody></table>';
     const bawahHtml = '<table class="t-check"><thead><tr><th class="c" colspan="2">Perubahan resep</th></tr><tr><th class="c half">Tertulis</th><th class="c half">Menjadi</th></tr></thead><tbody><tr><td class="blk4"></td><td class="blk4"></td></tr><tr><td class="c">Apoteker</td><td class="c">Disetujui Dokter</td></tr><tr><td class="blk4"></td><td class="blk4"></td></tr><tr><td class="c" colspan="2">Waktu Tunggu</td></tr><tr><td class="third">Masuk</td><td></td></tr><tr><td>Diserahkan</td><td></td></tr><tr><td class="twothird">Paraf Pasien/Keluarga</td><td class="blk3"></td></tr></tbody></table>';
-    return buildResepPrintHeader(data.header) + data.farmasiMarkHtml + '<div class="t-title">Copy Resep</div><main class="t-main"><section class="t-left">' + patientMetaHtml + '<div class="t-meds">' + buildResepMedListHtml(data.meds) + "</div>" + (data.catatan.trim() !== "" ? '<div class="t-catatan"><div class="t-catatan-title">Catatan</div><div class="t-catatan-body">' + copyEsc(data.catatan).split("\n").map((l) => l.trim()).filter(Boolean).join("<br/>") + "</div></div>" : "") + adminHtml + lampiranHtml + '</section><section class="t-right">' + doctorMetaHtml + (data.telaahResep.length ? copyCheckTable("Telaah Resep", data.telaahResep) : "") + (data.telaahObat.length ? copyCheckTable("Telaah Obat", data.telaahObat) : "") + bawahHtml + '</section></main><footer class="t-footer">' + copyEsc(data.footerText) + '</footer><div class="t-print no-print"><button type="button" class="t-btn" onclick="window.print()">Cetak</button></div>';
+    return buildResepPrintHeader(data.header) + data.farmasiMarkHtml + '<div class="t-title">' + copyEsc(data.title) + '</div><main class="t-main"><section class="t-left">' + patientMetaHtml + '<div class="t-meds">' + buildResepMedListHtml(data.meds) + "</div>" + (data.catatan.trim() !== "" ? '<div class="t-catatan"><div class="t-catatan-title">Catatan</div><div class="t-catatan-body">' + copyEsc(data.catatan).split("\n").map((l) => l.trim()).filter(Boolean).join("<br/>") + "</div></div>" : "") + adminHtml + lampiranHtml + '</section><section class="t-right">' + doctorMetaHtml + (data.telaahResep.length ? copyCheckTable("Telaah Resep", data.telaahResep) : "") + (data.telaahObat.length ? copyCheckTable("Telaah Obat", data.telaahObat) : "") + bawahHtml + '</section></main><footer class="t-footer">' + copyEsc(data.footerText) + '</footer><div class="t-print no-print"><button type="button" class="t-btn" onclick="window.print()">Cetak</button></div>';
   }
   function parseCopyPage(host) {
     const metaMap = /* @__PURE__ */ new Map();
@@ -2249,6 +2249,7 @@ var __morbis_feature = (() => {
     const adminTable = Array.from(host.querySelectorAll("table.resep-item"))[1] ?? null;
     host.innerHTML = buildCopyPrintHtml({
       header: readNativePrintHeader(host),
+      title: isSalinanResepPrintPage(window.location.pathname) ? "Salinan Resep" : "Copy Resep",
       patientRows,
       doctorRows,
       diagnosisText,
@@ -2304,6 +2305,20 @@ var __morbis_feature = (() => {
     }
     if (!host || !isPrintRoot(host) || host.getAttribute("ext-salinan-proc")) return;
     host.setAttribute("ext-salinan-proc", "1");
+    let parsed = null;
+    try {
+      parsed = parseCopyPage(host);
+    } catch {
+      parsed = null;
+    }
+    if (parsed && parsed.meds.length) {
+      void runCopyPrintRebuild(parsed, resepId, gen).then((ok) => {
+        if (!ok && started && gen === runGen) runSalinanHeaderOnly(resepId, gen);
+      }).catch(() => {
+        if (started && gen === runGen) runSalinanHeaderOnly(resepId, gen);
+      });
+      return;
+    }
     runSalinanHeaderOnly(resepId, gen);
   }
   function runSalinanHeaderOnly(resepId, gen) {
