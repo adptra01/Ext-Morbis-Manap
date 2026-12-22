@@ -11,10 +11,12 @@
 
 ### ✨ feat
 
+- **resepPrint** — perbesar ukuran teks/label salinan resep (`2b06c7f`)
 - **resepPrint** — judul Copy Resep & Salinan Resep (`5d40065`)
 
 ### 🐛 fix
 
+- **resepPrint** — bio data pasien & dokter salinan dalam 1 container 2 kolom (`696ed81`)
 - **resepPrint** — hapus kotak tabel kosong di salinan resep (`94f5b4f`)
 - **resepPrint** — salinan resep di-rebuild dengan format yang sama seperti copy (`9e09b97`)
 - **resepPrint** — samakan layout salinan resep dengan copy resep (`d7c6764`)
@@ -2704,4 +2706,4 @@
 
 - first commit (`a943d05`)
 
-<!-- changelog-upto: 94f5b4f2d32c0c162ff120b1cb5553ab005b9677 -->
+<!-- changelog-upto: 696ed81f05a74b94a89b40057d9339aa7583e5be -->

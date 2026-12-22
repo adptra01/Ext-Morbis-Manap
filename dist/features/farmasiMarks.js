@@ -1982,9 +1982,13 @@ var __morbis_feature = (() => {
     ".tm-row.long .tm-label{display:block}"
   ];
   function scaleCopyPrintCss(css) {
-    return css.replace(/width:105mm!important/g, "width:210mm!important").replace(/max-height:241mm/g, "max-height:none").replace(/padding:0 3mm/g, "padding:0 8mm").replace(/@page\{size:105mm 241mm;margin:0\}/g, "@page{size:A4;margin:8mm}").replace(
+    const pxToPt = { "11": "9", "10": "8.2", "9": "8", "8": "7.5" };
+    return css.replace(/width:105mm!important/g, "width:210mm!important").replace(/max-height:241mm/g, "max-height:none").replace(/padding:0 3mm/g, "padding:0 8mm").replace(/@page\{size:105mm 241mm;margin:0\}/g, "@page{size:A4 portrait;margin:8mm}").replace(
+      /font-family:Arial,Helvetica,sans-serif/g,
+      'font-family:"Times New Roman",Times,serif'
+    ).replace(
       /font-size:(\d+(?:\.\d+)?)px/g,
-      (_m, n) => `font-size:${Math.round(Number(n) * 1.2)}px`
+      (m, n) => pxToPt[n] ? `font-size:${pxToPt[n]}pt` : m
     );
   }
   function installCopyBodyStyle(besar = false) {
@@ -2378,6 +2382,18 @@ var __morbis_feature = (() => {
       if (/salinan\s+resep/i.test((el2.textContent || "").trim())) el2.remove();
     });
     installResepPrintFormatStyle();
+    if (!document.getElementById("ext-resep-salinan-typo")) {
+      document.head.appendChild(
+        Object.assign(document.createElement("style"), {
+          id: "ext-resep-salinan-typo",
+          textContent: [
+            ".halaman .t-hname,.page .t-hname{font-size:14pt!important}",
+            ".halaman .t-hsub,.page .t-hsub{font-size:8pt!important}",
+            ".halaman .t-title,.page .t-title{font-size:11.5pt!important}"
+          ].join("\n")
+        })
+      );
+    }
     attachResepQueueNumber(host, resepId);
     const anchor = headerEl.nextElementSibling;
     const installBadge = (label) => {
