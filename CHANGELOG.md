@@ -15,6 +15,8 @@
 
 ### 🐛 fix
 
+- **resepPrint** — hapus kotak tabel kosong di salinan resep (`94f5b4f`)
+- **resepPrint** — salinan resep di-rebuild dengan format yang sama seperti copy (`9e09b97`)
 - **resepPrint** — samakan layout salinan resep dengan copy resep (`d7c6764`)
 - **resepPrint** — judul di bawah mark + metadata salinan resep (`037f85c`)
 - **paPrint** — sejajarkan dash lanjutan dengan dash pertama (`cf024bd`)
@@ -2702,4 +2704,4 @@
 
 - first commit (`a943d05`)
 
-<!-- changelog-upto: d7c67642bc0c6c99a58cc1f61a68ab3c7955d9bc -->
+<!-- changelog-upto: 94f5b4f2d32c0c162ff120b1cb5553ab005b9677 -->

@@ -1412,79 +1412,94 @@ const COPY_META_CSS = [
   '.tm-row.long .tm-label{display:block}',
 ];
 
+/** Skala teks salinan: A4 + font lebih besar, struktur/label tidak diubah. */
+function scaleCopyPrintCss(css: string): string {
+  return css
+    .replace(/width:105mm!important/g, 'width:210mm!important')
+    .replace(/max-height:241mm/g, 'max-height:none')
+    .replace(/padding:0 3mm/g, 'padding:0 8mm')
+    .replace(/@page\{size:105mm 241mm;margin:0\}/g, '@page{size:A4;margin:8mm}')
+    .replace(
+      /font-size:(\d+(?:\.\d+)?)px/g,
+      (_m, n: string) => `font-size:${Math.round(Number(n) * 1.2)}px`,
+    );
+}
+
 /** CSS body format global (metadata, tabel, catatan, footer) — pasangan installResepPrintFormatStyle. */
-function installCopyBodyStyle(): void {
+function installCopyBodyStyle(besar = false): void {
   const SID = 'ext-resep-print-body-style';
   if (document.getElementById(SID)) return;
   document.head.appendChild(
     Object.assign(document.createElement('style'), {
       id: SID,
-      textContent: [
-        '/* PRINT: 105x241mm */',
-        '#telaah-resep{display:none!important}',
-        '.halaman{box-sizing:border-box;width:105mm!important;height:auto!important;max-height:241mm;margin:0!important;padding:0 3mm}',
-        '@page{size:105mm 241mm;margin:0}',
-        '.halaman *{box-sizing:border-box;font-size:11px!important}',
-        '.halaman{font-family:Arial,Helvetica,sans-serif;font-size:11px;line-height:1.25;color:#000;background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}',
-        /* Metadata cards */
-        ...COPY_META_CSS,
-        /* Main 2-col */
-        '.t-main{display:grid;grid-template-columns:62% 38%;gap:6px;align-items:start}',
-        '.t-main.t-main-single{grid-template-columns:100%}',
-        '.t-left,.t-right{display:flex;flex-direction:column;gap:5px;min-width:0}',
-        '.t-right .t-check{margin-bottom:0}',
-        /* Catatan */
-        '.t-catatan{margin-bottom:8px;border:1px solid #f87171;border-radius:4px;padding:4px 6px;background:#fef2f2}',
-        '.t-catatan-title{font-weight:700;font-size:10px;color:#b91c1c;margin-bottom:2px}',
-        '.t-catatan-body{font-size:11px;color:#7f1d1d;line-height:1.35;white-space:normal}',
-        /* Tables */
-        'table{width:100%;border-collapse:collapse;font-size:10px}',
-        '.halaman th,.halaman td{border:0.5pt solid #333;padding:1px 3px;font-weight:400;font-size:10px!important;line-height:1.2}',
-        'thead th{font-weight:400}',
-        '.yt{width:32px;text-align:center}',
-        '.num{width:16px;text-align:center}',
-        '.l{text-align:left}',
-        '.c{text-align:center}',
-        '.half{width:50%}',
-        '.third{width:33.333%}',
-        '.twothird{width:66.667%}',
-        '.blk{height:40px;padding:.5pt 3px}',
-        '.blk2{min-height:10px}',
-        '.blk3{min-height:35px}',
-        '.blk4{height:40px;padding:.5pt 3px}',
-        '.t-lampiran{margin-top:0}',
-        '.t-sub{text-align:center;font-size:10px!important;margin:3px 0}',
-        /* Footer */
-        '.t-footer{margin-top:10px;text-align:center;font-weight:700;font-style:italic;font-size:11px}',
-        '.t-print{margin-top:24px;display:flex;gap:8px}',
-        '.t-btn{border:1px solid #d1d5db;background:#fff;border-radius:6px;padding:6px 14px;font-size:11px;cursor:pointer}',
-        '.t-btn:hover{background:#f9fafb}',
-        '.no-print{display:none}',
-        '@media print{.no-print{display:none!important}}',
-        /* ADAPTIVE DENSITY (body) */
-        '.halaman.compact .tm-card{padding:1px 0 2px;margin-bottom:2px}',
-        '.halaman.compact .tm-col{gap:2px}',
-        '.halaman.compact .tm-label{font-size:9px!important}',
-        '.halaman.compact .tm-val{font-size:10px!important}',
-        '.halaman.compact .t-main{gap:4px}',
-        '.halaman.compact .t-left,.halaman.compact .t-right{gap:3px}',
-        '.halaman.compact .blk{height:30px}',
-        '.halaman.compact .blk3{min-height:25px}',
-        '.halaman.compact .blk4{height:30px}',
-        '.halaman.compact .t-lampiran{margin-top:0}',
-        '.halaman.compact .t-footer{margin-top:6px}',
-        '.halaman.ultra .tm-card{padding:1px 0;margin-bottom:1px}',
-        '.halaman.ultra .tm-col{gap:1px}',
-        '.halaman.ultra .tm-label{font-size:8px!important}',
-        '.halaman.ultra .tm-val{font-size:9px!important}',
-        '.halaman.ultra .t-main{gap:3px}',
-        '.halaman.ultra .t-left,.halaman.ultra .t-right{gap:2px}',
-        '.halaman.ultra .blk{height:30px}',
-        '.halaman.ultra .blk3{min-height:20px}',
-        '.halaman.ultra .blk4{height:30px}',
-        '.halaman.ultra .t-lampiran{margin-top:0}',
-        '.halaman.ultra .t-footer{margin-top:4px;font-size:10px!important}',
-      ].join('\n'),
+      textContent: (besar ? scaleCopyPrintCss : (x: string) => x)(
+        [
+          '/* PRINT: 105x241mm */',
+          '#telaah-resep{display:none!important}',
+          '.halaman{box-sizing:border-box;width:105mm!important;height:auto!important;max-height:241mm;margin:0!important;padding:0 3mm}',
+          '@page{size:105mm 241mm;margin:0}',
+          '.halaman *{box-sizing:border-box;font-size:11px!important}',
+          '.halaman{font-family:Arial,Helvetica,sans-serif;font-size:11px;line-height:1.25;color:#000;background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}',
+          /* Metadata cards */
+          ...COPY_META_CSS,
+          /* Main 2-col */
+          '.t-main{display:grid;grid-template-columns:62% 38%;gap:6px;align-items:start}',
+          '.t-main.t-main-single{grid-template-columns:100%}',
+          '.t-left,.t-right{display:flex;flex-direction:column;gap:5px;min-width:0}',
+          '.t-right .t-check{margin-bottom:0}',
+          /* Catatan */
+          '.t-catatan{margin-bottom:8px;border:1px solid #f87171;border-radius:4px;padding:4px 6px;background:#fef2f2}',
+          '.t-catatan-title{font-weight:700;font-size:10px;color:#b91c1c;margin-bottom:2px}',
+          '.t-catatan-body{font-size:11px;color:#7f1d1d;line-height:1.35;white-space:normal}',
+          /* Tables */
+          'table{width:100%;border-collapse:collapse;font-size:10px}',
+          '.halaman th,.halaman td{border:0.5pt solid #333;padding:1px 3px;font-weight:400;font-size:10px!important;line-height:1.2}',
+          'thead th{font-weight:400}',
+          '.yt{width:32px;text-align:center}',
+          '.num{width:16px;text-align:center}',
+          '.l{text-align:left}',
+          '.c{text-align:center}',
+          '.half{width:50%}',
+          '.third{width:33.333%}',
+          '.twothird{width:66.667%}',
+          '.blk{height:40px;padding:.5pt 3px}',
+          '.blk2{min-height:10px}',
+          '.blk3{min-height:35px}',
+          '.blk4{height:40px;padding:.5pt 3px}',
+          '.t-lampiran{margin-top:0}',
+          '.t-sub{text-align:center;font-size:10px!important;margin:3px 0}',
+          /* Footer */
+          '.t-footer{margin-top:10px;text-align:center;font-weight:700;font-style:italic;font-size:11px}',
+          '.t-print{margin-top:24px;display:flex;gap:8px}',
+          '.t-btn{border:1px solid #d1d5db;background:#fff;border-radius:6px;padding:6px 14px;font-size:11px;cursor:pointer}',
+          '.t-btn:hover{background:#f9fafb}',
+          '.no-print{display:none}',
+          '@media print{.no-print{display:none!important}}',
+          /* ADAPTIVE DENSITY (body) */
+          '.halaman.compact .tm-card{padding:1px 0 2px;margin-bottom:2px}',
+          '.halaman.compact .tm-col{gap:2px}',
+          '.halaman.compact .tm-label{font-size:9px!important}',
+          '.halaman.compact .tm-val{font-size:10px!important}',
+          '.halaman.compact .t-main{gap:4px}',
+          '.halaman.compact .t-left,.halaman.compact .t-right{gap:3px}',
+          '.halaman.compact .blk{height:30px}',
+          '.halaman.compact .blk3{min-height:25px}',
+          '.halaman.compact .blk4{height:30px}',
+          '.halaman.compact .t-lampiran{margin-top:0}',
+          '.halaman.compact .t-footer{margin-top:6px}',
+          '.halaman.ultra .tm-card{padding:1px 0;margin-bottom:1px}',
+          '.halaman.ultra .tm-col{gap:1px}',
+          '.halaman.ultra .tm-label{font-size:8px!important}',
+          '.halaman.ultra .tm-val{font-size:9px!important}',
+          '.halaman.ultra .t-main{gap:3px}',
+          '.halaman.ultra .t-left,.halaman.ultra .t-right{gap:2px}',
+          '.halaman.ultra .blk{height:30px}',
+          '.halaman.ultra .blk3{min-height:20px}',
+          '.halaman.ultra .blk4{height:30px}',
+          '.halaman.ultra .t-lampiran{margin-top:0}',
+          '.halaman.ultra .t-footer{margin-top:4px;font-size:10px!important}',
+        ].join('\n'),
+      ),
     }),
   );
 }
@@ -1929,7 +1944,7 @@ async function runCopyPrintRebuild(
   // Body dulu, format global TERAKHIR: `.halaman *{font-size:11px!important}`
   // di body tidak boleh menimpa `.t-antrian{font-size:36px!important}` header
   // (specificity sama → urutan sumber menang).
-  installCopyBodyStyle();
+  installCopyBodyStyle(true);
   installResepPrintFormatStyle();
 
   // Mark sesudah rebuild: kesempatan kedua 8 dtk + beforeprint lokal

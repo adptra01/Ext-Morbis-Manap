@@ -1980,13 +1980,19 @@ var __morbis_feature = (() => {
     ".tm-row.long{display:grid}",
     ".tm-row.long .tm-label{display:block}"
   ];
-  function installCopyBodyStyle() {
+  function scaleCopyPrintCss(css) {
+    return css.replace(/width:105mm!important/g, "width:210mm!important").replace(/max-height:241mm/g, "max-height:none").replace(/padding:0 3mm/g, "padding:0 8mm").replace(/@page\{size:105mm 241mm;margin:0\}/g, "@page{size:A4;margin:8mm}").replace(
+      /font-size:(\d+(?:\.\d+)?)px/g,
+      (_m, n) => `font-size:${Math.round(Number(n) * 1.2)}px`
+    );
+  }
+  function installCopyBodyStyle(besar = false) {
     const SID = "ext-resep-print-body-style";
     if (document.getElementById(SID)) return;
     document.head.appendChild(
       Object.assign(document.createElement("style"), {
         id: SID,
-        textContent: [
+        textContent: (besar ? scaleCopyPrintCss : (x) => x)([
           "/* PRINT: 105x241mm */",
           "#telaah-resep{display:none!important}",
           ".halaman{box-sizing:border-box;width:105mm!important;height:auto!important;max-height:241mm;margin:0!important;padding:0 3mm}",
@@ -2051,7 +2057,7 @@ var __morbis_feature = (() => {
           ".halaman.ultra .blk4{height:30px}",
           ".halaman.ultra .t-lampiran{margin-top:0}",
           ".halaman.ultra .t-footer{margin-top:4px;font-size:10px!important}"
-        ].join("\n")
+        ].join("\n"))
       })
     );
   }
@@ -2267,7 +2273,7 @@ var __morbis_feature = (() => {
     });
     attachResepQueueNumber(host, resepId);
     copySettleDensity(host);
-    installCopyBodyStyle();
+    installCopyBodyStyle(true);
     installResepPrintFormatStyle();
     const onBeforePrint = () => {
       if (!started || gen !== runGen) return;

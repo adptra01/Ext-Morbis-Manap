@@ -556,8 +556,11 @@ describe('farmasiMarks DOM — Copy Resep', () => {
     expect(native).toContain('dr. Uji');
     expect(native).toContain('Lansoprazol');
     expect(native).toContain('1x1 pagi AC');
-    // Layout halaman sama dengan copy resep (105x241mm, style body global).
-    expect(document.getElementById('ext-resep-print-body-style')).not.toBeNull();
+    // Ukuran salinan diskalakan (A4 + teks 1.2x), struktur/label tetap sama.
+    const css = document.getElementById('ext-resep-print-body-style')?.textContent ?? '';
+    expect(css).toContain('width:210mm!important');
+    expect(css).toContain('@page{size:A4;margin:8mm}');
+    expect(css).toContain('font-size:13px');
   });
 
   it('salinan resep: mark farmasi tampil di ATAS judul lembar', async () => {
