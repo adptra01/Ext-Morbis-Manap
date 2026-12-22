@@ -603,6 +603,71 @@ describe('farmasiMarks DOM — Copy Resep', () => {
     expect(document.querySelector('.main')?.classList.contains('main--single')).toBe(true);
   });
 
+  it('salinan resep: biodata diambil dari telaah lalu dilengkapi data kita', async () => {
+    document.body.innerHTML =
+      '<div class="halaman">' +
+      '<div class="head-nota"><table>' +
+      '<tr><td>No. Resep</td><td>: R2612-0096</td></tr>' +
+      '<tr><td>No. RM</td><td>: 00006616</td></tr>' +
+      '<tr><td>Nama Pasien</td><td>: PASIEN UJI</td></tr>' +
+      '<tr><td>Nama Dokter</td><td>: dr. Uji</td></tr>' +
+      '<tr><td>No.SEP</td><td>: 0082R0031</td></tr>' +
+      '<tr><td>No.Kartu</td><td>: 0000160339893</td></tr>' +
+      '<tr><td>Alamat</td><td>: Jl. Uji 1</td></tr>' +
+      '</table></div>' +
+      '<div class="head-nota"><table>' +
+      '<tr><td>R/1</td><td>Obat A</td><td>5</td><td></td></tr>' +
+      '</table></div>' +
+      '</div>';
+    const telaahHtml =
+      '<html><body><div class="pasien"><div>' +
+      '<div class="row"><b>Tanggal Resep</b><span>:</span><span>22/12/2026</span></div>' +
+      '<div class="row"><b>No. RM</b><span>:</span><span>0000999</span></div>' +
+      '<div class="row"><b>Unit Asal</b><span>:</span><span>POLI ANAK</span></div>' +
+      '<div class="row"><b>Nama Pasien</b><span>:</span><span>PASIEN TELAAH</span></div>' +
+      '<div class="row"><b>Tanggal Lahir</b><span>:</span><span>01/02/2000</span></div>' +
+      '<div class="row"><b>Berat Badan</b><span>:</span><span>70 Kg</span></div>' +
+      '</div><div>' +
+      '<div class="row"><b>Nama Dokter</b><span>:</span><span>dr. Telaah</span></div>' +
+      '<div class="row"><b>SIP</b><span>:</span><span>SIP-T</span></div>' +
+      '<div class="row"><b>Penjamin</b><span>:</span><span>UMUM</span></div>' +
+      '<div class="row"><b>Diagnosa</b><span>:</span><span>D1</span></div>' +
+      '<div class="row"><b>Riwayat Alergi</b><span>:</span><span>-</span></div>' +
+      '<div class="row"><b>Iter</b><span>:</span><span></span></div>' +
+      '</div></div></body></html>';
+    vi.stubGlobal('fetch', async (url: unknown) => {
+      const u = String(url);
+      if (u.includes('telaah-resep-manap-new')) {
+        return { ok: true, status: 200, text: async () => telaahHtml, json: async () => ({}) };
+      }
+      return { ok: false, status: 404, text: async () => '', json: async () => ({}) };
+    });
+    setUrl('http://localhost/inventory/print/cetak-resep?id_resep=244889');
+    vi.resetModules();
+    await import('../../src/features/farmasiMarks.js');
+
+    // Grid awal = biodata kita, lalu diganti hasil gabungan telaah + kita.
+    await vi.waitFor(
+      () => {
+        expect(document.querySelector('.tm-meta-grid')?.textContent).toContain('PASIEN TELAAH');
+      },
+      { timeout: 3000, interval: 50 },
+    );
+    const text = document.querySelector('.tm-meta-grid')?.textContent ?? '';
+    // Nilai telaah menang.
+    expect(text).toContain('dr. Telaah');
+    expect(text).toContain('POLI ANAK');
+    expect(text).toContain('70 Kg');
+    // Field yang tidak ada di telaah dilengkapi dari data kita.
+    expect(text).toContain('No. SEP');
+    expect(text).toContain('0082R0031');
+    expect(text).toContain('No. Kartu');
+    expect(text).toContain('Alamat');
+    expect(text).toContain('Jl. Uji 1');
+    expect(text).toContain('No Resep');
+    expect(text).toContain('R2612-0096');
+  });
+
   it('salinan resep: mark farmasi tampil di ATAS judul lembar', async () => {
     document.body.innerHTML =
       '<div class="halaman">' +

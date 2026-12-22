@@ -11,6 +11,8 @@
 
 ### ✨ feat
 
+- **resep** — biodata salinan diambil dari telaah + dilengkapi data kita (`a69855f`)
+- **resep** — salinan pakai data obat asli & sembunyikan kotak kosong (`4961e2d`)
 - **resep** — header & biodata salinan mengikuti pola ekstensi (`54f9d0f`)
 - **resep** — redesign cetak salinan mengikuti kerangka telaah A4 (`cb0bf8f`)
 - **resep** — salinan pakai UI copy dengan metrik native A4 (`3f782f4`)
@@ -2710,4 +2712,4 @@
 
 - first commit (`a943d05`)
 
-<!-- changelog-upto: 54f9d0faf830bcdc6e30761b30e1132558e88e89 -->
+<!-- changelog-upto: a69855fb62b6a281316c4010c7c7f51bddb96644 -->
