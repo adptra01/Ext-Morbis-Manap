@@ -17,6 +17,8 @@
 
 ### 🐛 fix
 
+- **sidepanel** — tambah role Labor di pemilih role (`042bfaa`)
+- implementasi rekomendasi reviewer (batch 2) (`502fc5e`)
 - tindak lanjut audit 6 cluster fitur (temuan reviewer) (`7962ff4`)
 - **telaahResep** — cegah double-inject + harden preview pindah dokumen (`f0faf7d`)
 - **telaahResep** — tombol centang semua popup telaah + judul resep asli (`1f52b96`)
@@ -2688,4 +2690,4 @@
 
 - first commit (`a943d05`)
 
-<!-- changelog-upto: 7962ff4cf96c8766b56249671079e261847465ce -->
+<!-- changelog-upto: 042bfaa38f4816b28f7e0d0dfb2e5b3b2ae0fa38 -->

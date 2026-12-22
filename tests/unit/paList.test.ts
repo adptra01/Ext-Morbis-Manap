@@ -3,6 +3,7 @@ import {
   normalizeBlockIndent,
   normalizeCombinedDashItems,
   normalizeGluedListMarker,
+  inlineDashAlignPrefix,
   parseIndentedListLine,
   shouldRestoreInitialRomanMarker,
   splitListMarker,
@@ -244,5 +245,21 @@ describe('paList — normalizeBlockIndent', () => {
         { leading: 2, cleaned: '- nested' },
       ]),
     ).toEqual(['- utama', '  - nested']);
+  });
+});
+
+describe('paList — inlineDashAlignPrefix', () => {
+  it('mengembalikan prefix label sebelum dash inline', () => {
+    expect(inlineDashAlignPrefix('DD: - Small cell carcinoma')).toBe('DD: ');
+    expect(inlineDashAlignPrefix('DD:- Small cell carcinoma')).toBe('DD:');
+    expect(inlineDashAlignPrefix('DD:  - Small cell carcinoma')).toBe('DD:  ');
+    expect(inlineDashAlignPrefix('CATATAN: - Korelasi klinis')).toBe('CATATAN: ');
+  });
+
+  it('tidak cocok untuk penomoran/list biasa atau teks tanpa label', () => {
+    expect(inlineDashAlignPrefix('I. - KGB colli dextra')).toBe('');
+    expect(inlineDashAlignPrefix('- Poorly differentiated')).toBe('');
+    expect(inlineDashAlignPrefix('Kesan: non-Hodgkin - limfoma')).toBe('');
+    expect(inlineDashAlignPrefix('')).toBe('');
   });
 });

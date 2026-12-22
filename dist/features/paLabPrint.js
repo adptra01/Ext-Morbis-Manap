@@ -234,6 +234,10 @@ var __morbis_feature = (() => {
       return indentLevel > 0 ? "  ".repeat(indentLevel) + cleaned : cleaned;
     });
   }
+  function inlineDashAlignPrefix(prevItem) {
+    const m = (prevItem || "").match(/^([^<>\n]{0,60}:)([ \t]*)[-•–—]\s+/);
+    return m ? m[1] + m[2] : "";
+  }
   function normalizeCombinedDashItems(items, para = []) {
     let combined = false;
     return items.map((it, i2) => {
@@ -25405,6 +25409,7 @@ ${prefix}
             continue;
           }
           let prevMarginPt = null;
+          let inlineAlignPt = "";
           s.items.forEach((it, i2) => {
             if (s.para.includes(i2)) prevMarginPt = null;
             if (/^\s*>/.test(it)) prevMarginPt = null;
@@ -25414,6 +25419,11 @@ ${prefix}
             const isTripleDash = mk?.[0] === "---";
             const isDoubleDash = mk?.[0] === "--";
             const isSingleDash = mk !== null && /^[-•–—*]$/.test(mk[0]);
+            if (!isSingleDash) inlineAlignPt = "";
+            else if (i2 > 0) {
+              const pfx = inlineDashAlignPrefix(s.items[i2 - 1]);
+              if (pfx) inlineAlignPt = pfx;
+            }
             const isSubDash = hasRomanSibling && isSingleDash && !isDoubleDash && !isTripleDash && parsed.indentLevel <= 1;
             const effectiveIndent = s.bare || isIcdo ? 0 : isTripleDash ? hasRomanSibling ? 3 : 2 : isDoubleDash ? hasRomanSibling ? 2 : 1 : isSubDash ? 1 : parsed.indentLevel;
             const hasNumberedSibling = s.items.some((sibling) => {
@@ -25425,7 +25435,11 @@ ${prefix}
             const dashOnly = s.items.length === 1 && effectiveIndent === 0 && mk !== null && /^[-•–—*]$/.test(mk[0]) && !hasNumberedSibling;
             const displayText = isNestedDash ? "- " + (mk?.[1] ?? itemText) : itemText;
             const plain = dashOnly ? stripSideLabel(itemText).replace(/^[-•–—*]+\s*/, "").trim() || mk[1] : displayText;
-            const body = boldAll ? "<b>" + applyInlineMarkdown(esc(plain)) + "</b>" : fmtItem(plain);
+            let body = boldAll ? "<b>" + applyInlineMarkdown(esc(plain)) + "</b>" : fmtItem(plain);
+            if (inlineAlignPt && isSingleDash) {
+              const ghost = '<span style="color:#ffffff">' + esc(inlineAlignPt) + "</span>";
+              body = boldAll ? "<b>" + ghost + applyInlineMarkdown(esc(plain)) + "</b>" : ghost + fmtItem(plain);
+            }
             const isIntro = !mk && (/:\s*$/.test(itemText) && i2 + 1 < s.items.length && !!splitListMarker(parseIndentedListLine(s.items[i2 + 1]).trimmed) && s.para.includes(i2 + 1) || isPara && effectiveIndent === 0);
             const markerWidthEm = (marker) => {
               const wr = {
@@ -25467,6 +25481,10 @@ ${prefix}
             } else {
               hang = "";
             }
+            if (inlineAlignPt && isSingleDash) {
+              prevMarginPt = null;
+              hang = "";
+            }
             hasilDoc += '<p style="margin:' + (isPara ? "10pt" : "0") + " 0 6pt 0;font-size:" + fs + "pt;line-height:" + lh + ";text-align:justify;" + hang + '">' + body + "</p>";
           });
         }
@@ -25506,6 +25524,7 @@ ${prefix}
           return !!mk && /^\(?[IVXLC]+[.)]$/i.test(mk[0]);
         });
         let prevTextCol = null;
+        let inlineAlign = "";
         let isi;
         if (s.rawHtml !== void 0 && !s.bare) {
           isi = '<div class="section-isi rich-html' + (isKesimpulan ? " section-kesimpulan" : "") + '">' + sanitizeRichHtml(s.rawHtml) + "</div>";
@@ -25520,6 +25539,11 @@ ${prefix}
             const isTripleDash = mk?.[0] === "---";
             const isDoubleDash = mk?.[0] === "--";
             const isSingleDash = mk !== null && /^[-•–—*]$/.test(mk[0]);
+            if (!isSingleDash) inlineAlign = "";
+            else if (i2 > 0) {
+              const pfx = inlineDashAlignPrefix(s.items[i2 - 1]);
+              if (pfx) inlineAlign = pfx;
+            }
             const isSubDash = hasRomanSibling && isSingleDash && !isDoubleDash && !isTripleDash && parsed.indentLevel <= 1;
             const effectiveIndent = s.bare || isIcdo ? 0 : isTripleDash ? hasRomanSibling ? 3 : 2 : isDoubleDash ? hasRomanSibling ? 2 : 1 : isSubDash ? 1 : parsed.indentLevel;
             const indentStyle = effectiveIndent > 0 ? ` style="margin-left:${effectiveIndent * 2.8}ch;"` : "";
@@ -25529,6 +25553,11 @@ ${prefix}
               return /^[\dIVXLCa-z]+[.)]\s+/i.test(siblingParsed.trimmed);
             });
             const hideSingleBullet = s.items.length === 1 && effectiveIndent === 0 && /^[-•–—*]$/.test(mk?.[0] || "") && !hasNumberedSibling;
+            if (inlineAlign && isSingleDash && mk && !s.bare) {
+              prevTextCol = null;
+              const inner = '<span style="visibility:hidden">' + esc(inlineAlign) + "</span>" + esc(mk[0]) + " " + (boldAll ? "<strong>" + applyInlineMarkdown(esc(mk[1])) + "</strong>" : fmtItem(mk[1]));
+              return '<div class="item-list item-inline-align' + paraCls + '">' + (boldAll ? "<strong>" + inner + "</strong>" : inner) + "</div>";
+            }
             if (mk && !hideSingleBullet) {
               const isNestedDash = mk[0] === "--" || mk[0] === "---";
               const displayMarker = isNestedDash ? "-" : mk[0];

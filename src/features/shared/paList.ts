@@ -113,6 +113,17 @@ export function normalizeBlockIndent(
  * baris non-dash. Spasi/bertingkat ekstra (mis. "  -- …") ikut dinormalkan
  * karena hasil penomoran editor lama bisa menyisakan level lebih dalam.
  */
+/**
+ * Prefix sebelum dash inline pada item sebelumnya, mis. `"DD: "` dari
+ * `"DD: - Small cell carcinoma"`. Dipakai agar baris dash lanjutan sejajar
+ * dengan dash pertama (bukan menjorok karena spasi indentasi).
+ * Mengembalikan '' bila tidak ada pola "Label: - …".
+ */
+export function inlineDashAlignPrefix(prevItem: string): string {
+  const m = (prevItem || '').match(/^([^<>\n]{0,60}:)([ \t]*)[-•–—]\s+/);
+  return m ? m[1] + m[2] : '';
+}
+
 export function normalizeCombinedDashItems(items: string[], para: number[] = []): string[] {
   let combined = false;
   return items.map((it, i) => {

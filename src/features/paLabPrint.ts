@@ -13,6 +13,7 @@ import {
   normalizeBlockIndent,
   normalizeCombinedDashItems,
   normalizeGluedListMarker,
+  inlineDashAlignPrefix,
   parseIndentedListLine,
   shouldRestoreInitialRomanMarker,
   splitListMarker,
@@ -1478,6 +1479,7 @@ whenFeatureEnabled('paLabPrint', function () {
         }
         // Kolom teks item bermarker sebelumnya (baris lanjutan mengikutinya).
         let prevMarginPt: number | null = null;
+        let inlineAlignPt = '';
         s.items.forEach((it, i) => {
           if (s.para.includes(i)) prevMarginPt = null;
           if (/^\s*>/.test(it)) prevMarginPt = null;
@@ -1489,6 +1491,12 @@ whenFeatureEnabled('paLabPrint', function () {
           const isTripleDash = mk?.[0] === '---';
           const isDoubleDash = mk?.[0] === '--';
           const isSingleDash = mk !== null && /^[-•–—*]$/.test(mk[0]);
+          // Baris dash lanjutan setelah "Label: - …" disejajarkan ke dash itu.
+          if (!isSingleDash) inlineAlignPt = '';
+          else if (i > 0) {
+            const pfx = inlineDashAlignPrefix(s.items[i - 1]);
+            if (pfx) inlineAlignPt = pfx;
+          }
           const isSubDash =
             hasRomanSibling &&
             isSingleDash &&
@@ -1532,7 +1540,15 @@ whenFeatureEnabled('paLabPrint', function () {
                 .replace(/^[-•–—*]+\s*/, '')
                 .trim() || mk[1]
             : displayText;
-          const body = boldAll ? '<b>' + applyInlineMarkdown(esc(plain)) + '</b>' : fmtItem(plain);
+          let body = boldAll ? '<b>' + applyInlineMarkdown(esc(plain)) + '</b>' : fmtItem(plain);
+          if (inlineAlignPt && isSingleDash) {
+            // Prefix tak terlihat (putih) selebar label baris sebelumnya agar
+            // dash sejajar; teks tetap terlihat normal.
+            const ghost = '<span style="color:#ffffff">' + esc(inlineAlignPt) + '</span>';
+            body = boldAll
+              ? '<b>' + ghost + applyInlineMarkdown(esc(plain)) + '</b>'
+              : ghost + fmtItem(plain);
+          }
           const isIntro =
             !mk &&
             ((/:\s*$/.test(itemText) &&
@@ -1587,6 +1603,10 @@ whenFeatureEnabled('paLabPrint', function () {
           } else if (effectiveIndent > 0 && !isIntro) {
             hang = `margin-left:${effectiveIndent * 18}pt;`;
           } else {
+            hang = '';
+          }
+          if (inlineAlignPt && isSingleDash) {
+            prevMarginPt = null;
             hang = '';
           }
           hasilDoc +=
@@ -1739,6 +1759,7 @@ whenFeatureEnabled('paLabPrint', function () {
         // Kolom teks item terakhir yang punya marker: baris lanjutan
         // (tanpa marker) mengikuti kolom ini agar tidak menjorok sendiri.
         let prevTextCol: { margin: number; padding: string } | null = null;
+        let inlineAlign = '';
         let isi: string;
         if (s.rawHtml !== undefined && !s.bare) {
           isi =
@@ -1768,6 +1789,12 @@ whenFeatureEnabled('paLabPrint', function () {
                 const isTripleDash = mk?.[0] === '---';
                 const isDoubleDash = mk?.[0] === '--';
                 const isSingleDash = mk !== null && /^[-•–—*]$/.test(mk[0]);
+                // Baris dash lanjutan setelah "Label: - …" disejajarkan ke dash itu.
+                if (!isSingleDash) inlineAlign = '';
+                else if (i > 0) {
+                  const pfx = inlineDashAlignPrefix(s.items[i - 1]);
+                  if (pfx) inlineAlign = pfx;
+                }
                 // "- " di bawah item Romawi: sejajarkan dengan posisi dash
                 // pada baris "I. - ..." (1 level indent). Jangan menjorok
                 // lebih dalam walau ada spasi ekstra.
@@ -1817,6 +1844,25 @@ whenFeatureEnabled('paLabPrint', function () {
                   effectiveIndent === 0 &&
                   /^[-•–—*]$/.test(mk?.[0] || '') &&
                   !hasNumberedSibling;
+                if (inlineAlign && isSingleDash && mk && !s.bare) {
+                  prevTextCol = null;
+                  const inner =
+                    '<span style="visibility:hidden">' +
+                    esc(inlineAlign) +
+                    '</span>' +
+                    esc(mk[0]) +
+                    ' ' +
+                    (boldAll
+                      ? '<strong>' + applyInlineMarkdown(esc(mk[1])) + '</strong>'
+                      : fmtItem(mk[1]));
+                  return (
+                    '<div class="item-list item-inline-align' +
+                    paraCls +
+                    '">' +
+                    (boldAll ? '<strong>' + inner + '</strong>' : inner) +
+                    '</div>'
+                  );
+                }
                 if (mk && !hideSingleBullet) {
                   const isNestedDash = mk[0] === '--' || mk[0] === '---';
                   const displayMarker = isNestedDash ? '-' : mk[0];
