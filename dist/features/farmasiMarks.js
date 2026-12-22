@@ -1980,16 +1980,6 @@ var __morbis_feature = (() => {
     ".tm-row.long{display:grid}",
     ".tm-row.long .tm-label{display:block}"
   ];
-  function installCopyMetaStyle() {
-    const SID = "ext-resep-meta-style";
-    if (document.getElementById(SID)) return;
-    document.head.appendChild(
-      Object.assign(document.createElement("style"), {
-        id: SID,
-        textContent: COPY_META_CSS.join("\n")
-      })
-    );
-  }
   function installCopyBodyStyle() {
     const SID = "ext-resep-print-body-style";
     if (document.getElementById(SID)) return;
@@ -2342,15 +2332,10 @@ var __morbis_feature = (() => {
     titleEl.className = "t-title";
     titleEl.textContent = "Salinan Resep";
     headerEl.after(titleEl);
-    installCopyMetaStyle();
+    installCopyBodyStyle();
     try {
       const parsed = parseCopyPage(host);
-      const { patientRows, doctorRows, diagnosisText } = copyBuildRows(
-        parsed.metaMap,
-        "",
-        [],
-        []
-      );
+      const { patientRows, doctorRows, diagnosisText } = copyBuildRows(parsed.metaMap, "", [], []);
       const metaHost = document.createElement("div");
       metaHost.innerHTML = buildCopyMetaHtml(patientRows, doctorRows, diagnosisText);
       const metaBlock = Array.from(host.querySelectorAll(".head-nota")).find(

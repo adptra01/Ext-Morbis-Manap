@@ -555,6 +555,8 @@ describe('farmasiMarks DOM — Copy Resep', () => {
     expect(native).toContain('1x1 pagi AC');
     // Tabel metadata native diganti kartu; tabel obat tetap.
     expect(document.querySelectorAll('.halaman table')).toHaveLength(1);
+    // Layout halaman disamakan dengan copy resep (105x241mm, style body global).
+    expect(document.getElementById('ext-resep-print-body-style')).not.toBeNull();
   });
 
   it('salinan resep: mark farmasi tampil di ATAS judul lembar', async () => {

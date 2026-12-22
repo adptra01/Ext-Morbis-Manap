@@ -1412,18 +1412,6 @@ const COPY_META_CSS = [
   '.tm-row.long .tm-label{display:block}',
 ];
 
-/** Style kartu metadata untuk halaman yang tidak memakai installCopyBodyStyle. */
-function installCopyMetaStyle(): void {
-  const SID = 'ext-resep-meta-style';
-  if (document.getElementById(SID)) return;
-  document.head.appendChild(
-    Object.assign(document.createElement('style'), {
-      id: SID,
-      textContent: COPY_META_CSS.join('\n'),
-    }),
-  );
-}
-
 /** CSS body format global (metadata, tabel, catatan, footer) — pasangan installResepPrintFormatStyle. */
 function installCopyBodyStyle(): void {
   const SID = 'ext-resep-print-body-style';
@@ -1965,9 +1953,9 @@ async function runCopyPrintRebuild(
 }
 
 /**
- * Cabang halaman salinan resep: HANYA header global farmasi yang ditambahkan
- * di atas body native. Body (metadata, obat, tabel-tabel server) tidak
- * di-rebuild dan tidak diberi tabel tambahan dari ekstensi.
+ * Cabang halaman salinan resep: header global + kartu metadata pasien/dokter
+ * ditambahkan di atas body native. Isi body (daftar obat, tabel server)
+ * tidak di-rebuild dan tidak diberi tabel tambahan dari ekstensi.
  */
 function runSalinanPrint(): void {
   const gen = runGen;
@@ -1993,11 +1981,11 @@ function runSalinanPrint(): void {
   if (!host || !isPrintRoot(host) || host.getAttribute('ext-salinan-proc')) return;
   host.setAttribute('ext-salinan-proc', '1');
 
-  // Hanya header: tanpa rebuild body/tabel.
+  // Header + metadata global; body/daftar obat tetap native.
   runSalinanHeaderOnly(resepId, gen);
 }
 
-/** Header global saja di atas body native salinan. */
+/** Header + metadata global di atas body native salinan. */
 function runSalinanHeaderOnly(resepId: string, gen: number): void {
   if (!started || gen !== runGen) return;
   const hostNow = (): Element | null => {
@@ -2039,7 +2027,7 @@ function runSalinanHeaderOnly(resepId: string, gen: number): void {
 
   // Format metadata pasien/dokter disamakan dengan copy resep & resep asli
   // (kartu tm-*), menggantikan tabel native. Daftar obat tetap native.
-  installCopyMetaStyle();
+  installCopyBodyStyle();
   try {
     const parsed = parseCopyPage(host);
     const { patientRows, doctorRows, diagnosisText } = copyBuildRows(parsed.metaMap, '', [], []);
