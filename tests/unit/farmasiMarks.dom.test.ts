@@ -547,6 +547,8 @@ describe('farmasiMarks DOM — Copy Resep', () => {
     expect(document.querySelector('.t-check')).toBeNull();
     expect(document.querySelector('.t-main-single')).not.toBeNull();
     expect(document.querySelector('.t-right')).toBeNull();
+    // Bio data pasien | dokter: 1 container, 2 kolom kiri-kanan.
+    expect(document.querySelectorAll('.tm-meta-grid > .tm-card')).toHaveLength(2);
     // Judul native diganti judul global (posisi: di bawah mark).
     expect(document.querySelector('center')).toBeNull();
     expect(document.querySelector('.t-title')?.textContent).toBe('Salinan Resep');

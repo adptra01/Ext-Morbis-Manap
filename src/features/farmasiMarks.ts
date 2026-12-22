@@ -1405,6 +1405,7 @@ const COPY_META_CSS = [
   '.tm-col{display:flex;flex-direction:column;gap:3px}',
   '.tm-row{display:grid;grid-template-columns:35% 65%;column-gap:4px;align-items:start}',
   '.tm-card--left .tm-row{grid-template-columns:20% 65%}',
+  '.tm-meta-grid{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:8px;align-items:start}',
   '.tm-card--right .tm-row{grid-template-columns:30% 65%}',
   '.tm-label{color:#5b6470;font-size:10px;line-height:1.25;text-align:left}',
   '.tm-val{color:#000;line-height:1.25;word-wrap:break-word;overflow-wrap:anywhere}',
@@ -1659,8 +1660,9 @@ function buildCopyPrintHtml(data: CopyPrintData): string {
     (minimal ? ' t-main-single' : '') +
     '">' +
     '<section class="t-left">' +
-    patientMetaHtml +
-    (minimal ? doctorMetaHtml : '') +
+    (minimal
+      ? '<div class="tm-meta-grid">' + patientMetaHtml + doctorMetaHtml + '</div>'
+      : patientMetaHtml) +
     '<div class="t-meds">' +
     buildResepMedListHtml(data.meds) +
     '</div>' +

@@ -1974,6 +1974,7 @@ var __morbis_feature = (() => {
     ".tm-col{display:flex;flex-direction:column;gap:3px}",
     ".tm-row{display:grid;grid-template-columns:35% 65%;column-gap:4px;align-items:start}",
     ".tm-card--left .tm-row{grid-template-columns:20% 65%}",
+    ".tm-meta-grid{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:8px;align-items:start}",
     ".tm-card--right .tm-row{grid-template-columns:30% 65%}",
     ".tm-label{color:#5b6470;font-size:10px;line-height:1.25;text-align:left}",
     ".tm-val{color:#000;line-height:1.25;word-wrap:break-word;overflow-wrap:anywhere}",
@@ -1992,72 +1993,74 @@ var __morbis_feature = (() => {
     document.head.appendChild(
       Object.assign(document.createElement("style"), {
         id: SID,
-        textContent: (besar ? scaleCopyPrintCss : (x) => x)([
-          "/* PRINT: 105x241mm */",
-          "#telaah-resep{display:none!important}",
-          ".halaman{box-sizing:border-box;width:105mm!important;height:auto!important;max-height:241mm;margin:0!important;padding:0 3mm}",
-          "@page{size:105mm 241mm;margin:0}",
-          ".halaman *{box-sizing:border-box;font-size:11px!important}",
-          ".halaman{font-family:Arial,Helvetica,sans-serif;font-size:11px;line-height:1.25;color:#000;background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}",
-          /* Metadata cards */
-          ...COPY_META_CSS,
-          /* Main 2-col */
-          ".t-main{display:grid;grid-template-columns:62% 38%;gap:6px;align-items:start}",
-          ".t-main.t-main-single{grid-template-columns:100%}",
-          ".t-left,.t-right{display:flex;flex-direction:column;gap:5px;min-width:0}",
-          ".t-right .t-check{margin-bottom:0}",
-          /* Catatan */
-          ".t-catatan{margin-bottom:8px;border:1px solid #f87171;border-radius:4px;padding:4px 6px;background:#fef2f2}",
-          ".t-catatan-title{font-weight:700;font-size:10px;color:#b91c1c;margin-bottom:2px}",
-          ".t-catatan-body{font-size:11px;color:#7f1d1d;line-height:1.35;white-space:normal}",
-          /* Tables */
-          "table{width:100%;border-collapse:collapse;font-size:10px}",
-          ".halaman th,.halaman td{border:0.5pt solid #333;padding:1px 3px;font-weight:400;font-size:10px!important;line-height:1.2}",
-          "thead th{font-weight:400}",
-          ".yt{width:32px;text-align:center}",
-          ".num{width:16px;text-align:center}",
-          ".l{text-align:left}",
-          ".c{text-align:center}",
-          ".half{width:50%}",
-          ".third{width:33.333%}",
-          ".twothird{width:66.667%}",
-          ".blk{height:40px;padding:.5pt 3px}",
-          ".blk2{min-height:10px}",
-          ".blk3{min-height:35px}",
-          ".blk4{height:40px;padding:.5pt 3px}",
-          ".t-lampiran{margin-top:0}",
-          ".t-sub{text-align:center;font-size:10px!important;margin:3px 0}",
-          /* Footer */
-          ".t-footer{margin-top:10px;text-align:center;font-weight:700;font-style:italic;font-size:11px}",
-          ".t-print{margin-top:24px;display:flex;gap:8px}",
-          ".t-btn{border:1px solid #d1d5db;background:#fff;border-radius:6px;padding:6px 14px;font-size:11px;cursor:pointer}",
-          ".t-btn:hover{background:#f9fafb}",
-          ".no-print{display:none}",
-          "@media print{.no-print{display:none!important}}",
-          /* ADAPTIVE DENSITY (body) */
-          ".halaman.compact .tm-card{padding:1px 0 2px;margin-bottom:2px}",
-          ".halaman.compact .tm-col{gap:2px}",
-          ".halaman.compact .tm-label{font-size:9px!important}",
-          ".halaman.compact .tm-val{font-size:10px!important}",
-          ".halaman.compact .t-main{gap:4px}",
-          ".halaman.compact .t-left,.halaman.compact .t-right{gap:3px}",
-          ".halaman.compact .blk{height:30px}",
-          ".halaman.compact .blk3{min-height:25px}",
-          ".halaman.compact .blk4{height:30px}",
-          ".halaman.compact .t-lampiran{margin-top:0}",
-          ".halaman.compact .t-footer{margin-top:6px}",
-          ".halaman.ultra .tm-card{padding:1px 0;margin-bottom:1px}",
-          ".halaman.ultra .tm-col{gap:1px}",
-          ".halaman.ultra .tm-label{font-size:8px!important}",
-          ".halaman.ultra .tm-val{font-size:9px!important}",
-          ".halaman.ultra .t-main{gap:3px}",
-          ".halaman.ultra .t-left,.halaman.ultra .t-right{gap:2px}",
-          ".halaman.ultra .blk{height:30px}",
-          ".halaman.ultra .blk3{min-height:20px}",
-          ".halaman.ultra .blk4{height:30px}",
-          ".halaman.ultra .t-lampiran{margin-top:0}",
-          ".halaman.ultra .t-footer{margin-top:4px;font-size:10px!important}"
-        ].join("\n"))
+        textContent: (besar ? scaleCopyPrintCss : (x) => x)(
+          [
+            "/* PRINT: 105x241mm */",
+            "#telaah-resep{display:none!important}",
+            ".halaman{box-sizing:border-box;width:105mm!important;height:auto!important;max-height:241mm;margin:0!important;padding:0 3mm}",
+            "@page{size:105mm 241mm;margin:0}",
+            ".halaman *{box-sizing:border-box;font-size:11px!important}",
+            ".halaman{font-family:Arial,Helvetica,sans-serif;font-size:11px;line-height:1.25;color:#000;background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}",
+            /* Metadata cards */
+            ...COPY_META_CSS,
+            /* Main 2-col */
+            ".t-main{display:grid;grid-template-columns:62% 38%;gap:6px;align-items:start}",
+            ".t-main.t-main-single{grid-template-columns:100%}",
+            ".t-left,.t-right{display:flex;flex-direction:column;gap:5px;min-width:0}",
+            ".t-right .t-check{margin-bottom:0}",
+            /* Catatan */
+            ".t-catatan{margin-bottom:8px;border:1px solid #f87171;border-radius:4px;padding:4px 6px;background:#fef2f2}",
+            ".t-catatan-title{font-weight:700;font-size:10px;color:#b91c1c;margin-bottom:2px}",
+            ".t-catatan-body{font-size:11px;color:#7f1d1d;line-height:1.35;white-space:normal}",
+            /* Tables */
+            "table{width:100%;border-collapse:collapse;font-size:10px}",
+            ".halaman th,.halaman td{border:0.5pt solid #333;padding:1px 3px;font-weight:400;font-size:10px!important;line-height:1.2}",
+            "thead th{font-weight:400}",
+            ".yt{width:32px;text-align:center}",
+            ".num{width:16px;text-align:center}",
+            ".l{text-align:left}",
+            ".c{text-align:center}",
+            ".half{width:50%}",
+            ".third{width:33.333%}",
+            ".twothird{width:66.667%}",
+            ".blk{height:40px;padding:.5pt 3px}",
+            ".blk2{min-height:10px}",
+            ".blk3{min-height:35px}",
+            ".blk4{height:40px;padding:.5pt 3px}",
+            ".t-lampiran{margin-top:0}",
+            ".t-sub{text-align:center;font-size:10px!important;margin:3px 0}",
+            /* Footer */
+            ".t-footer{margin-top:10px;text-align:center;font-weight:700;font-style:italic;font-size:11px}",
+            ".t-print{margin-top:24px;display:flex;gap:8px}",
+            ".t-btn{border:1px solid #d1d5db;background:#fff;border-radius:6px;padding:6px 14px;font-size:11px;cursor:pointer}",
+            ".t-btn:hover{background:#f9fafb}",
+            ".no-print{display:none}",
+            "@media print{.no-print{display:none!important}}",
+            /* ADAPTIVE DENSITY (body) */
+            ".halaman.compact .tm-card{padding:1px 0 2px;margin-bottom:2px}",
+            ".halaman.compact .tm-col{gap:2px}",
+            ".halaman.compact .tm-label{font-size:9px!important}",
+            ".halaman.compact .tm-val{font-size:10px!important}",
+            ".halaman.compact .t-main{gap:4px}",
+            ".halaman.compact .t-left,.halaman.compact .t-right{gap:3px}",
+            ".halaman.compact .blk{height:30px}",
+            ".halaman.compact .blk3{min-height:25px}",
+            ".halaman.compact .blk4{height:30px}",
+            ".halaman.compact .t-lampiran{margin-top:0}",
+            ".halaman.compact .t-footer{margin-top:6px}",
+            ".halaman.ultra .tm-card{padding:1px 0;margin-bottom:1px}",
+            ".halaman.ultra .tm-col{gap:1px}",
+            ".halaman.ultra .tm-label{font-size:8px!important}",
+            ".halaman.ultra .tm-val{font-size:9px!important}",
+            ".halaman.ultra .t-main{gap:3px}",
+            ".halaman.ultra .t-left,.halaman.ultra .t-right{gap:2px}",
+            ".halaman.ultra .blk{height:30px}",
+            ".halaman.ultra .blk3{min-height:20px}",
+            ".halaman.ultra .blk4{height:30px}",
+            ".halaman.ultra .t-lampiran{margin-top:0}",
+            ".halaman.ultra .t-footer{margin-top:4px;font-size:10px!important}"
+          ].join("\n")
+        )
       })
     );
   }
@@ -2078,7 +2081,7 @@ var __morbis_feature = (() => {
     const bawahHtml = '<table class="t-check"><thead><tr><th class="c" colspan="2">Perubahan resep</th></tr><tr><th class="c half">Tertulis</th><th class="c half">Menjadi</th></tr></thead><tbody><tr><td class="blk4"></td><td class="blk4"></td></tr><tr><td class="c">Apoteker</td><td class="c">Disetujui Dokter</td></tr><tr><td class="blk4"></td><td class="blk4"></td></tr><tr><td class="c" colspan="2">Waktu Tunggu</td></tr><tr><td class="third">Masuk</td><td></td></tr><tr><td>Diserahkan</td><td></td></tr><tr><td class="twothird">Paraf Pasien/Keluarga</td><td class="blk3"></td></tr></tbody></table>';
     const minimal = data.minimal === true;
     const rightHtml = doctorMetaHtml + (data.telaahResep.length ? copyCheckTable("Telaah Resep", data.telaahResep) : "") + (data.telaahObat.length ? copyCheckTable("Telaah Obat", data.telaahObat) : "") + bawahHtml;
-    return buildResepPrintHeader(data.header) + data.farmasiMarkHtml + '<div class="t-title">' + copyEsc(data.title) + '</div><main class="t-main' + (minimal ? " t-main-single" : "") + '"><section class="t-left">' + patientMetaHtml + (minimal ? doctorMetaHtml : "") + '<div class="t-meds">' + buildResepMedListHtml(data.meds) + "</div>" + (data.catatan.trim() !== "" ? '<div class="t-catatan"><div class="t-catatan-title">Catatan</div><div class="t-catatan-body">' + copyEsc(data.catatan).split("\n").map((l) => l.trim()).filter(Boolean).join("<br/>") + "</div></div>" : "") + (minimal ? "" : adminHtml + lampiranHtml) + "</section>" + (minimal ? "" : '<section class="t-right">' + rightHtml + "</section>") + '</main><footer class="t-footer">' + copyEsc(data.footerText) + '</footer><div class="t-print no-print"><button type="button" class="t-btn" onclick="window.print()">Cetak</button></div>';
+    return buildResepPrintHeader(data.header) + data.farmasiMarkHtml + '<div class="t-title">' + copyEsc(data.title) + '</div><main class="t-main' + (minimal ? " t-main-single" : "") + '"><section class="t-left">' + (minimal ? '<div class="tm-meta-grid">' + patientMetaHtml + doctorMetaHtml + "</div>" : patientMetaHtml) + '<div class="t-meds">' + buildResepMedListHtml(data.meds) + "</div>" + (data.catatan.trim() !== "" ? '<div class="t-catatan"><div class="t-catatan-title">Catatan</div><div class="t-catatan-body">' + copyEsc(data.catatan).split("\n").map((l) => l.trim()).filter(Boolean).join("<br/>") + "</div></div>" : "") + (minimal ? "" : adminHtml + lampiranHtml) + "</section>" + (minimal ? "" : '<section class="t-right">' + rightHtml + "</section>") + '</main><footer class="t-footer">' + copyEsc(data.footerText) + '</footer><div class="t-print no-print"><button type="button" class="t-btn" onclick="window.print()">Cetak</button></div>';
   }
   function parseCopyPage(host) {
     const metaMap = /* @__PURE__ */ new Map();
