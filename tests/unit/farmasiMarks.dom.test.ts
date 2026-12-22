@@ -497,7 +497,7 @@ describe('farmasiMarks DOM — Copy Resep', () => {
     expect(document.querySelector('.ext-farmasi-mark-wrap')).toBeNull();
   });
 
-  it('salinan resep: hanya header global ditambah, body native (pasien/dokter/obat) utuh', async () => {
+  it('salinan resep: header + metadata pasien/dokter format global, daftar obat native utuh', async () => {
     document.body.innerHTML =
       '<div class="halaman">' +
       '<center>SALINAN RESEP</center>' +
@@ -540,22 +540,57 @@ describe('farmasiMarks DOM — Copy Resep', () => {
     expect(host?.firstElementChild?.classList.contains('t-head')).toBe(true);
     expect(document.querySelector('.t-antrian')).not.toBeNull();
     expect(host?.getAttribute('ext-salinan-proc')).toBe('1');
-    // TIDAK ada tabel tambahan dari ekstensi.
-    expect(document.querySelector('.tm-card')).toBeNull();
+    // Metadata dibangun ulang dengan format kartu global; daftar obat tidak.
+    expect(document.querySelectorAll('.tm-card')).toHaveLength(2);
     expect(document.querySelector('.t-meds')).toBeNull();
     expect(document.querySelector('.t-admin')).toBeNull();
-    // Info pasien & dokter tetap dari body native salinan.
+    // Judul native diganti judul global (posisi: di bawah mark).
+    expect(document.querySelector('center')).toBeNull();
+    expect(document.querySelector('.t-title')?.textContent).toBe('Salinan Resep');
+    // Nilai info pasien & dokter + obat native tetap ada.
     const native = host?.textContent ?? '';
-    expect(native).toContain('SALINAN RESEP');
     expect(native).toContain('PASIEN UJI');
     expect(native).toContain('dr. Uji');
     expect(native).toContain('Lansoprazol Kapsul 30 mg Kapsul Jml. 7');
     expect(native).toContain('1x1 pagi AC');
-    // Tabel native (metadata + obat + footer) tidak diubah jumlahnya.
-    expect(document.querySelectorAll('.halaman table')).toHaveLength(2);
+    // Tabel metadata native diganti kartu; tabel obat tetap.
+    expect(document.querySelectorAll('.halaman table')).toHaveLength(1);
   });
 
-  it('salinan resep tanpa obat terpars → header saja, body native utuh', async () => {
+  it('salinan resep: mark farmasi tampil di ATAS judul lembar', async () => {
+    document.body.innerHTML =
+      '<div class="halaman">' +
+      '<div class="head-nota"><table>' +
+      '<tr><td>Nama Pasien</td><td>: PASIEN UJI</td></tr>' +
+      '</table></div>' +
+      '</div>';
+    setMark('farmasi-prb', '244889', window.localStorage, Date.now(), false);
+    vi.stubGlobal('fetch', async () => ({ ok: false, status: 404, json: async () => ({}) }));
+    setUrl('http://localhost/inventory/print/cetak-resep?id_resep=244889');
+    vi.resetModules();
+    await import('../../src/features/farmasiMarks.js');
+
+    const host = document.querySelector('.halaman');
+    await vi.waitFor(
+      () => {
+        expect(host?.querySelector('.ext-farmasi-mark-wrap')).not.toBeNull();
+      },
+      { timeout: 3000, interval: 50 },
+    );
+    const order = Array.from(host?.children ?? []).map((el) =>
+      el.classList.contains('t-head')
+        ? 'head'
+        : el.classList.contains('ext-farmasi-mark-wrap')
+          ? 'mark'
+          : el.classList.contains('t-title')
+            ? 'title'
+            : 'other',
+    );
+    expect(order.indexOf('mark')).toBeGreaterThan(order.indexOf('head'));
+    expect(order.indexOf('mark')).toBeLessThan(order.indexOf('title'));
+  });
+
+  it('salinan resep tanpa obat terpars → header + metadata global, tanpa daftar obat', async () => {
     document.body.innerHTML =
       '<div class="halaman">' +
       '<center>SALINAN RESEP</center>' +
@@ -574,8 +609,9 @@ describe('farmasiMarks DOM — Copy Resep', () => {
       },
       { timeout: 3000, interval: 50 },
     );
-    expect(document.querySelector('center')?.textContent).toBe('SALINAN RESEP');
-    expect(document.querySelector('.halaman')?.textContent).toContain('PASIEN UJI');
+    expect(document.querySelector('center')).toBeNull();
+    expect(document.querySelector('.t-title')?.textContent).toBe('Salinan Resep');
+    expect(document.querySelector('.tm-card')?.textContent).toContain('PASIEN UJI');
     expect(document.querySelector('.t-meds')).toBeNull();
   });
 

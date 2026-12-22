@@ -7,6 +7,16 @@
 
 ---
 
+## 2026-12-22
+
+### ✨ feat
+
+- **resepPrint** — judul Copy Resep & Salinan Resep (`5d40065`)
+
+### 🐛 fix
+
+- **paPrint** — sejajarkan dash lanjutan dengan dash pertama (`cf024bd`)
+
 ## 2026-12-21
 
 ### ✨ feat
@@ -2690,4 +2700,4 @@
 
 - first commit (`a943d05`)
 
-<!-- changelog-upto: 042bfaa38f4816b28f7e0d0dfb2e5b3b2ae0fa38 -->
+<!-- changelog-upto: 5d40065c057cbe3974d2e776ea9352e24bd5c033 -->

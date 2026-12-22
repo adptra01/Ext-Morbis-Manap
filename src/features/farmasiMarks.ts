@@ -1397,6 +1397,33 @@ function copySettleDensity(page: Element): void {
   setTimeout(settle, 1500);
 }
 
+/** CSS kartu metadata (dipakai copy resep dan salinan resep). */
+const COPY_META_CSS = [
+  '.tm-card{background:#fff;padding:2px 0 4px;margin-bottom:4px;font-size:11px;border-bottom:0.5pt solid #333}',
+  '.tm-card--small .tm-label{font-size:9px!important}',
+  '.tm-card--small .tm-val{font-size:10px!important}',
+  '.tm-col{display:flex;flex-direction:column;gap:3px}',
+  '.tm-row{display:grid;grid-template-columns:35% 65%;column-gap:4px;align-items:start}',
+  '.tm-card--left .tm-row{grid-template-columns:20% 65%}',
+  '.tm-card--right .tm-row{grid-template-columns:30% 65%}',
+  '.tm-label{color:#5b6470;font-size:10px;line-height:1.25;text-align:left}',
+  '.tm-val{color:#000;line-height:1.25;word-wrap:break-word;overflow-wrap:anywhere}',
+  '.tm-row.long{display:grid}',
+  '.tm-row.long .tm-label{display:block}',
+];
+
+/** Style kartu metadata untuk halaman yang tidak memakai installCopyBodyStyle. */
+function installCopyMetaStyle(): void {
+  const SID = 'ext-resep-meta-style';
+  if (document.getElementById(SID)) return;
+  document.head.appendChild(
+    Object.assign(document.createElement('style'), {
+      id: SID,
+      textContent: COPY_META_CSS.join('\n'),
+    }),
+  );
+}
+
 /** CSS body format global (metadata, tabel, catatan, footer) — pasangan installResepPrintFormatStyle. */
 function installCopyBodyStyle(): void {
   const SID = 'ext-resep-print-body-style';
@@ -1412,17 +1439,7 @@ function installCopyBodyStyle(): void {
         '.halaman *{box-sizing:border-box;font-size:11px!important}',
         '.halaman{font-family:Arial,Helvetica,sans-serif;font-size:11px;line-height:1.25;color:#000;background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}',
         /* Metadata cards */
-        '.tm-card{background:#fff;padding:2px 0 4px;margin-bottom:4px;font-size:11px;border-bottom:0.5pt solid #333}',
-        '.tm-card--small .tm-label{font-size:9px!important}',
-        '.tm-card--small .tm-val{font-size:10px!important}',
-        '.tm-col{display:flex;flex-direction:column;gap:3px}',
-        '.tm-row{display:grid;grid-template-columns:35% 65%;column-gap:4px;align-items:start}',
-        '.tm-card--left .tm-row{grid-template-columns:20% 65%}',
-        '.tm-card--right .tm-row{grid-template-columns:30% 65%}',
-        '.tm-label{color:#5b6470;font-size:10px;line-height:1.25;text-align:left}',
-        '.tm-val{color:#000;line-height:1.25;word-wrap:break-word;overflow-wrap:anywhere}',
-        '.tm-row.long{display:grid}',
-        '.tm-row.long .tm-label{display:block}',
+        ...COPY_META_CSS,
         /* Main 2-col */
         '.t-main{display:grid;grid-template-columns:62% 38%;gap:6px;align-items:start}',
         '.t-left,.t-right{display:flex;flex-direction:column;gap:5px;min-width:0}',
@@ -1532,6 +1549,35 @@ const copyCheckTable = (title: string, rows: string[][]): string =>
   '</tbody></table>';
 
 /** HTML cetak lengkap format global (header + obat global; tabel bawah mengikuti resep asli). */
+/** Kartu metadata pasien + dokter (format yang sama di copy & salinan). */
+function buildCopyMetaHtml(
+  patientRows: CopyPrintRow[],
+  doctorRows: CopyPrintRow[],
+  diagnosisText: string,
+): string {
+  const patientMetaHtml =
+    '<section class="tm-card tm-card--small tm-card--left">' +
+    '<div class="tm-col">' +
+    patientRows.map(([l, v, rc]) => copyMetaLine(l, v, '', rc)).join('') +
+    '<div class="tm-row long">' +
+    '<span class="tm-label">Diagnosa:</span>' +
+    '<span class="tm-val long-val">' +
+    (diagnosisText ? copyEsc(diagnosisText) : '-') +
+    '</span>' +
+    '</div>' +
+    '</div>' +
+    '</section>';
+
+  const doctorMetaHtml =
+    '<section class="tm-card tm-card--right">' +
+    '<div class="tm-col">' +
+    doctorRows.map(([l, v]) => copyMetaLine(l, v)).join('') +
+    '</div>' +
+    '</section>';
+
+  return patientMetaHtml + doctorMetaHtml;
+}
+
 function buildCopyPrintHtml(data: CopyPrintData): string {
   const patientMetaHtml =
     '<section class="tm-card tm-card--small tm-card--left">' +
@@ -1591,8 +1637,8 @@ function buildCopyPrintHtml(data: CopyPrintData): string {
 
   return (
     buildResepPrintHeader(data.header) +
-    '<div class="t-title">Copy Resep</div>' +
     data.farmasiMarkHtml +
+    '<div class="t-title">Copy Resep</div>' +
     '<main class="t-main">' +
     '<section class="t-left">' +
     patientMetaHtml +
@@ -1990,6 +2036,28 @@ function runSalinanHeaderOnly(resepId: string, gen: number): void {
   titleEl.className = 't-title';
   titleEl.textContent = 'Salinan Resep';
   headerEl.after(titleEl);
+
+  // Format metadata pasien/dokter disamakan dengan copy resep & resep asli
+  // (kartu tm-*), menggantikan tabel native. Daftar obat tetap native.
+  installCopyMetaStyle();
+  try {
+    const parsed = parseCopyPage(host);
+    const { patientRows, doctorRows, diagnosisText } = copyBuildRows(parsed.metaMap, '', [], []);
+    const metaHost = document.createElement('div');
+    metaHost.innerHTML = buildCopyMetaHtml(patientRows, doctorRows, diagnosisText);
+    const metaBlock = Array.from(host.querySelectorAll('.head-nota')).find(
+      (el) => !/\bR\/\d/.test(el.textContent || ''),
+    );
+    if (metaBlock && metaHost.children.length) {
+      metaBlock.replaceWith(...Array.from(metaHost.children));
+    }
+  } catch {
+    /* struktur tak dikenali — biarkan metadata native */
+  }
+  // Judul native (mis. <center>SALINAN RESEP</center>) diganti judul global.
+  Array.from(host.querySelectorAll('center, h1, h2')).forEach((el) => {
+    if (/salinan\s+resep/i.test((el.textContent || '').trim())) el.remove();
+  });
 
   installResepPrintFormatStyle();
   attachResepQueueNumber(host, resepId);
