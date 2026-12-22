@@ -497,7 +497,7 @@ describe('farmasiMarks DOM — Copy Resep', () => {
     expect(document.querySelector('.ext-farmasi-mark-wrap')).toBeNull();
   });
 
-  it('salinan resep: rebuild penuh dengan format yang sama seperti copy resep', async () => {
+  it('salinan resep: rebuild format global tanpa kotak tabel kosong', async () => {
     document.body.innerHTML =
       '<div class="halaman">' +
       '<center>SALINAN RESEP</center>' +
@@ -540,11 +540,13 @@ describe('farmasiMarks DOM — Copy Resep', () => {
     expect(host?.firstElementChild?.classList.contains('t-head')).toBe(true);
     expect(document.querySelector('.t-antrian')).not.toBeNull();
     expect(host?.getAttribute('ext-salinan-proc')).toBe('1');
-    // Rebuild penuh: kartu metadata, daftar obat, tabel admin, telaah.
+    // Rebuild format global; kotak tabel kosong (admin/telaah/bawah) tidak ikut.
     expect(document.querySelectorAll('.tm-card')).toHaveLength(2);
     expect(document.querySelector('.t-meds')).not.toBeNull();
-    expect(document.querySelector('.t-admin')).not.toBeNull();
-    expect(document.querySelector('.t-main')).not.toBeNull();
+    expect(document.querySelector('.t-admin')).toBeNull();
+    expect(document.querySelector('.t-check')).toBeNull();
+    expect(document.querySelector('.t-main-single')).not.toBeNull();
+    expect(document.querySelector('.t-right')).toBeNull();
     // Judul native diganti judul global (posisi: di bawah mark).
     expect(document.querySelector('center')).toBeNull();
     expect(document.querySelector('.t-title')?.textContent).toBe('Salinan Resep');

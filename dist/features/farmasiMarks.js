@@ -1997,6 +1997,7 @@ var __morbis_feature = (() => {
           ...COPY_META_CSS,
           /* Main 2-col */
           ".t-main{display:grid;grid-template-columns:62% 38%;gap:6px;align-items:start}",
+          ".t-main.t-main-single{grid-template-columns:100%}",
           ".t-left,.t-right{display:flex;flex-direction:column;gap:5px;min-width:0}",
           ".t-right .t-check{margin-bottom:0}",
           /* Catatan */
@@ -2069,7 +2070,9 @@ var __morbis_feature = (() => {
     const adminHtml = '<table class="t-admin"><thead><tr>' + data.adminHeads.map((h) => '<th class="c">' + copyEsc(h) + "</th>").join("") + "</tr></thead><tbody><tr>" + Array.from({ length: data.adminHeads.length }).map(() => '<td class="blk"></td>').join("") + "</tr></tbody></table>";
     const lampiranHtml = '<table class="t-admin t-lampiran"><thead><tr><th class="c third">Srt. Rujuk Balik</th><th class="c third">Surat Iter</th><th class="c third">Hasil Lab</th></tr></thead><tbody><tr><td class="blk"></td><td class="blk"></td><td class="blk"></td></tr></tbody></table>';
     const bawahHtml = '<table class="t-check"><thead><tr><th class="c" colspan="2">Perubahan resep</th></tr><tr><th class="c half">Tertulis</th><th class="c half">Menjadi</th></tr></thead><tbody><tr><td class="blk4"></td><td class="blk4"></td></tr><tr><td class="c">Apoteker</td><td class="c">Disetujui Dokter</td></tr><tr><td class="blk4"></td><td class="blk4"></td></tr><tr><td class="c" colspan="2">Waktu Tunggu</td></tr><tr><td class="third">Masuk</td><td></td></tr><tr><td>Diserahkan</td><td></td></tr><tr><td class="twothird">Paraf Pasien/Keluarga</td><td class="blk3"></td></tr></tbody></table>';
-    return buildResepPrintHeader(data.header) + data.farmasiMarkHtml + '<div class="t-title">' + copyEsc(data.title) + '</div><main class="t-main"><section class="t-left">' + patientMetaHtml + '<div class="t-meds">' + buildResepMedListHtml(data.meds) + "</div>" + (data.catatan.trim() !== "" ? '<div class="t-catatan"><div class="t-catatan-title">Catatan</div><div class="t-catatan-body">' + copyEsc(data.catatan).split("\n").map((l) => l.trim()).filter(Boolean).join("<br/>") + "</div></div>" : "") + adminHtml + lampiranHtml + '</section><section class="t-right">' + doctorMetaHtml + (data.telaahResep.length ? copyCheckTable("Telaah Resep", data.telaahResep) : "") + (data.telaahObat.length ? copyCheckTable("Telaah Obat", data.telaahObat) : "") + bawahHtml + '</section></main><footer class="t-footer">' + copyEsc(data.footerText) + '</footer><div class="t-print no-print"><button type="button" class="t-btn" onclick="window.print()">Cetak</button></div>';
+    const minimal = data.minimal === true;
+    const rightHtml = doctorMetaHtml + (data.telaahResep.length ? copyCheckTable("Telaah Resep", data.telaahResep) : "") + (data.telaahObat.length ? copyCheckTable("Telaah Obat", data.telaahObat) : "") + bawahHtml;
+    return buildResepPrintHeader(data.header) + data.farmasiMarkHtml + '<div class="t-title">' + copyEsc(data.title) + '</div><main class="t-main' + (minimal ? " t-main-single" : "") + '"><section class="t-left">' + patientMetaHtml + (minimal ? doctorMetaHtml : "") + '<div class="t-meds">' + buildResepMedListHtml(data.meds) + "</div>" + (data.catatan.trim() !== "" ? '<div class="t-catatan"><div class="t-catatan-title">Catatan</div><div class="t-catatan-body">' + copyEsc(data.catatan).split("\n").map((l) => l.trim()).filter(Boolean).join("<br/>") + "</div></div>" : "") + (minimal ? "" : adminHtml + lampiranHtml) + "</section>" + (minimal ? "" : '<section class="t-right">' + rightHtml + "</section>") + '</main><footer class="t-footer">' + copyEsc(data.footerText) + '</footer><div class="t-print no-print"><button type="button" class="t-btn" onclick="window.print()">Cetak</button></div>';
   }
   function parseCopyPage(host) {
     const metaMap = /* @__PURE__ */ new Map();
@@ -2250,6 +2253,7 @@ var __morbis_feature = (() => {
     host.innerHTML = buildCopyPrintHtml({
       header: readNativePrintHeader(host),
       title: isSalinanResepPrintPage(window.location.pathname) ? "Salinan Resep" : "Copy Resep",
+      minimal: isSalinanResepPrintPage(window.location.pathname),
       patientRows,
       doctorRows,
       diagnosisText,
@@ -2305,7 +2309,7 @@ var __morbis_feature = (() => {
     }
     if (!host || !isPrintRoot(host) || host.getAttribute("ext-salinan-proc")) return;
     host.setAttribute("ext-salinan-proc", "1");
-    let parsed = null;
+    let parsed;
     try {
       parsed = parseCopyPage(host);
     } catch {

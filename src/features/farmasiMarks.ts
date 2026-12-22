@@ -1430,6 +1430,7 @@ function installCopyBodyStyle(): void {
         ...COPY_META_CSS,
         /* Main 2-col */
         '.t-main{display:grid;grid-template-columns:62% 38%;gap:6px;align-items:start}',
+        '.t-main.t-main-single{grid-template-columns:100%}',
         '.t-left,.t-right{display:flex;flex-direction:column;gap:5px;min-width:0}',
         '.t-right .t-check{margin-bottom:0}',
         /* Catatan */
@@ -1491,6 +1492,8 @@ function installCopyBodyStyle(): void {
 interface CopyPrintData {
   header: ResepPrintHeader;
   title: string;
+  /** Salinan: tanpa kotak tabel kosong (admin/lampiran/telaah/bawah). */
+  minimal?: boolean;
   patientRows: CopyPrintRow[];
   doctorRows: CopyPrintRow[];
   diagnosisText: string;
@@ -1624,15 +1627,25 @@ function buildCopyPrintHtml(data: CopyPrintData): string {
     '<tr><td class="twothird">Paraf Pasien/Keluarga</td><td class="blk3"></td></tr>' +
     '</tbody></table>';
 
+  const minimal = data.minimal === true;
+  const rightHtml =
+    doctorMetaHtml +
+    (data.telaahResep.length ? copyCheckTable('Telaah Resep', data.telaahResep) : '') +
+    (data.telaahObat.length ? copyCheckTable('Telaah Obat', data.telaahObat) : '') +
+    bawahHtml;
+
   return (
     buildResepPrintHeader(data.header) +
     data.farmasiMarkHtml +
     '<div class="t-title">' +
     copyEsc(data.title) +
     '</div>' +
-    '<main class="t-main">' +
+    '<main class="t-main' +
+    (minimal ? ' t-main-single' : '') +
+    '">' +
     '<section class="t-left">' +
     patientMetaHtml +
+    (minimal ? doctorMetaHtml : '') +
     '<div class="t-meds">' +
     buildResepMedListHtml(data.meds) +
     '</div>' +
@@ -1645,15 +1658,9 @@ function buildCopyPrintHtml(data: CopyPrintData): string {
           .join('<br/>') +
         '</div></div>'
       : '') +
-    adminHtml +
-    lampiranHtml +
+    (minimal ? '' : adminHtml + lampiranHtml) +
     '</section>' +
-    '<section class="t-right">' +
-    doctorMetaHtml +
-    (data.telaahResep.length ? copyCheckTable('Telaah Resep', data.telaahResep) : '') +
-    (data.telaahObat.length ? copyCheckTable('Telaah Obat', data.telaahObat) : '') +
-    bawahHtml +
-    '</section>' +
+    (minimal ? '' : '<section class="t-right">' + rightHtml + '</section>') +
     '</main>' +
     '<footer class="t-footer">' +
     copyEsc(data.footerText) +
@@ -1904,6 +1911,7 @@ async function runCopyPrintRebuild(
   host.innerHTML = buildCopyPrintHtml({
     header: readNativePrintHeader(host),
     title: isSalinanResepPrintPage(window.location.pathname) ? 'Salinan Resep' : 'Copy Resep',
+    minimal: isSalinanResepPrintPage(window.location.pathname),
     patientRows,
     doctorRows,
     diagnosisText,
