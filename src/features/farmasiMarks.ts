@@ -1591,6 +1591,7 @@ function buildCopyPrintHtml(data: CopyPrintData): string {
 
   return (
     buildResepPrintHeader(data.header) +
+    '<div class="t-title">Copy Resep</div>' +
     data.farmasiMarkHtml +
     '<main class="t-main">' +
     '<section class="t-left">' +
@@ -1984,6 +1985,11 @@ function runSalinanHeaderOnly(resepId: string, gen: number): void {
   if (!headerEl) return;
   if (kop) kop.replaceWith(headerEl);
   else host.prepend(headerEl);
+
+  const titleEl = document.createElement('div');
+  titleEl.className = 't-title';
+  titleEl.textContent = 'Salinan Resep';
+  headerEl.after(titleEl);
 
   installResepPrintFormatStyle();
   attachResepQueueNumber(host, resepId);

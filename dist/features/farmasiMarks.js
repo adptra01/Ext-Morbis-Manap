@@ -1026,6 +1026,7 @@ var __morbis_feature = (() => {
           base(".t-bhead") + "{flex:1;font-size:11px;min-width:0}",
           base(".t-hname") + "{font-size:12px;font-weight:800;margin:0 0 2px;letter-spacing:-.01em}",
           base(".t-hsub") + "{line-height:1.2;font-size:10px}",
+          base(".t-title") + "{text-align:center;font-weight:700;font-size:12px;letter-spacing:.3px;margin:2px 0 6px;text-transform:uppercase}",
           base(".t-antrian") + "{flex:none;text-align:right;font-size:36px!important;font-weight:800;color:#198754;letter-spacing:-.02em;font-variant-numeric:tabular-nums;line-height:1;white-space:pre-line;min-width:0;overflow-wrap:anywhere}",
           /* Daftar obat */
           base(".t-meds") + "{margin-bottom:8px;font-size:11px;min-width:0}",
@@ -2060,7 +2061,7 @@ var __morbis_feature = (() => {
     const adminHtml = '<table class="t-admin"><thead><tr>' + data.adminHeads.map((h) => '<th class="c">' + copyEsc(h) + "</th>").join("") + "</tr></thead><tbody><tr>" + Array.from({ length: data.adminHeads.length }).map(() => '<td class="blk"></td>').join("") + "</tr></tbody></table>";
     const lampiranHtml = '<table class="t-admin t-lampiran"><thead><tr><th class="c third">Srt. Rujuk Balik</th><th class="c third">Surat Iter</th><th class="c third">Hasil Lab</th></tr></thead><tbody><tr><td class="blk"></td><td class="blk"></td><td class="blk"></td></tr></tbody></table>';
     const bawahHtml = '<table class="t-check"><thead><tr><th class="c" colspan="2">Perubahan resep</th></tr><tr><th class="c half">Tertulis</th><th class="c half">Menjadi</th></tr></thead><tbody><tr><td class="blk4"></td><td class="blk4"></td></tr><tr><td class="c">Apoteker</td><td class="c">Disetujui Dokter</td></tr><tr><td class="blk4"></td><td class="blk4"></td></tr><tr><td class="c" colspan="2">Waktu Tunggu</td></tr><tr><td class="third">Masuk</td><td></td></tr><tr><td>Diserahkan</td><td></td></tr><tr><td class="twothird">Paraf Pasien/Keluarga</td><td class="blk3"></td></tr></tbody></table>';
-    return buildResepPrintHeader(data.header) + data.farmasiMarkHtml + '<main class="t-main"><section class="t-left">' + patientMetaHtml + '<div class="t-meds">' + buildResepMedListHtml(data.meds) + "</div>" + (data.catatan.trim() !== "" ? '<div class="t-catatan"><div class="t-catatan-title">Catatan</div><div class="t-catatan-body">' + copyEsc(data.catatan).split("\n").map((l) => l.trim()).filter(Boolean).join("<br/>") + "</div></div>" : "") + adminHtml + lampiranHtml + '</section><section class="t-right">' + doctorMetaHtml + (data.telaahResep.length ? copyCheckTable("Telaah Resep", data.telaahResep) : "") + (data.telaahObat.length ? copyCheckTable("Telaah Obat", data.telaahObat) : "") + bawahHtml + '</section></main><footer class="t-footer">' + copyEsc(data.footerText) + '</footer><div class="t-print no-print"><button type="button" class="t-btn" onclick="window.print()">Cetak</button></div>';
+    return buildResepPrintHeader(data.header) + '<div class="t-title">Copy Resep</div>' + data.farmasiMarkHtml + '<main class="t-main"><section class="t-left">' + patientMetaHtml + '<div class="t-meds">' + buildResepMedListHtml(data.meds) + "</div>" + (data.catatan.trim() !== "" ? '<div class="t-catatan"><div class="t-catatan-title">Catatan</div><div class="t-catatan-body">' + copyEsc(data.catatan).split("\n").map((l) => l.trim()).filter(Boolean).join("<br/>") + "</div></div>" : "") + adminHtml + lampiranHtml + '</section><section class="t-right">' + doctorMetaHtml + (data.telaahResep.length ? copyCheckTable("Telaah Resep", data.telaahResep) : "") + (data.telaahObat.length ? copyCheckTable("Telaah Obat", data.telaahObat) : "") + bawahHtml + '</section></main><footer class="t-footer">' + copyEsc(data.footerText) + '</footer><div class="t-print no-print"><button type="button" class="t-btn" onclick="window.print()">Cetak</button></div>';
   }
   function parseCopyPage(host) {
     const metaMap = /* @__PURE__ */ new Map();
@@ -2319,6 +2320,10 @@ var __morbis_feature = (() => {
     if (!headerEl) return;
     if (kop) kop.replaceWith(headerEl);
     else host.prepend(headerEl);
+    const titleEl = document.createElement("div");
+    titleEl.className = "t-title";
+    titleEl.textContent = "Salinan Resep";
+    headerEl.after(titleEl);
     installResepPrintFormatStyle();
     attachResepQueueNumber(host, resepId);
     const anchor = headerEl.nextElementSibling;

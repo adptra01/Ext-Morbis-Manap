@@ -618,6 +618,7 @@ var __morbis_feature = (() => {
           base(".t-bhead") + "{flex:1;font-size:11px;min-width:0}",
           base(".t-hname") + "{font-size:12px;font-weight:800;margin:0 0 2px;letter-spacing:-.01em}",
           base(".t-hsub") + "{line-height:1.2;font-size:10px}",
+          base(".t-title") + "{text-align:center;font-weight:700;font-size:12px;letter-spacing:.3px;margin:2px 0 6px;text-transform:uppercase}",
           base(".t-antrian") + "{flex:none;text-align:right;font-size:36px!important;font-weight:800;color:#198754;letter-spacing:-.02em;font-variant-numeric:tabular-nums;line-height:1;white-space:pre-line;min-width:0;overflow-wrap:anywhere}",
           /* Daftar obat */
           base(".t-meds") + "{margin-bottom:8px;font-size:11px;min-width:0}",
