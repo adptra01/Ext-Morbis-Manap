@@ -1975,6 +1975,13 @@ var __morbis_feature = (() => {
     ".tm-row{display:grid;grid-template-columns:35% 65%;column-gap:4px;align-items:start}",
     ".tm-card--left .tm-row{grid-template-columns:20% 65%}",
     ".tm-meta-grid{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:8px;align-items:start}",
+    /* Metadata & daftar obat gaya halaman native A4 (khusus salinan). */
+    ".pasien-ext{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:6mm;margin-bottom:3mm;width:100%}",
+    ".pasien-ext>div{min-width:0}",
+    ".pasien-ext .row-ext{display:grid;grid-template-columns:25mm 3mm minmax(0,1fr);padding:.25mm 0}",
+    ".pasien-ext .row-ext span{min-width:0;overflow-wrap:anywhere}",
+    ".pasien-ext .row-ext b{font-weight:normal}",
+    ".t-main-single .t-meds .med{border-bottom:.5px dotted #999;padding:1.6mm 0;margin-bottom:0}",
     ".tm-card--right .tm-row{grid-template-columns:30% 65%}",
     ".tm-label{color:#5b6470;font-size:10px;line-height:1.25;text-align:left}",
     ".tm-val{color:#000;line-height:1.25;word-wrap:break-word;overflow-wrap:anywhere}",
@@ -1983,10 +1990,7 @@ var __morbis_feature = (() => {
   ];
   function scaleCopyPrintCss(css) {
     const pxToPt = { "11": "9", "10": "8.2", "9": "8", "8": "7.5" };
-    return css.replace(/width:105mm!important/g, "width:210mm!important").replace(/max-height:241mm/g, "max-height:none").replace(/padding:0 3mm/g, "padding:0 8mm").replace(/@page\{size:105mm 241mm;margin:0\}/g, "@page{size:A4 portrait;margin:8mm}").replace(
-      /font-family:Arial,Helvetica,sans-serif/g,
-      'font-family:"Times New Roman",Times,serif'
-    ).replace(
+    return css.replace(/width:105mm!important/g, "width:210mm!important").replace(/max-height:241mm/g, "max-height:none").replace(/padding:0 3mm/g, "padding:0 8mm").replace(/@page\{size:105mm 241mm;margin:0\}/g, "@page{size:A4 portrait;margin:8mm}").replace(/font-family:Arial,Helvetica,sans-serif/g, 'font-family:"Times New Roman",Times,serif').replace(
       /font-size:(\d+(?:\.\d+)?)px/g,
       (m, n) => pxToPt[n] ? `font-size:${pxToPt[n]}pt` : m
     );
@@ -2068,14 +2072,49 @@ var __morbis_feature = (() => {
       })
     );
   }
+  function installSalinanTypoStyle() {
+    if (document.getElementById("ext-resep-salinan-typo")) return;
+    document.head.appendChild(
+      Object.assign(document.createElement("style"), {
+        id: "ext-resep-salinan-typo",
+        textContent: [
+          ".halaman .t-hname,.page .t-hname{font-size:14pt!important}",
+          ".halaman .t-hsub,.page .t-hsub{font-size:8pt!important}",
+          ".halaman .t-title,.page .t-title{font-size:11.5pt!important;text-decoration:underline}"
+        ].join("\n")
+      })
+    );
+  }
   var copyMetaLine = (label, value, vClass = "", rowClass = "") => '<div class="tm-row' + (rowClass ? " " + rowClass : "") + '"><span class="tm-label">' + copyEsc(label) + ':</span><span class="tm-val' + (vClass ? " " + vClass : "") + '">' + (value && value.trim() ? copyEsc(value) : "-") + "</span></div>";
   var copyCheckTable = (title, rows) => '<table class="t-check"><thead><tr><th class="l" colspan="2">' + copyEsc(title) + '</th><th class="yt">Y/T</th></tr></thead><tbody>' + rows.map(
     ([num, item]) => '<tr><td class="num">' + copyEsc(num) + "</td><td>" + copyEsc(item) + '</td><td class="yt"></td></tr>'
   ).join("") + "</tbody></table>";
-  function buildCopyMetaHtml(patientRows, doctorRows, diagnosisText) {
-    const patientMetaHtml = '<section class="tm-card tm-card--small tm-card--left"><div class="tm-col">' + patientRows.map(([l, v, rc]) => copyMetaLine(l, v, "", rc)).join("") + '<div class="tm-row long"><span class="tm-label">Diagnosa:</span><span class="tm-val long-val">' + (diagnosisText ? copyEsc(diagnosisText) : "-") + "</span></div></div></section>";
-    const doctorMetaHtml = '<section class="tm-card tm-card--right"><div class="tm-col">' + doctorRows.map(([l, v]) => copyMetaLine(l, v)).join("") + "</div></section>";
-    return patientMetaHtml + doctorMetaHtml;
+  function buildNativeMetaHtml(patientRows, doctorRows, diagnosisText) {
+    const all = [...patientRows, ...doctorRows];
+    const pick = (re) => {
+      for (const [l, v] of all) if (re.test(l)) return v;
+      return "";
+    };
+    const row = (label, value) => '<div class="row-ext"><span>' + copyEsc(label) + "</span><b>:</b><span>" + copyEsc(value || "-") + "</span></div>";
+    const left = [
+      row("No. Resep", pick(/^no\.?\s*resep$/i)),
+      row("Tanggal", pick(/^tanggal$/i)),
+      row("No. RM", pick(/^no\.?\s*rm$/i)),
+      row("No. SEP", pick(/^no\.?\s*sep$/i)),
+      row("No. Kartu", pick(/^no\.?\s*kartu$/i)),
+      row("Penjamin", pick(/^penjamin$/i)),
+      row("Ruangan", pick(/^ruangan$/i))
+    ].join("");
+    const right = [
+      row("Pasien", pick(/^pasien$/i)),
+      row("Tgl. Lahir", pick(/^tgl\.?\s*lahir$/i)),
+      row("Alergi & BB", pick(/^alergi/i)),
+      row("Alamat", pick(/^alamat$/i)),
+      row("Dokter", pick(/^dokter$/i)),
+      row("SIP", pick(/^sip$/i)),
+      row("Diagnosa", diagnosisText)
+    ].join("");
+    return '<div class="pasien-ext"><div>' + left + "</div><div>" + right + "</div></div>";
   }
   function buildCopyPrintHtml(data) {
     const patientMetaHtml = '<section class="tm-card tm-card--small tm-card--left"><div class="tm-col">' + data.patientRows.map(([l, v, rc]) => copyMetaLine(l, v, "", rc)).join("") + '<div class="tm-row long"><span class="tm-label">Diagnosa:</span><span class="tm-val long-val">' + (data.diagnosisText ? copyEsc(data.diagnosisText) : "-") + "</span></div></div></section>";
@@ -2085,7 +2124,7 @@ var __morbis_feature = (() => {
     const bawahHtml = '<table class="t-check"><thead><tr><th class="c" colspan="2">Perubahan resep</th></tr><tr><th class="c half">Tertulis</th><th class="c half">Menjadi</th></tr></thead><tbody><tr><td class="blk4"></td><td class="blk4"></td></tr><tr><td class="c">Apoteker</td><td class="c">Disetujui Dokter</td></tr><tr><td class="blk4"></td><td class="blk4"></td></tr><tr><td class="c" colspan="2">Waktu Tunggu</td></tr><tr><td class="third">Masuk</td><td></td></tr><tr><td>Diserahkan</td><td></td></tr><tr><td class="twothird">Paraf Pasien/Keluarga</td><td class="blk3"></td></tr></tbody></table>';
     const minimal = data.minimal === true;
     const rightHtml = doctorMetaHtml + (data.telaahResep.length ? copyCheckTable("Telaah Resep", data.telaahResep) : "") + (data.telaahObat.length ? copyCheckTable("Telaah Obat", data.telaahObat) : "") + bawahHtml;
-    return buildResepPrintHeader(data.header) + data.farmasiMarkHtml + '<div class="t-title">' + copyEsc(data.title) + '</div><main class="t-main' + (minimal ? " t-main-single" : "") + '"><section class="t-left">' + (minimal ? '<div class="tm-meta-grid">' + patientMetaHtml + doctorMetaHtml + "</div>" : patientMetaHtml) + '<div class="t-meds">' + buildResepMedListHtml(data.meds) + "</div>" + (data.catatan.trim() !== "" ? '<div class="t-catatan"><div class="t-catatan-title">Catatan</div><div class="t-catatan-body">' + copyEsc(data.catatan).split("\n").map((l) => l.trim()).filter(Boolean).join("<br/>") + "</div></div>" : "") + (minimal ? "" : adminHtml + lampiranHtml) + "</section>" + (minimal ? "" : '<section class="t-right">' + rightHtml + "</section>") + '</main><footer class="t-footer">' + copyEsc(data.footerText) + '</footer><div class="t-print no-print"><button type="button" class="t-btn" onclick="window.print()">Cetak</button></div>';
+    return buildResepPrintHeader(data.header) + data.farmasiMarkHtml + '<div class="t-title">' + copyEsc(data.title) + '</div><main class="t-main' + (minimal ? " t-main-single" : "") + '"><section class="t-left">' + (minimal ? buildNativeMetaHtml(data.patientRows, data.doctorRows, data.diagnosisText) : patientMetaHtml) + '<div class="t-meds">' + buildResepMedListHtml(data.meds) + "</div>" + (data.catatan.trim() !== "" ? '<div class="t-catatan"><div class="t-catatan-title">Catatan</div><div class="t-catatan-body">' + copyEsc(data.catatan).split("\n").map((l) => l.trim()).filter(Boolean).join("<br/>") + "</div></div>" : "") + (minimal ? "" : adminHtml + lampiranHtml) + "</section>" + (minimal ? "" : '<section class="t-right">' + rightHtml + "</section>") + '</main><footer class="t-footer">' + copyEsc(data.footerText) + '</footer><div class="t-print no-print"><button type="button" class="t-btn" onclick="window.print()">Cetak</button></div>';
   }
   function parseCopyPage(host) {
     const metaMap = /* @__PURE__ */ new Map();
@@ -2263,10 +2302,11 @@ var __morbis_feature = (() => {
     const host2 = hostNow();
     if (!host2 || host2 !== host) return false;
     const adminTable = Array.from(host.querySelectorAll("table.resep-item"))[1] ?? null;
+    const salinan = isSalinanResepPrintPage(window.location.pathname);
     host.innerHTML = buildCopyPrintHtml({
       header: readNativePrintHeader(host),
-      title: isSalinanResepPrintPage(window.location.pathname) ? "Salinan Resep" : "Copy Resep",
-      minimal: isSalinanResepPrintPage(window.location.pathname),
+      title: salinan ? "Salinan Resep" : "Copy Resep",
+      minimal: salinan,
       patientRows,
       doctorRows,
       diagnosisText,
@@ -2282,6 +2322,7 @@ var __morbis_feature = (() => {
     copySettleDensity(host);
     installCopyBodyStyle(true);
     installResepPrintFormatStyle();
+    if (salinan) installSalinanTypoStyle();
     const onBeforePrint = () => {
       if (!started || gen !== runGen) return;
       try {
@@ -2364,12 +2405,12 @@ var __morbis_feature = (() => {
     titleEl.className = "t-title";
     titleEl.textContent = "Salinan Resep";
     headerEl.after(titleEl);
-    installCopyBodyStyle();
+    installCopyBodyStyle(true);
     try {
       const parsed = parseCopyPage(host);
       const { patientRows, doctorRows, diagnosisText } = copyBuildRows(parsed.metaMap, "", [], []);
       const metaHost = document.createElement("div");
-      metaHost.innerHTML = buildCopyMetaHtml(patientRows, doctorRows, diagnosisText);
+      metaHost.innerHTML = buildNativeMetaHtml(patientRows, doctorRows, diagnosisText);
       const metaBlock = Array.from(host.querySelectorAll(".head-nota")).find(
         (el2) => !/\bR\/\d/.test(el2.textContent || "")
       );
@@ -2382,18 +2423,7 @@ var __morbis_feature = (() => {
       if (/salinan\s+resep/i.test((el2.textContent || "").trim())) el2.remove();
     });
     installResepPrintFormatStyle();
-    if (!document.getElementById("ext-resep-salinan-typo")) {
-      document.head.appendChild(
-        Object.assign(document.createElement("style"), {
-          id: "ext-resep-salinan-typo",
-          textContent: [
-            ".halaman .t-hname,.page .t-hname{font-size:14pt!important}",
-            ".halaman .t-hsub,.page .t-hsub{font-size:8pt!important}",
-            ".halaman .t-title,.page .t-title{font-size:11.5pt!important}"
-          ].join("\n")
-        })
-      );
-    }
+    installSalinanTypoStyle();
     attachResepQueueNumber(host, resepId);
     const anchor = headerEl.nextElementSibling;
     const installBadge = (label) => {

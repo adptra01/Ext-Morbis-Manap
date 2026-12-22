@@ -1406,6 +1406,13 @@ const COPY_META_CSS = [
   '.tm-row{display:grid;grid-template-columns:35% 65%;column-gap:4px;align-items:start}',
   '.tm-card--left .tm-row{grid-template-columns:20% 65%}',
   '.tm-meta-grid{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:8px;align-items:start}',
+  /* Metadata & daftar obat gaya halaman native A4 (khusus salinan). */
+  '.pasien-ext{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:6mm;margin-bottom:3mm;width:100%}',
+  '.pasien-ext>div{min-width:0}',
+  '.pasien-ext .row-ext{display:grid;grid-template-columns:25mm 3mm minmax(0,1fr);padding:.25mm 0}',
+  '.pasien-ext .row-ext span{min-width:0;overflow-wrap:anywhere}',
+  '.pasien-ext .row-ext b{font-weight:normal}',
+  '.t-main-single .t-meds .med{border-bottom:.5px dotted #999;padding:1.6mm 0;margin-bottom:0}',
   '.tm-card--right .tm-row{grid-template-columns:30% 65%}',
   '.tm-label{color:#5b6470;font-size:10px;line-height:1.25;text-align:left}',
   '.tm-val{color:#000;line-height:1.25;word-wrap:break-word;overflow-wrap:anywhere}',
@@ -1507,6 +1514,22 @@ function installCopyBodyStyle(besar = false): void {
   );
 }
 
+/** Tipografi salinan mengikuti format native A4 (judul 11.5pt garis bawah,
+ *  nama RS 14pt, sub-header 8pt) — hanya ukuran, struktur tetap format global. */
+function installSalinanTypoStyle(): void {
+  if (document.getElementById('ext-resep-salinan-typo')) return;
+  document.head.appendChild(
+    Object.assign(document.createElement('style'), {
+      id: 'ext-resep-salinan-typo',
+      textContent: [
+        '.halaman .t-hname,.page .t-hname{font-size:14pt!important}',
+        '.halaman .t-hsub,.page .t-hsub{font-size:8pt!important}',
+        '.halaman .t-title,.page .t-title{font-size:11.5pt!important;text-decoration:underline}',
+      ].join('\n'),
+    }),
+  );
+}
+
 interface CopyPrintData {
   header: ResepPrintHeader;
   title: string;
@@ -1559,33 +1582,45 @@ const copyCheckTable = (title: string, rows: string[][]): string =>
   '</tbody></table>';
 
 /** HTML cetak lengkap format global (header + obat global; tabel bawah mengikuti resep asli). */
-/** Kartu metadata pasien + dokter (format yang sama di copy & salinan). */
-function buildCopyMetaHtml(
+/** Metadata pasien/dokter gaya halaman native A4 (.pasien > .row). */
+function buildNativeMetaHtml(
   patientRows: CopyPrintRow[],
   doctorRows: CopyPrintRow[],
   diagnosisText: string,
 ): string {
-  const patientMetaHtml =
-    '<section class="tm-card tm-card--small tm-card--left">' +
-    '<div class="tm-col">' +
-    patientRows.map(([l, v, rc]) => copyMetaLine(l, v, '', rc)).join('') +
-    '<div class="tm-row long">' +
-    '<span class="tm-label">Diagnosa:</span>' +
-    '<span class="tm-val long-val">' +
-    (diagnosisText ? copyEsc(diagnosisText) : '-') +
-    '</span>' +
-    '</div>' +
-    '</div>' +
-    '</section>';
+  const all: CopyPrintRow[] = [...patientRows, ...doctorRows];
+  const pick = (re: RegExp): string => {
+    for (const [l, v] of all) if (re.test(l)) return v;
+    return '';
+  };
+  const row = (label: string, value: string): string =>
+    '<div class="row-ext"><span>' +
+    copyEsc(label) +
+    '</span><b>:</b><span>' +
+    copyEsc(value || '-') +
+    '</span></div>';
 
-  const doctorMetaHtml =
-    '<section class="tm-card tm-card--right">' +
-    '<div class="tm-col">' +
-    doctorRows.map(([l, v]) => copyMetaLine(l, v)).join('') +
-    '</div>' +
-    '</section>';
+  const left = [
+    row('No. Resep', pick(/^no\.?\s*resep$/i)),
+    row('Tanggal', pick(/^tanggal$/i)),
+    row('No. RM', pick(/^no\.?\s*rm$/i)),
+    row('No. SEP', pick(/^no\.?\s*sep$/i)),
+    row('No. Kartu', pick(/^no\.?\s*kartu$/i)),
+    row('Penjamin', pick(/^penjamin$/i)),
+    row('Ruangan', pick(/^ruangan$/i)),
+  ].join('');
 
-  return patientMetaHtml + doctorMetaHtml;
+  const right = [
+    row('Pasien', pick(/^pasien$/i)),
+    row('Tgl. Lahir', pick(/^tgl\.?\s*lahir$/i)),
+    row('Alergi & BB', pick(/^alergi/i)),
+    row('Alamat', pick(/^alamat$/i)),
+    row('Dokter', pick(/^dokter$/i)),
+    row('SIP', pick(/^sip$/i)),
+    row('Diagnosa', diagnosisText),
+  ].join('');
+
+  return '<div class="pasien-ext"><div>' + left + '</div><div>' + right + '</div></div>';
 }
 
 function buildCopyPrintHtml(data: CopyPrintData): string {
@@ -1663,7 +1698,7 @@ function buildCopyPrintHtml(data: CopyPrintData): string {
     '">' +
     '<section class="t-left">' +
     (minimal
-      ? '<div class="tm-meta-grid">' + patientMetaHtml + doctorMetaHtml + '</div>'
+      ? buildNativeMetaHtml(data.patientRows, data.doctorRows, data.diagnosisText)
       : patientMetaHtml) +
     '<div class="t-meds">' +
     buildResepMedListHtml(data.meds) +
@@ -1927,10 +1962,11 @@ async function runCopyPrintRebuild(
   // pola yang sama dengan resepAsliPrint.
   const adminTable = Array.from(host.querySelectorAll('table.resep-item'))[1] ?? null;
 
+  const salinan = isSalinanResepPrintPage(window.location.pathname);
   host.innerHTML = buildCopyPrintHtml({
     header: readNativePrintHeader(host),
-    title: isSalinanResepPrintPage(window.location.pathname) ? 'Salinan Resep' : 'Copy Resep',
-    minimal: isSalinanResepPrintPage(window.location.pathname),
+    title: salinan ? 'Salinan Resep' : 'Copy Resep',
+    minimal: salinan,
     patientRows,
     doctorRows,
     diagnosisText,
@@ -1950,6 +1986,7 @@ async function runCopyPrintRebuild(
   // (specificity sama → urutan sumber menang).
   installCopyBodyStyle(true);
   installResepPrintFormatStyle();
+  if (salinan) installSalinanTypoStyle();
 
   // Mark sesudah rebuild: kesempatan kedua 8 dtk + beforeprint lokal
   // (didaftarkan sebagai copyPrintBeforePrint agar dilepas saat stop).
@@ -2074,13 +2111,13 @@ function runSalinanHeaderOnly(resepId: string, gen: number): void {
   headerEl.after(titleEl);
 
   // Format metadata pasien/dokter disamakan dengan copy resep & resep asli
-  // (kartu tm-*), menggantikan tabel native. Daftar obat tetap native.
-  installCopyBodyStyle();
+  // (.pasien-ext), menggantikan tabel native. Daftar obat tetap native.
+  installCopyBodyStyle(true);
   try {
     const parsed = parseCopyPage(host);
     const { patientRows, doctorRows, diagnosisText } = copyBuildRows(parsed.metaMap, '', [], []);
     const metaHost = document.createElement('div');
-    metaHost.innerHTML = buildCopyMetaHtml(patientRows, doctorRows, diagnosisText);
+    metaHost.innerHTML = buildNativeMetaHtml(patientRows, doctorRows, diagnosisText);
     const metaBlock = Array.from(host.querySelectorAll('.head-nota')).find(
       (el) => !/\bR\/\d/.test(el.textContent || ''),
     );
@@ -2097,18 +2134,7 @@ function runSalinanHeaderOnly(resepId: string, gen: number): void {
 
   installResepPrintFormatStyle();
   // Judul/header mengikuti ukuran format native A4 (Times 9-14pt).
-  if (!document.getElementById('ext-resep-salinan-typo')) {
-    document.head.appendChild(
-      Object.assign(document.createElement('style'), {
-        id: 'ext-resep-salinan-typo',
-        textContent: [
-          '.halaman .t-hname,.page .t-hname{font-size:14pt!important}',
-          '.halaman .t-hsub,.page .t-hsub{font-size:8pt!important}',
-          '.halaman .t-title,.page .t-title{font-size:11.5pt!important}',
-        ].join('\n'),
-      }),
-    );
-  }
+  installSalinanTypoStyle();
   attachResepQueueNumber(host, resepId);
 
   const anchor = headerEl.nextElementSibling;

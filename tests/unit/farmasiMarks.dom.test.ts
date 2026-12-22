@@ -541,14 +541,15 @@ describe('farmasiMarks DOM — Copy Resep', () => {
     expect(document.querySelector('.t-antrian')).not.toBeNull();
     expect(host?.getAttribute('ext-salinan-proc')).toBe('1');
     // Rebuild format global; kotak tabel kosong (admin/telaah/bawah) tidak ikut.
-    expect(document.querySelectorAll('.tm-card')).toHaveLength(2);
+    expect(document.querySelectorAll('.tm-card')).toHaveLength(0);
     expect(document.querySelector('.t-meds')).not.toBeNull();
     expect(document.querySelector('.t-admin')).toBeNull();
     expect(document.querySelector('.t-check')).toBeNull();
     expect(document.querySelector('.t-main-single')).not.toBeNull();
     expect(document.querySelector('.t-right')).toBeNull();
-    // Bio data pasien | dokter: 1 container, 2 kolom kiri-kanan.
-    expect(document.querySelectorAll('.tm-meta-grid > .tm-card')).toHaveLength(2);
+    // Bio data pasien | dokter gaya native: 1 container, 2 kolom kiri-kanan.
+    expect(document.querySelectorAll('.pasien-ext > div')).toHaveLength(2);
+    expect(document.querySelectorAll('.pasien-ext .row-ext').length).toBeGreaterThan(4);
     // Judul native diganti judul global (posisi: di bawah mark).
     expect(document.querySelector('center')).toBeNull();
     expect(document.querySelector('.t-title')?.textContent).toBe('Salinan Resep');
@@ -620,7 +621,7 @@ describe('farmasiMarks DOM — Copy Resep', () => {
     );
     expect(document.querySelector('center')).toBeNull();
     expect(document.querySelector('.t-title')?.textContent).toBe('Salinan Resep');
-    expect(document.querySelector('.tm-card')?.textContent).toContain('PASIEN UJI');
+    expect(document.querySelector('.pasien-ext')?.textContent).toContain('PASIEN UJI');
     expect(document.querySelector('.t-meds')).toBeNull();
   });
 
@@ -761,7 +762,7 @@ describe('farmasiMarks DOM — Copy Resep', () => {
     );
     // Rebuild penuh dengan format global.
     expect(document.querySelector('.t-meds')).not.toBeNull();
-    expect(document.querySelector('.tm-card')?.textContent).toContain('PASIEN UJI');
+    expect(document.querySelector('.pasien-ext')?.textContent).toContain('PASIEN UJI');
     expect(document.querySelector('.page')?.getAttribute('ext-salinan-proc')).toBe('1');
     expect(document.querySelector('.t-title')?.textContent).toBe('Salinan Resep');
   });
