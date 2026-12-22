@@ -1792,57 +1792,17 @@ function buildSalinanTelaahHtml(data: CopyPrintData): string {
     '<div class="k"><div>Diterima oleh</div><div class="paraf-space"></div><div>Nama Penerima</div></div>' +
     '</div>';
 
-  const cell = (v: string): string => (v ? copyEsc(v) : '&nbsp;');
   const getMeta = (re: RegExp): string => {
     for (const [k, v] of data.metaMap ?? []) if (re.test(k) && v) return v;
     return '';
   };
-  // Tanpa data → tabel tetap ada di DOM tetapi hidden (tanpa kotak kosong).
-  const hid = (shown: boolean): string => (shown ? '' : ' hidden');
-  const real = (v: string): string => (v && v !== '-' ? v : '');
-  const tglPelayanan = real(pick(/^tanggal/i));
-  const noResepPelayanan = real(pick(/^no\.?\s*resep$/i));
-  const parafApoteker = getMeta(/paraf\s*apoteker/i);
-  const pelayananShown = Boolean(tglPelayanan || noResepPelayanan || parafApoteker);
+  const pelayananShown =
+    Boolean(getMeta(/^tanggal/i)) ||
+    Boolean(getMeta(/^no\.?\s*resep$/i)) ||
+    Boolean(getMeta(/paraf\s*apoteker/i));
   const hargaTotal = getMeta(/^(total|harga)/i);
   const keteranganText = getMeta(/^keterangan/i);
   const rightShown = pelayananShown || Boolean(hargaTotal || keteranganText);
-
-  const pelayanan =
-    '<table class="kotak fixed"' +
-    hid(pelayananShown) +
-    '><thead><tr><th colspan="2" class="judul-kotak">PELAYANAN</th></tr></thead><tbody>' +
-    '<tr><td>Tanggal Pelayanan</td><td class="wrap-any">' +
-    cell(tglPelayanan) +
-    '</td></tr>' +
-    '<tr><td>No. Resep</td><td class="wrap-any">' +
-    cell(noResepPelayanan) +
-    '</td></tr>' +
-    '<tr><td>Paraf Apoteker</td><td class="wrap-any">' +
-    cell(parafApoteker) +
-    '</td></tr>' +
-    '</tbody></table>';
-
-  const harga =
-    '<table class="kotak fixed"' +
-    hid(Boolean(hargaTotal)) +
-    '><thead><tr><th colspan="3" class="judul-kotak">HARGA</th></tr></thead><tbody>' +
-    '<tr><td>Total</td><td colspan="2" class="wrap-any">' +
-    cell(hargaTotal) +
-    '</td></tr>' +
-    '</tbody></table>';
-
-  const keterangan =
-    '<table class="kotak fixed"' +
-    hid(Boolean(keteranganText)) +
-    '><thead><tr><th colspan="2" class="judul-kotak">KETERANGAN</th></tr></thead><tbody>' +
-    '<tr class="ruang"><td colspan="2">' +
-    (keteranganText ? copyEsc(keteranganText) : '&nbsp;') +
-    '</td></tr>' +
-    '<tr class="ruang"><td colspan="2">&nbsp;</td></tr>' +
-    '<tr class="ruang"><td colspan="2">&nbsp;</td></tr>' +
-    '</tbody></table>';
-
   return (
     buildResepPrintHeader(data.header) +
     data.farmasiMarkHtml +
@@ -1863,10 +1823,6 @@ function buildSalinanTelaahHtml(data: CopyPrintData): string {
     paraf +
     '</div>' +
     '</div>' +
-    '<div>' +
-    pelayanan +
-    harga +
-    keterangan +
     '</div>' +
     '</div>' +
     (data.footerText.trim() ? '<div class="t-footer">' + copyEsc(data.footerText) + '</div>' : '') +

@@ -2188,24 +2188,15 @@ var __morbis_feature = (() => {
     const sip = pick(/^sip$/i);
     const dokter = '<div class="dokter"><div class="nm"><div>Dokter Penulis Resep</div><div class="ttd-space"></div><div class="dokter-nama">' + copyEsc(docName || "-") + "</div>" + (sip ? '<div class="dokter-sip">SIP: ' + copyEsc(sip) + "</div>" : "") + "</div></div>";
     const paraf = '<div class="paraf"><div class="k"><div>Diserahkan oleh</div><div class="paraf-space"></div><div>Nama Petugas</div></div><div class="k"><div>Diterima oleh</div><div class="paraf-space"></div><div>Nama Penerima</div></div></div>';
-    const cell = (v) => v ? copyEsc(v) : "&nbsp;";
     const getMeta = (re) => {
       for (const [k, v] of data.metaMap ?? []) if (re.test(k) && v) return v;
       return "";
     };
-    const hid = (shown) => shown ? "" : " hidden";
-    const real = (v) => v && v !== "-" ? v : "";
-    const tglPelayanan = real(pick(/^tanggal/i));
-    const noResepPelayanan = real(pick(/^no\.?\s*resep$/i));
-    const parafApoteker = getMeta(/paraf\s*apoteker/i);
-    const pelayananShown = Boolean(tglPelayanan || noResepPelayanan || parafApoteker);
+    const pelayananShown = Boolean(getMeta(/^tanggal/i)) || Boolean(getMeta(/^no\.?\s*resep$/i)) || Boolean(getMeta(/paraf\s*apoteker/i));
     const hargaTotal = getMeta(/^(total|harga)/i);
     const keteranganText = getMeta(/^keterangan/i);
     const rightShown = pelayananShown || Boolean(hargaTotal || keteranganText);
-    const pelayanan = '<table class="kotak fixed"' + hid(pelayananShown) + '><thead><tr><th colspan="2" class="judul-kotak">PELAYANAN</th></tr></thead><tbody><tr><td>Tanggal Pelayanan</td><td class="wrap-any">' + cell(tglPelayanan) + '</td></tr><tr><td>No. Resep</td><td class="wrap-any">' + cell(noResepPelayanan) + '</td></tr><tr><td>Paraf Apoteker</td><td class="wrap-any">' + cell(parafApoteker) + "</td></tr></tbody></table>";
-    const harga = '<table class="kotak fixed"' + hid(Boolean(hargaTotal)) + '><thead><tr><th colspan="3" class="judul-kotak">HARGA</th></tr></thead><tbody><tr><td>Total</td><td colspan="2" class="wrap-any">' + cell(hargaTotal) + "</td></tr></tbody></table>";
-    const keterangan = '<table class="kotak fixed"' + hid(Boolean(keteranganText)) + '><thead><tr><th colspan="2" class="judul-kotak">KETERANGAN</th></tr></thead><tbody><tr class="ruang"><td colspan="2">' + (keteranganText ? copyEsc(keteranganText) : "&nbsp;") + '</td></tr><tr class="ruang"><td colspan="2">&nbsp;</td></tr><tr class="ruang"><td colspan="2">&nbsp;</td></tr></tbody></table>';
-    return buildResepPrintHeader(data.header) + data.farmasiMarkHtml + '<div class="judul">' + copyEsc(data.title) + "</div>" + buildCopyMetaGridHtml(data.patientRows, data.doctorRows, data.diagnosisText) + '<div class="main' + (rightShown ? "" : " main--single") + '"><div><div class="rx-judul">Daftar Resep</div>' + rxHtml + catatan + '<div class="bawah-kiri">' + hts + dokter + paraf + "</div></div><div>" + pelayanan + harga + keterangan + "</div></div>" + (data.footerText.trim() ? '<div class="t-footer">' + copyEsc(data.footerText) + "</div>" : "") + '<div class="toolbar no-print"><button type="button" onclick="window.print()">Cetak</button></div>';
+    return buildResepPrintHeader(data.header) + data.farmasiMarkHtml + '<div class="judul">' + copyEsc(data.title) + "</div>" + buildCopyMetaGridHtml(data.patientRows, data.doctorRows, data.diagnosisText) + '<div class="main' + (rightShown ? "" : " main--single") + '"><div><div class="rx-judul">Daftar Resep</div>' + rxHtml + catatan + '<div class="bawah-kiri">' + hts + dokter + paraf + "</div></div></div></div>" + (data.footerText.trim() ? '<div class="t-footer">' + copyEsc(data.footerText) + "</div>" : "") + '<div class="toolbar no-print"><button type="button" onclick="window.print()">Cetak</button></div>';
   }
   function buildCopyPrintHtml(data) {
     if (data.minimal === true) return buildSalinanTelaahHtml(data);
