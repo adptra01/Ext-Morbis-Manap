@@ -1537,13 +1537,17 @@ function installSalinanTelaahStyle(): void {
         '.halaman,.page{box-sizing:border-box;width:100%;max-width:210mm;min-height:297mm;margin:12px auto!important;padding:8mm!important;background:#fff;box-shadow:0 1px 6px rgba(0,0,0,.25);font-family:"Times New Roman",Times,serif;font-size:9pt;line-height:1.25;color:#000}',
         '.halaman *,.page *{box-sizing:border-box}',
         '.halaman .judul,.page .judul{text-align:center;font-weight:bold;font-size:11.5pt;margin:2.5mm 0 2mm;text-decoration:underline;text-transform:uppercase}',
-        '.halaman .t-head .t-bhead,.page .t-head .t-bhead{text-align:center}',
-        '.halaman .t-head .t-logo,.page .t-head .t-logo{width:17mm;height:17mm}',
-        '.halaman .pasien,.page .pasien{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:6mm;margin-bottom:3mm;width:100%}',
-        '.halaman .pasien>div,.page .pasien>div{min-width:0}',
-        '.halaman .pasien .row,.page .pasien .row{display:grid;grid-template-columns:25mm 3mm minmax(0,1fr);padding:.25mm 0}',
-        '.halaman .pasien .row span,.page .pasien .row span{min-width:0;overflow-wrap:anywhere}',
-        '.halaman .pasien .row b,.page .pasien .row b{font-weight:normal}',
+        /* Biodata pasien|dokter: pola kartu copy resep, ukuran native. */
+        '.halaman .tm-meta-grid,.page .tm-meta-grid{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:6mm;align-items:start}',
+        '.halaman .tm-card,.page .tm-card{background:#fff;padding:.5mm 0 1mm;margin-bottom:1mm;font-size:9pt;border-bottom:.5pt solid #333}',
+        '.halaman .tm-col,.page .tm-col{display:flex;flex-direction:column;gap:.6mm}',
+        '.halaman .tm-row,.page .tm-row{display:grid;grid-template-columns:35% 65%;column-gap:1mm;align-items:start}',
+        '.halaman .tm-card--left .tm-row,.page .tm-card--left .tm-row{grid-template-columns:20% 65%}',
+        '.halaman .tm-card--right .tm-row,.page .tm-card--right .tm-row{grid-template-columns:30% 65%}',
+        '.halaman .tm-label,.page .tm-label{color:#000;font-size:9pt!important;line-height:1.25;text-align:left}',
+        '.halaman .tm-val,.page .tm-val{color:#000;font-size:9pt!important;line-height:1.25;word-wrap:break-word;overflow-wrap:anywhere}',
+        '.halaman .tm-row.long,.page .tm-row.long{display:grid}',
+        '.halaman .tm-row.long .tm-label,.page .tm-row.long .tm-label{display:block}',
         '.halaman .main,.page .main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,76mm);column-gap:4mm;align-items:start;width:100%}',
         '.halaman .main>div,.page .main>div{min-width:0}',
         '.halaman .rx-judul,.page .rx-judul{font-weight:bold;border-bottom:1px solid #000;padding-bottom:1mm;margin-bottom:1.5mm}',
@@ -1620,6 +1624,48 @@ const copyMetaLine = (label: string, value: string, vClass = '', rowClass = ''):
   '</span>' +
   '</div>';
 
+/** Kartu biodata pasien (pola copy resep) + baris diagnosa. */
+function buildCopyPatientCard(rows: CopyPrintRow[], diagnosisText: string): string {
+  return (
+    '<section class="tm-card tm-card--small tm-card--left">' +
+    '<div class="tm-col">' +
+    rows.map(([l, v, rc]) => copyMetaLine(l, v, '', rc)).join('') +
+    '<div class="tm-row long">' +
+    '<span class="tm-label">Diagnosa:</span>' +
+    '<span class="tm-val long-val">' +
+    (diagnosisText ? copyEsc(diagnosisText) : '-') +
+    '</span>' +
+    '</div>' +
+    '</div>' +
+    '</section>'
+  );
+}
+
+/** Kartu biodata dokter (pola copy resep). */
+function buildCopyDoctorCard(rows: CopyPrintRow[]): string {
+  return (
+    '<section class="tm-card tm-card--right">' +
+    '<div class="tm-col">' +
+    rows.map(([l, v]) => copyMetaLine(l, v)).join('') +
+    '</div>' +
+    '</section>'
+  );
+}
+
+/** Satu container biodata 2 kolom kiri-kanan (pasien | dokter). */
+function buildCopyMetaGridHtml(
+  patientRows: CopyPrintRow[],
+  doctorRows: CopyPrintRow[],
+  diagnosisText: string,
+): string {
+  return (
+    '<div class="tm-meta-grid">' +
+    buildCopyPatientCard(patientRows, diagnosisText) +
+    buildCopyDoctorCard(doctorRows) +
+    '</div>'
+  );
+}
+
 const copyCheckTable = (title: string, rows: string[][]): string =>
   '<table class="t-check">' +
   '<thead><tr>' +
@@ -1641,47 +1687,6 @@ const copyCheckTable = (title: string, rows: string[][]): string =>
   '</tbody></table>';
 
 /** HTML cetak lengkap format global (header + obat global; tabel bawah mengikuti resep asli). */
-/** Metadata pasien/dokter gaya halaman native A4 (.pasien > .row). */
-function buildNativeMetaHtml(
-  patientRows: CopyPrintRow[],
-  doctorRows: CopyPrintRow[],
-  diagnosisText: string,
-): string {
-  const all: CopyPrintRow[] = [...patientRows, ...doctorRows];
-  const pick = (re: RegExp): string => {
-    for (const [l, v] of all) if (re.test(l)) return v;
-    return '';
-  };
-  const row = (label: string, value: string): string =>
-    '<div class="row"><b>' +
-    copyEsc(label) +
-    '</b><span>:</span><span>' +
-    copyEsc(value || '-') +
-    '</span></div>';
-
-  const left = [
-    row('No. Resep', pick(/^no\.?\s*resep$/i)),
-    row('Tanggal', pick(/^tanggal$/i)),
-    row('No. RM', pick(/^no\.?\s*rm$/i)),
-    row('No. SEP', pick(/^no\.?\s*sep$/i)),
-    row('No. Kartu', pick(/^no\.?\s*kartu$/i)),
-    row('Penjamin', pick(/^penjamin$/i)),
-    row('Ruangan', pick(/^ruangan$/i)),
-  ].join('');
-
-  const right = [
-    row('Pasien', pick(/^pasien$/i)),
-    row('Tgl. Lahir', pick(/^tgl\.?\s*lahir$/i)),
-    row('Alergi & BB', pick(/^alergi/i)),
-    row('Alamat', pick(/^alamat$/i)),
-    row('Dokter', pick(/^dokter$/i)),
-    row('SIP', pick(/^sip$/i)),
-    row('Diagnosa', diagnosisText),
-  ].join('');
-
-  return '<div class="pasien"><div>' + left + '</div><div>' + right + '</div></div>';
-}
-
 /**
  * Salinan resep: kerangka cetak halaman telaah A4 — kop, judul bergaris
  * bawah, data pasien 2 kolom, daftar resep + tanda tangan dokter di kiri,
@@ -1813,7 +1818,7 @@ function buildSalinanTelaahHtml(data: CopyPrintData): string {
     '<div class="judul">' +
     copyEsc(data.title) +
     '</div>' +
-    buildNativeMetaHtml(data.patientRows, data.doctorRows, data.diagnosisText) +
+    buildCopyMetaGridHtml(data.patientRows, data.doctorRows, data.diagnosisText) +
     '<div class="main">' +
     '<div>' +
     '<div class="rx-judul">Daftar Resep</div>' +
@@ -1838,25 +1843,8 @@ function buildSalinanTelaahHtml(data: CopyPrintData): string {
 
 function buildCopyPrintHtml(data: CopyPrintData): string {
   if (data.minimal === true) return buildSalinanTelaahHtml(data);
-  const patientMetaHtml =
-    '<section class="tm-card tm-card--small tm-card--left">' +
-    '<div class="tm-col">' +
-    data.patientRows.map(([l, v, rc]) => copyMetaLine(l, v, '', rc)).join('') +
-    '<div class="tm-row long">' +
-    '<span class="tm-label">Diagnosa:</span>' +
-    '<span class="tm-val long-val">' +
-    (data.diagnosisText ? copyEsc(data.diagnosisText) : '-') +
-    '</span>' +
-    '</div>' +
-    '</div>' +
-    '</section>';
-
-  const doctorMetaHtml =
-    '<section class="tm-card tm-card--right">' +
-    '<div class="tm-col">' +
-    data.doctorRows.map(([l, v]) => copyMetaLine(l, v)).join('') +
-    '</div>' +
-    '</section>';
+  const patientMetaHtml = buildCopyPatientCard(data.patientRows, data.diagnosisText);
+  const doctorMetaHtml = buildCopyDoctorCard(data.doctorRows);
 
   const adminHtml =
     '<table class="t-admin">' +
@@ -2334,7 +2322,7 @@ function runSalinanHeaderOnly(resepId: string, gen: number): void {
     const parsed = parseCopyPage(host);
     const { patientRows, doctorRows, diagnosisText } = copyBuildRows(parsed.metaMap, '', [], []);
     const metaHost = document.createElement('div');
-    metaHost.innerHTML = buildNativeMetaHtml(patientRows, doctorRows, diagnosisText);
+    metaHost.innerHTML = buildCopyMetaGridHtml(patientRows, doctorRows, diagnosisText);
     const metaBlock = Array.from(host.querySelectorAll('.head-nota')).find(
       (el) => !/\bR\/\d/.test(el.textContent || ''),
     );

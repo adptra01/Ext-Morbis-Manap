@@ -541,16 +541,16 @@ describe('farmasiMarks DOM — Copy Resep', () => {
     expect(document.querySelector('.t-antrian')).not.toBeNull();
     expect(host?.getAttribute('ext-salinan-proc')).toBe('1');
     // Rebuild kerangka telaah: daftar resep + kotak kanan, tanpa tabel kosong copy.
-    expect(document.querySelectorAll('.tm-card')).toHaveLength(0);
+    expect(document.querySelectorAll('.t-check')).toHaveLength(0);
     expect(document.querySelector('.rx')).not.toBeNull();
     expect(document.querySelector('.rx-judul')?.textContent).toBe('Daftar Resep');
     expect(document.querySelector('.t-admin')).toBeNull();
     expect(document.querySelector('.t-check')).toBeNull();
     expect(document.querySelector('.main')).not.toBeNull();
     expect(document.querySelector('.t-right')).toBeNull();
-    // Bio data pasien | dokter: 1 container, 2 kolom kiri-kanan.
-    expect(document.querySelectorAll('.pasien > div')).toHaveLength(2);
-    expect(document.querySelectorAll('.pasien .row').length).toBeGreaterThan(4);
+    // Bio data pasien | dokter: 1 container, 2 kartu kiri-kanan (pola copy).
+    expect(document.querySelectorAll('.tm-meta-grid > .tm-card')).toHaveLength(2);
+    expect(document.querySelectorAll('.tm-meta-grid .tm-row').length).toBeGreaterThan(4);
     // Judul native diganti judul global (posisi: di bawah mark).
     expect(document.querySelector('center')).toBeNull();
     expect(document.querySelector('.judul')?.textContent).toBe('Salinan Resep');
@@ -624,7 +624,7 @@ describe('farmasiMarks DOM — Copy Resep', () => {
     );
     expect(document.querySelector('center')).toBeNull();
     expect(document.querySelector('.t-title')?.textContent).toBe('Salinan Resep');
-    expect(document.querySelector('.pasien')?.textContent).toContain('PASIEN UJI');
+    expect(document.querySelector('.tm-meta-grid')?.textContent).toContain('PASIEN UJI');
     expect(document.querySelector('.t-meds')).toBeNull();
   });
 
@@ -765,7 +765,7 @@ describe('farmasiMarks DOM — Copy Resep', () => {
     );
     // Rebuild penuh dengan kerangka telaah.
     expect(document.querySelector('.rx')).not.toBeNull();
-    expect(document.querySelector('.pasien')?.textContent).toContain('PASIEN UJI');
+    expect(document.querySelector('.tm-meta-grid')?.textContent).toContain('PASIEN UJI');
     expect(document.querySelector('.page')?.getAttribute('ext-salinan-proc')).toBe('1');
     expect(document.querySelector('.judul')?.textContent).toBe('Salinan Resep');
   });
