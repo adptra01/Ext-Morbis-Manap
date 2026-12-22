@@ -2089,6 +2089,7 @@ var __morbis_feature = (() => {
           "body{background:#e6e6e6}",
           '.halaman,.page{box-sizing:border-box;width:100%;max-width:210mm;min-height:297mm;margin:12px auto!important;padding:8mm!important;background:#fff;box-shadow:0 1px 6px rgba(0,0,0,.25);font-family:"Times New Roman",Times,serif;font-size:9pt;line-height:1.25;color:#000}',
           ".halaman *,.page *{box-sizing:border-box}",
+          ".halaman [hidden],.page [hidden]{display:none!important}",
           ".halaman .judul,.page .judul{text-align:center;font-weight:bold;font-size:11.5pt;margin:2.5mm 0 2mm;text-decoration:underline;text-transform:uppercase}",
           /* Biodata pasien|dokter: pola kartu copy resep, ukuran native. */
           ".halaman .tm-meta-grid,.page .tm-meta-grid{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:6mm;align-items:start}",
@@ -2102,6 +2103,7 @@ var __morbis_feature = (() => {
           ".halaman .tm-row.long,.page .tm-row.long{display:grid}",
           ".halaman .tm-row.long .tm-label,.page .tm-row.long .tm-label{display:block}",
           ".halaman .main,.page .main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,76mm);column-gap:4mm;align-items:start;width:100%}",
+          ".halaman .main.main--single,.page .main.main--single{grid-template-columns:minmax(0,1fr)}",
           ".halaman .main>div,.page .main>div{min-width:0}",
           ".halaman .rx-judul,.page .rx-judul{font-weight:bold;border-bottom:1px solid #000;padding-bottom:1mm;margin-bottom:1.5mm}",
           ".halaman .rx,.page .rx{display:flex;gap:2mm;padding:1.6mm 0;border-bottom:.5px dotted #999}",
@@ -2187,10 +2189,23 @@ var __morbis_feature = (() => {
     const dokter = '<div class="dokter"><div class="nm"><div>Dokter Penulis Resep</div><div class="ttd-space"></div><div class="dokter-nama">' + copyEsc(docName || "-") + "</div>" + (sip ? '<div class="dokter-sip">SIP: ' + copyEsc(sip) + "</div>" : "") + "</div></div>";
     const paraf = '<div class="paraf"><div class="k"><div>Diserahkan oleh</div><div class="paraf-space"></div><div>Nama Petugas</div></div><div class="k"><div>Diterima oleh</div><div class="paraf-space"></div><div>Nama Penerima</div></div></div>';
     const cell = (v) => v ? copyEsc(v) : "&nbsp;";
-    const pelayanan = '<table class="kotak fixed"><thead><tr><th colspan="2" class="judul-kotak">PELAYANAN</th></tr></thead><tbody><tr><td>Tanggal Pelayanan</td><td class="wrap-any">' + cell(pick(/^tanggal/i)) + '</td></tr><tr><td>No. Resep</td><td class="wrap-any">' + cell(pick(/^no\.?\s*resep$/i)) + '</td></tr><tr><td>Paraf Apoteker</td><td class="wrap-any">&nbsp;</td></tr></tbody></table>';
-    const harga = '<table class="kotak fixed"><thead><tr><th colspan="3" class="judul-kotak">HARGA</th></tr></thead><tbody><tr><td>Total</td><td colspan="2" class="wrap-any">&nbsp;</td></tr></tbody></table>';
-    const keterangan = '<table class="kotak fixed"><thead><tr><th colspan="2" class="judul-kotak">KETERANGAN</th></tr></thead><tbody><tr class="ruang"><td colspan="2">&nbsp;</td></tr><tr class="ruang"><td colspan="2">&nbsp;</td></tr><tr class="ruang"><td colspan="2">&nbsp;</td></tr></tbody></table>';
-    return buildResepPrintHeader(data.header) + data.farmasiMarkHtml + '<div class="judul">' + copyEsc(data.title) + "</div>" + buildCopyMetaGridHtml(data.patientRows, data.doctorRows, data.diagnosisText) + '<div class="main"><div><div class="rx-judul">Daftar Resep</div>' + rxHtml + catatan + '<div class="bawah-kiri">' + hts + dokter + paraf + "</div></div><div>" + pelayanan + harga + keterangan + "</div></div>" + (data.footerText.trim() ? '<div class="t-footer">' + copyEsc(data.footerText) + "</div>" : "") + '<div class="toolbar no-print"><button type="button" onclick="window.print()">Cetak</button></div>';
+    const getMeta = (re) => {
+      for (const [k, v] of data.metaMap ?? []) if (re.test(k) && v) return v;
+      return "";
+    };
+    const hid = (shown) => shown ? "" : " hidden";
+    const real = (v) => v && v !== "-" ? v : "";
+    const tglPelayanan = real(pick(/^tanggal/i));
+    const noResepPelayanan = real(pick(/^no\.?\s*resep$/i));
+    const parafApoteker = getMeta(/paraf\s*apoteker/i);
+    const pelayananShown = Boolean(tglPelayanan || noResepPelayanan || parafApoteker);
+    const hargaTotal = getMeta(/^(total|harga)/i);
+    const keteranganText = getMeta(/^keterangan/i);
+    const rightShown = pelayananShown || Boolean(hargaTotal || keteranganText);
+    const pelayanan = '<table class="kotak fixed"' + hid(pelayananShown) + '><thead><tr><th colspan="2" class="judul-kotak">PELAYANAN</th></tr></thead><tbody><tr><td>Tanggal Pelayanan</td><td class="wrap-any">' + cell(tglPelayanan) + '</td></tr><tr><td>No. Resep</td><td class="wrap-any">' + cell(noResepPelayanan) + '</td></tr><tr><td>Paraf Apoteker</td><td class="wrap-any">' + cell(parafApoteker) + "</td></tr></tbody></table>";
+    const harga = '<table class="kotak fixed"' + hid(Boolean(hargaTotal)) + '><thead><tr><th colspan="3" class="judul-kotak">HARGA</th></tr></thead><tbody><tr><td>Total</td><td colspan="2" class="wrap-any">' + cell(hargaTotal) + "</td></tr></tbody></table>";
+    const keterangan = '<table class="kotak fixed"' + hid(Boolean(keteranganText)) + '><thead><tr><th colspan="2" class="judul-kotak">KETERANGAN</th></tr></thead><tbody><tr class="ruang"><td colspan="2">' + (keteranganText ? copyEsc(keteranganText) : "&nbsp;") + '</td></tr><tr class="ruang"><td colspan="2">&nbsp;</td></tr><tr class="ruang"><td colspan="2">&nbsp;</td></tr></tbody></table>';
+    return buildResepPrintHeader(data.header) + data.farmasiMarkHtml + '<div class="judul">' + copyEsc(data.title) + "</div>" + buildCopyMetaGridHtml(data.patientRows, data.doctorRows, data.diagnosisText) + '<div class="main' + (rightShown ? "" : " main--single") + '"><div><div class="rx-judul">Daftar Resep</div>' + rxHtml + catatan + '<div class="bawah-kiri">' + hts + dokter + paraf + "</div></div><div>" + pelayanan + harga + keterangan + "</div></div>" + (data.footerText.trim() ? '<div class="t-footer">' + copyEsc(data.footerText) + "</div>" : "") + '<div class="toolbar no-print"><button type="button" onclick="window.print()">Cetak</button></div>';
   }
   function buildCopyPrintHtml(data) {
     if (data.minimal === true) return buildSalinanTelaahHtml(data);
@@ -2202,7 +2217,7 @@ var __morbis_feature = (() => {
     const rightHtml = doctorMetaHtml + (data.telaahResep.length ? copyCheckTable("Telaah Resep", data.telaahResep) : "") + (data.telaahObat.length ? copyCheckTable("Telaah Obat", data.telaahObat) : "") + bawahHtml;
     return buildResepPrintHeader(data.header) + data.farmasiMarkHtml + '<div class="t-title">' + copyEsc(data.title) + '</div><main class="t-main"><section class="t-left">' + patientMetaHtml + '<div class="t-meds">' + buildResepMedListHtml(data.meds) + "</div>" + (data.catatan.trim() !== "" ? '<div class="t-catatan"><div class="t-catatan-title">Catatan</div><div class="t-catatan-body">' + copyEsc(data.catatan).split("\n").map((l) => l.trim()).filter(Boolean).join("<br/>") + "</div></div>" : "") + adminHtml + lampiranHtml + '</section><section class="t-right">' + rightHtml + '</section></main><footer class="t-footer">' + copyEsc(data.footerText) + '</footer><div class="t-print no-print"><button type="button" class="t-btn" onclick="window.print()">Cetak</button></div>';
   }
-  function parseCopyPage(host) {
+  function parseCopyPage(host, dedupe = true) {
     const metaMap = /* @__PURE__ */ new Map();
     host.querySelectorAll("table").forEach((t) => {
       t.querySelectorAll("tr").forEach((tr) => {
@@ -2249,6 +2264,7 @@ var __morbis_feature = (() => {
       }
     });
     flush();
+    if (!dedupe) return { metaMap, meds };
     const seen = /* @__PURE__ */ new Set();
     const deduped = meds.filter((m) => {
       const key2 = JSON.stringify([m.no, m.name, m.jml, m.aturan]);
@@ -2392,7 +2408,8 @@ var __morbis_feature = (() => {
       telaahResep,
       telaahObat,
       footerText,
-      farmasiMarkHtml
+      farmasiMarkHtml,
+      metaMap: parsed.metaMap
     });
     attachResepQueueNumber(host, resepId);
     copySettleDensity(host);
@@ -2446,7 +2463,7 @@ var __morbis_feature = (() => {
     host.setAttribute("ext-salinan-proc", "1");
     let parsed;
     try {
-      parsed = parseCopyPage(host);
+      parsed = parseCopyPage(host, false);
     } catch {
       parsed = null;
     }
@@ -2488,7 +2505,7 @@ var __morbis_feature = (() => {
     headerEl.after(titleEl);
     installSalinanTelaahStyle();
     try {
-      const parsed = parseCopyPage(host);
+      const parsed = parseCopyPage(host, false);
       const { patientRows, doctorRows, diagnosisText } = copyBuildRows(parsed.metaMap, "", [], []);
       const metaHost = document.createElement("div");
       metaHost.innerHTML = buildCopyMetaGridHtml(patientRows, doctorRows, diagnosisText);

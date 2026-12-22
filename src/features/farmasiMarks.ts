@@ -1536,6 +1536,7 @@ function installSalinanTelaahStyle(): void {
         'body{background:#e6e6e6}',
         '.halaman,.page{box-sizing:border-box;width:100%;max-width:210mm;min-height:297mm;margin:12px auto!important;padding:8mm!important;background:#fff;box-shadow:0 1px 6px rgba(0,0,0,.25);font-family:"Times New Roman",Times,serif;font-size:9pt;line-height:1.25;color:#000}',
         '.halaman *,.page *{box-sizing:border-box}',
+        '.halaman [hidden],.page [hidden]{display:none!important}',
         '.halaman .judul,.page .judul{text-align:center;font-weight:bold;font-size:11.5pt;margin:2.5mm 0 2mm;text-decoration:underline;text-transform:uppercase}',
         /* Biodata pasien|dokter: pola kartu copy resep, ukuran native. */
         '.halaman .tm-meta-grid,.page .tm-meta-grid{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:6mm;align-items:start}',
@@ -1549,6 +1550,7 @@ function installSalinanTelaahStyle(): void {
         '.halaman .tm-row.long,.page .tm-row.long{display:grid}',
         '.halaman .tm-row.long .tm-label,.page .tm-row.long .tm-label{display:block}',
         '.halaman .main,.page .main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,76mm);column-gap:4mm;align-items:start;width:100%}',
+        '.halaman .main.main--single,.page .main.main--single{grid-template-columns:minmax(0,1fr)}',
         '.halaman .main>div,.page .main>div{min-width:0}',
         '.halaman .rx-judul,.page .rx-judul{font-weight:bold;border-bottom:1px solid #000;padding-bottom:1mm;margin-bottom:1.5mm}',
         '.halaman .rx,.page .rx{display:flex;gap:2mm;padding:1.6mm 0;border-bottom:.5px dotted #999}',
@@ -1608,6 +1610,8 @@ interface CopyPrintData {
   telaahObat: string[][];
   footerText: string;
   farmasiMarkHtml: string;
+  /** Metadata mentah halaman (label → nilai) untuk kotak salinan. */
+  metaMap?: Map<string, string>;
 }
 
 const copyMetaLine = (label: string, value: string, vClass = '', rowClass = ''): string =>
@@ -1789,25 +1793,52 @@ function buildSalinanTelaahHtml(data: CopyPrintData): string {
     '</div>';
 
   const cell = (v: string): string => (v ? copyEsc(v) : '&nbsp;');
+  const getMeta = (re: RegExp): string => {
+    for (const [k, v] of data.metaMap ?? []) if (re.test(k) && v) return v;
+    return '';
+  };
+  // Tanpa data → tabel tetap ada di DOM tetapi hidden (tanpa kotak kosong).
+  const hid = (shown: boolean): string => (shown ? '' : ' hidden');
+  const real = (v: string): string => (v && v !== '-' ? v : '');
+  const tglPelayanan = real(pick(/^tanggal/i));
+  const noResepPelayanan = real(pick(/^no\.?\s*resep$/i));
+  const parafApoteker = getMeta(/paraf\s*apoteker/i);
+  const pelayananShown = Boolean(tglPelayanan || noResepPelayanan || parafApoteker);
+  const hargaTotal = getMeta(/^(total|harga)/i);
+  const keteranganText = getMeta(/^keterangan/i);
+  const rightShown = pelayananShown || Boolean(hargaTotal || keteranganText);
+
   const pelayanan =
-    '<table class="kotak fixed"><thead><tr><th colspan="2" class="judul-kotak">PELAYANAN</th></tr></thead><tbody>' +
+    '<table class="kotak fixed"' +
+    hid(pelayananShown) +
+    '><thead><tr><th colspan="2" class="judul-kotak">PELAYANAN</th></tr></thead><tbody>' +
     '<tr><td>Tanggal Pelayanan</td><td class="wrap-any">' +
-    cell(pick(/^tanggal/i)) +
+    cell(tglPelayanan) +
     '</td></tr>' +
     '<tr><td>No. Resep</td><td class="wrap-any">' +
-    cell(pick(/^no\.?\s*resep$/i)) +
+    cell(noResepPelayanan) +
     '</td></tr>' +
-    '<tr><td>Paraf Apoteker</td><td class="wrap-any">&nbsp;</td></tr>' +
+    '<tr><td>Paraf Apoteker</td><td class="wrap-any">' +
+    cell(parafApoteker) +
+    '</td></tr>' +
     '</tbody></table>';
 
   const harga =
-    '<table class="kotak fixed"><thead><tr><th colspan="3" class="judul-kotak">HARGA</th></tr></thead><tbody>' +
-    '<tr><td>Total</td><td colspan="2" class="wrap-any">&nbsp;</td></tr>' +
+    '<table class="kotak fixed"' +
+    hid(Boolean(hargaTotal)) +
+    '><thead><tr><th colspan="3" class="judul-kotak">HARGA</th></tr></thead><tbody>' +
+    '<tr><td>Total</td><td colspan="2" class="wrap-any">' +
+    cell(hargaTotal) +
+    '</td></tr>' +
     '</tbody></table>';
 
   const keterangan =
-    '<table class="kotak fixed"><thead><tr><th colspan="2" class="judul-kotak">KETERANGAN</th></tr></thead><tbody>' +
-    '<tr class="ruang"><td colspan="2">&nbsp;</td></tr>' +
+    '<table class="kotak fixed"' +
+    hid(Boolean(keteranganText)) +
+    '><thead><tr><th colspan="2" class="judul-kotak">KETERANGAN</th></tr></thead><tbody>' +
+    '<tr class="ruang"><td colspan="2">' +
+    (keteranganText ? copyEsc(keteranganText) : '&nbsp;') +
+    '</td></tr>' +
     '<tr class="ruang"><td colspan="2">&nbsp;</td></tr>' +
     '<tr class="ruang"><td colspan="2">&nbsp;</td></tr>' +
     '</tbody></table>';
@@ -1819,7 +1850,9 @@ function buildSalinanTelaahHtml(data: CopyPrintData): string {
     copyEsc(data.title) +
     '</div>' +
     buildCopyMetaGridHtml(data.patientRows, data.doctorRows, data.diagnosisText) +
-    '<div class="main">' +
+    '<div class="main' +
+    (rightShown ? '' : ' main--single') +
+    '">' +
     '<div>' +
     '<div class="rx-judul">Daftar Resep</div>' +
     rxHtml +
@@ -1928,7 +1961,7 @@ interface CopyParsedPage {
   meds: ResepPrintMed[];
 }
 
-function parseCopyPage(host: Element): CopyParsedPage {
+function parseCopyPage(host: Element, dedupe = true): CopyParsedPage {
   const metaMap = new Map<string, string>();
   host.querySelectorAll('table').forEach((t) => {
     t.querySelectorAll('tr').forEach((tr) => {
@@ -1980,9 +2013,10 @@ function parseCopyPage(host: Element): CopyParsedPage {
   });
   flush();
 
-  // Dedupe berbasis key (bukan hanya item sebelumnya): server copy native
-  // mencetak item yang sama berulang, kadang tidak berurutan. Urutan pertama
-  // dipertahankan.
+  // Copy: dedupe berbasis key (bukan hanya item sebelumnya) karena server
+  // copy native mencetak item yang sama berulang, kadang tidak berurutan;
+  // urutan pertama dipertahankan. Salinan memakai data obat asli apa adanya.
+  if (!dedupe) return { metaMap, meds };
   const seen = new Set<string>();
   const deduped = meds.filter((m) => {
     const key = JSON.stringify([m.no, m.name, m.jml, m.aturan]);
@@ -2177,6 +2211,7 @@ async function runCopyPrintRebuild(
     telaahObat,
     footerText,
     farmasiMarkHtml,
+    metaMap: parsed.metaMap,
   });
 
   attachResepQueueNumber(host, resepId);
@@ -2258,7 +2293,8 @@ function runSalinanPrint(): void {
   // kalau tidak, minimal header + metadata global di atas body native.
   let parsed: CopyParsedPage | null;
   try {
-    parsed = parseCopyPage(host);
+    // Salinan: daftar obat asli halaman (urutan & kemunculan dipertahankan).
+    parsed = parseCopyPage(host, false);
   } catch {
     parsed = null;
   }
@@ -2319,7 +2355,7 @@ function runSalinanHeaderOnly(resepId: string, gen: number): void {
   // Daftar obat native tetap dipertahankan.
   installSalinanTelaahStyle();
   try {
-    const parsed = parseCopyPage(host);
+    const parsed = parseCopyPage(host, false);
     const { patientRows, doctorRows, diagnosisText } = copyBuildRows(parsed.metaMap, '', [], []);
     const metaHost = document.createElement('div');
     metaHost.innerHTML = buildCopyMetaGridHtml(patientRows, doctorRows, diagnosisText);

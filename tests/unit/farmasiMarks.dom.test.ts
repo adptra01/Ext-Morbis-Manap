@@ -554,8 +554,10 @@ describe('farmasiMarks DOM — Copy Resep', () => {
     // Judul native diganti judul global (posisi: di bawah mark).
     expect(document.querySelector('center')).toBeNull();
     expect(document.querySelector('.judul')?.textContent).toBe('Salinan Resep');
-    // Kotak pelayanan/harga/keterangan + tanda tangan tetap ada.
+    // Kotak pelayanan tampil (ada No. Resep); harga/keterangan kosong = hidden.
     expect(document.querySelectorAll('table.kotak')).toHaveLength(3);
+    expect(document.querySelectorAll('table.kotak[hidden]')).toHaveLength(2);
+    expect(document.querySelector('.main')?.classList.contains('main--single')).toBe(false);
     expect(document.querySelector('.dokter-nama')?.textContent).toContain('dr. Uji');
     // Nilai info pasien & dokter + obat tetap ada setelah rebuild.
     const native = host?.textContent ?? '';
@@ -568,6 +570,37 @@ describe('farmasiMarks DOM — Copy Resep', () => {
     expect(css).toContain('@page{size:A4 portrait;margin:8mm}');
     expect(css).toContain('font-size:9pt');
     expect(css).toContain('Times New Roman');
+  });
+
+  it('salinan resep: data obat asli dipertahankan (tanpa dedupe) & kotak kosong hidden', async () => {
+    document.body.innerHTML =
+      '<div class="halaman">' +
+      '<div class="head-nota"><table>' +
+      '<tr><td>Nama Pasien</td><td>: PASIEN UJI</td></tr>' +
+      '</table></div>' +
+      '<div class="head-nota"><table>' +
+      '<tr><td>R/1</td><td>Obat A</td><td>5</td><td></td></tr>' +
+      '<tr><td>R/1</td><td>Obat A</td><td>5</td><td></td></tr>' +
+      '<tr><td>R/2</td><td>Obat B</td><td>3</td><td></td></tr>' +
+      '</table></div>' +
+      '</div>';
+    vi.stubGlobal('fetch', async () => ({ ok: false, status: 404, json: async () => ({}) }));
+    setUrl('http://localhost/inventory/print/cetak-resep?id_resep=244889');
+    vi.resetModules();
+    await import('../../src/features/farmasiMarks.js');
+
+    await vi.waitFor(
+      () => {
+        expect(document.querySelector('.halaman .t-head')).not.toBeNull();
+      },
+      { timeout: 3000, interval: 50 },
+    );
+    // Dua kemunculan R/1 yang sama tetap dicetak (data asli salinan).
+    const rx = Array.from(document.querySelectorAll('.rx .no')).map((el) => el.textContent);
+    expect(rx).toEqual(['R/1', 'R/1', 'R/2']);
+    // Tanpa No. Resep/tanggal → semua kotak hidden dan kolom kanan tidak memakan lebar.
+    expect(document.querySelectorAll('table.kotak[hidden]')).toHaveLength(3);
+    expect(document.querySelector('.main')?.classList.contains('main--single')).toBe(true);
   });
 
   it('salinan resep: mark farmasi tampil di ATAS judul lembar', async () => {

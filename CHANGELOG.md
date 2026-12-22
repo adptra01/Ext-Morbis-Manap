@@ -11,7 +11,7 @@
 
 ### ✨ feat
 
-- **resep** — header & biodata salinan mengikuti pola ekstensi (`c721e38`)
+- **resep** — header & biodata salinan mengikuti pola ekstensi (`54f9d0f`)
 - **resep** — redesign cetak salinan mengikuti kerangka telaah A4 (`cb0bf8f`)
 - **resep** — salinan pakai UI copy dengan metrik native A4 (`3f782f4`)
 - **resepPrint** — perbesar ukuran teks/label salinan resep (`2b06c7f`)
@@ -2710,4 +2710,4 @@
 
 - first commit (`a943d05`)
 
-<!-- changelog-upto: c721e38a4f364c0b83e5da5fc5274945a7b51f87 -->
+<!-- changelog-upto: 54f9d0faf830bcdc6e30761b30e1132558e88e89 -->
