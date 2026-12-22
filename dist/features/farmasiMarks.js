@@ -2226,71 +2226,35 @@ var __morbis_feature = (() => {
       );
       if (!resp.ok) return null;
       const doc = new DOMParser().parseFromString(await resp.text(), "text/html");
-      const rows = [];
-      doc.querySelectorAll(".pasien .row").forEach((row) => {
-        const label = resepPrintTxt(row.querySelector("b")).replace(/:$/, "");
-        const spans = row.querySelectorAll("span");
-        const value = spans.length ? resepPrintTxt(spans[spans.length - 1]) : "";
-        if (label) rows.push([label, value === ":" ? "" : value, ""]);
+      const left = [];
+      const right = [];
+      doc.querySelectorAll(".pasien > div").forEach((col, idx) => {
+        const target = idx === 0 ? left : right;
+        col.querySelectorAll(".row").forEach((row) => {
+          const label = resepPrintTxt(row.querySelector("b")).replace(/:$/, "");
+          const spans = row.querySelectorAll("span");
+          const value = spans.length ? resepPrintTxt(spans[spans.length - 1]) : "";
+          if (label) target.push([label, value === ":" ? "" : value, ""]);
+        });
       });
-      return rows.length ? rows : null;
+      if (!left.length && !right.length) return null;
+      return { left, right };
     } catch {
       return null;
     }
   }
-  var TELAAH_BIODATA_LEFT = [
-    "Tanggal Resep",
-    "No. RM",
-    "Unit Asal",
-    "Nama Pasien",
-    "Tanggal Lahir",
-    "Berat Badan"
-  ];
-  var TELAAH_BIODATA_RIGHT = [
-    "Nama Dokter",
-    "SIP",
-    "Penjamin",
-    "Diagnosa",
-    "Riwayat Alergi",
-    "Iter"
-  ];
-  var EXTRA_BIODATA_LEFT = ["No. SEP", "No. Kartu", "Alamat"];
-  var EXTRA_BIODATA_RIGHT = ["No Resep"];
-  function buildMergedMetaGridHtml(telaahRows, patientRows, doctorRows, diagnosisText) {
-    const tMap = /* @__PURE__ */ new Map();
-    for (const [l, v] of telaahRows) {
-      if (v && v !== "-" && !tMap.has(l)) tMap.set(l, v);
-    }
-    const ours = /* @__PURE__ */ new Map();
-    for (const [l, v] of [...patientRows, ...doctorRows]) {
-      if (v && v !== "-" && !ours.has(l)) ours.set(l, v);
-    }
-    if (diagnosisText) ours.set("Diagnosa", diagnosisText);
-    const alergiBB = ours.get("Alergi & BB") ?? "";
-    const alergiVal = alergiBB.split("/")[0].trim();
-    const bbVal = (alergiBB.match(/BB\s*([^/]+)$/i)?.[1] ?? "").trim();
-    const dokterVal = (ours.get("Dokter") ?? "").split(" / ")[0].trim();
-    const resolve = (label) => {
-      const fromTelaah = tMap.get(label);
-      if (fromTelaah) return fromTelaah;
-      if (label === "Tanggal Resep") return ours.get("Tanggal") ?? "";
-      if (label === "Unit Asal") return ours.get("Ruangan") ?? "";
-      if (label === "Nama Pasien") return ours.get("Pasien") ?? "";
-      if (label === "Tanggal Lahir") return ours.get("Tgl. Lahir") ?? "";
-      if (label === "Nama Dokter") return dokterVal;
-      if (label === "Berat Badan") return bbVal;
-      if (label === "Riwayat Alergi") return alergiVal;
-      return ours.get(label) ?? "";
-    };
-    const card = (labels, side) => '<section class="tm-card tm-card--' + side + '"><div class="tm-col">' + labels.map((label) => copyMetaLine(label, resolve(label))).join("") + "</div></section>";
-    return '<div class="tm-meta-grid">' + card([...TELAAH_BIODATA_LEFT, ...EXTRA_BIODATA_LEFT], "left") + card([...TELAAH_BIODATA_RIGHT, ...EXTRA_BIODATA_RIGHT], "right") + "</div>";
+  function buildTelaahMetaGridHtml(left, right) {
+    const card = (rows, side) => '<section class="tm-card tm-card--' + side + '"><div class="tm-col">' + rows.map(
+      ([label, value]) => '<div class="tm-row"><span class="tm-label">' + copyEsc(label) + ':</span><span class="tm-val">' + copyEsc(value) + "</span></div>"
+    ).join("") + "</div></section>";
+    return '<div class="tm-meta-grid">' + card(left, "left") + card(right, "right") + "</div>";
   }
-  function scheduleSalinanBiodataMerge(host, resepId, gen, patientRows, doctorRows, diagnosisText) {
-    void fetchTelaahBiodata(resepId).then((telaahRows) => {
-      if (!telaahRows || !started || gen !== runGen) return;
+  function scheduleSalinanBiodataSync(host, resepId, gen) {
+    void fetchTelaahBiodata(resepId).then((rows) => {
+      if (!rows || !started || gen !== runGen) return;
       const grid = host.querySelector(".tm-meta-grid");
       if (!grid || !grid.isConnected) return;
-      grid.outerHTML = buildMergedMetaGridHtml(telaahRows, patientRows, doctorRows, diagnosisText);
+      grid.outerHTML = buildTelaahMetaGridHtml(rows.left, rows.right);
     }).catch(() => void 0);
   }
   function parseCopyPage(host, dedupe = true) {
@@ -2488,9 +2452,7 @@ var __morbis_feature = (() => {
       metaMap: parsed.metaMap
     });
     attachResepQueueNumber(host, resepId);
-    if (salinan) {
-      scheduleSalinanBiodataMerge(host, resepId, gen, patientRows, doctorRows, diagnosisText);
-    }
+    if (salinan) scheduleSalinanBiodataSync(host, resepId, gen);
     copySettleDensity(host);
     if (salinan) {
       installSalinanTelaahStyle();
@@ -2593,7 +2555,7 @@ var __morbis_feature = (() => {
       );
       if (metaBlock && metaHost.children.length) {
         metaBlock.replaceWith(...Array.from(metaHost.children));
-        scheduleSalinanBiodataMerge(host, resepId, gen, patientRows, doctorRows, diagnosisText);
+        scheduleSalinanBiodataSync(host, resepId, gen);
       }
     } catch {
     }

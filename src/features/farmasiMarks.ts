@@ -1956,8 +1956,10 @@ function buildCopyPrintHtml(data: CopyPrintData): string {
   );
 }
 
-/** Biodata pasien/dokter dari halaman telaah (sumber utama biodata salinan). */
-async function fetchTelaahBiodata(resepId: string): Promise<CopyPrintRow[] | null> {
+/** Biodata pasien/dokter dari halaman telaah (sumber biodata salinan). */
+async function fetchTelaahBiodata(
+  resepId: string,
+): Promise<{ left: CopyPrintRow[]; right: CopyPrintRow[] } | null> {
   if (!resepId) return null;
   try {
     const resp = await fetch(
@@ -1966,109 +1968,52 @@ async function fetchTelaahBiodata(resepId: string): Promise<CopyPrintRow[] | nul
     );
     if (!resp.ok) return null;
     const doc = new DOMParser().parseFromString(await resp.text(), 'text/html');
-    const rows: CopyPrintRow[] = [];
-    doc.querySelectorAll('.pasien .row').forEach((row) => {
-      const label = resepPrintTxt(row.querySelector('b')).replace(/:$/, '');
-      const spans = row.querySelectorAll('span');
-      const value = spans.length ? resepPrintTxt(spans[spans.length - 1]) : '';
-      if (label) rows.push([label, value === ':' ? '' : value, '']);
+    const left: CopyPrintRow[] = [];
+    const right: CopyPrintRow[] = [];
+    doc.querySelectorAll('.pasien > div').forEach((col, idx) => {
+      const target = idx === 0 ? left : right;
+      col.querySelectorAll('.row').forEach((row) => {
+        const label = resepPrintTxt(row.querySelector('b')).replace(/:$/, '');
+        const spans = row.querySelectorAll('span');
+        const value = spans.length ? resepPrintTxt(spans[spans.length - 1]) : '';
+        if (label) target.push([label, value === ':' ? '' : value, '']);
+      });
     });
-    return rows.length ? rows : null;
+    if (!left.length && !right.length) return null;
+    return { left, right };
   } catch {
     return null;
   }
 }
 
-/** Urutan biodata halaman telaah (kiri | kanan). */
-const TELAAH_BIODATA_LEFT = [
-  'Tanggal Resep',
-  'No. RM',
-  'Unit Asal',
-  'Nama Pasien',
-  'Tanggal Lahir',
-  'Berat Badan',
-];
-const TELAAH_BIODATA_RIGHT = [
-  'Nama Dokter',
-  'SIP',
-  'Penjamin',
-  'Diagnosa',
-  'Riwayat Alergi',
-  'Iter',
-];
-
-/** Tambahan dari data kita untuk biodata yang tidak ada/kosong di telaah. */
-const EXTRA_BIODATA_LEFT = ['No. SEP', 'No. Kartu', 'Alamat'];
-const EXTRA_BIODATA_RIGHT = ['No Resep'];
-
-/**
- * Gabung biodata telaah (utama) dengan biodata kita (pelengkap): nilai telaah
- * yang ada dipakai apa adanya, yang kosong diisi dari hasil parsing salinan.
- */
-function buildMergedMetaGridHtml(
-  telaahRows: CopyPrintRow[],
-  patientRows: CopyPrintRow[],
-  doctorRows: CopyPrintRow[],
-  diagnosisText: string,
-): string {
-  const tMap = new Map<string, string>();
-  for (const [l, v] of telaahRows) {
-    if (v && v !== '-' && !tMap.has(l)) tMap.set(l, v);
-  }
-  const ours = new Map<string, string>();
-  for (const [l, v] of [...patientRows, ...doctorRows]) {
-    if (v && v !== '-' && !ours.has(l)) ours.set(l, v);
-  }
-  if (diagnosisText) ours.set('Diagnosa', diagnosisText);
-
-  const alergiBB = ours.get('Alergi & BB') ?? '';
-  const alergiVal = alergiBB.split('/')[0].trim();
-  const bbVal = (alergiBB.match(/BB\s*([^/]+)$/i)?.[1] ?? '').trim();
-  const dokterVal = (ours.get('Dokter') ?? '').split(' / ')[0].trim();
-
-  const resolve = (label: string): string => {
-    const fromTelaah = tMap.get(label);
-    if (fromTelaah) return fromTelaah;
-    if (label === 'Tanggal Resep') return ours.get('Tanggal') ?? '';
-    if (label === 'Unit Asal') return ours.get('Ruangan') ?? '';
-    if (label === 'Nama Pasien') return ours.get('Pasien') ?? '';
-    if (label === 'Tanggal Lahir') return ours.get('Tgl. Lahir') ?? '';
-    if (label === 'Nama Dokter') return dokterVal;
-    if (label === 'Berat Badan') return bbVal;
-    if (label === 'Riwayat Alergi') return alergiVal;
-    return ours.get(label) ?? '';
-  };
-
-  const card = (labels: string[], side: 'left' | 'right'): string =>
+/** Grid biodata persis dari halaman telaah (2 kolom seperti aslinya). */
+function buildTelaahMetaGridHtml(left: CopyPrintRow[], right: CopyPrintRow[]): string {
+  const card = (rows: CopyPrintRow[], side: 'left' | 'right'): string =>
     '<section class="tm-card tm-card--' +
     side +
     '"><div class="tm-col">' +
-    labels.map((label) => copyMetaLine(label, resolve(label))).join('') +
+    rows
+      .map(
+        ([label, value]) =>
+          '<div class="tm-row"><span class="tm-label">' +
+          copyEsc(label) +
+          ':</span><span class="tm-val">' +
+          copyEsc(value) +
+          '</span></div>',
+      )
+      .join('') +
     '</div></section>';
-
-  return (
-    '<div class="tm-meta-grid">' +
-    card([...TELAAH_BIODATA_LEFT, ...EXTRA_BIODATA_LEFT], 'left') +
-    card([...TELAAH_BIODATA_RIGHT, ...EXTRA_BIODATA_RIGHT], 'right') +
-    '</div>'
-  );
+  return '<div class="tm-meta-grid">' + card(left, 'left') + card(right, 'right') + '</div>';
 }
 
 /** Ambil biodata telaah tanpa menahan render; grid awal diganti bila berhasil. */
-function scheduleSalinanBiodataMerge(
-  host: Element,
-  resepId: string,
-  gen: number,
-  patientRows: CopyPrintRow[],
-  doctorRows: CopyPrintRow[],
-  diagnosisText: string,
-): void {
+function scheduleSalinanBiodataSync(host: Element, resepId: string, gen: number): void {
   void fetchTelaahBiodata(resepId)
-    .then((telaahRows) => {
-      if (!telaahRows || !started || gen !== runGen) return;
+    .then((rows) => {
+      if (!rows || !started || gen !== runGen) return;
       const grid = host.querySelector('.tm-meta-grid');
       if (!grid || !grid.isConnected) return;
-      grid.outerHTML = buildMergedMetaGridHtml(telaahRows, patientRows, doctorRows, diagnosisText);
+      grid.outerHTML = buildTelaahMetaGridHtml(rows.left, rows.right);
     })
     .catch(() => undefined);
 }
@@ -2332,9 +2277,7 @@ async function runCopyPrintRebuild(
   });
 
   attachResepQueueNumber(host, resepId);
-  if (salinan) {
-    scheduleSalinanBiodataMerge(host, resepId, gen, patientRows, doctorRows, diagnosisText);
-  }
+  if (salinan) scheduleSalinanBiodataSync(host, resepId, gen);
   copySettleDensity(host);
   // Body dulu, format global TERAKHIR: `.halaman *{font-size:11px!important}`
   // di body tidak boleh menimpa `.t-antrian{font-size:36px!important}` header
@@ -2484,7 +2427,7 @@ function runSalinanHeaderOnly(resepId: string, gen: number): void {
     );
     if (metaBlock && metaHost.children.length) {
       metaBlock.replaceWith(...Array.from(metaHost.children));
-      scheduleSalinanBiodataMerge(host, resepId, gen, patientRows, doctorRows, diagnosisText);
+      scheduleSalinanBiodataSync(host, resepId, gen);
     }
   } catch {
     /* struktur tak dikenali — biarkan metadata native */

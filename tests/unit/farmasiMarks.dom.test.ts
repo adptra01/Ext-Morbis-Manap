@@ -603,7 +603,7 @@ describe('farmasiMarks DOM — Copy Resep', () => {
     expect(document.querySelector('.main')?.classList.contains('main--single')).toBe(true);
   });
 
-  it('salinan resep: biodata diambil dari telaah lalu dilengkapi data kita', async () => {
+  it('salinan resep: seluruh biodata diambil dari telaah', async () => {
     document.body.innerHTML =
       '<div class="halaman">' +
       '<div class="head-nota"><table>' +
@@ -646,7 +646,7 @@ describe('farmasiMarks DOM — Copy Resep', () => {
     vi.resetModules();
     await import('../../src/features/farmasiMarks.js');
 
-    // Grid awal = biodata kita, lalu diganti hasil gabungan telaah + kita.
+    // Grid awal = biodata kita, lalu diganti seluruhnya dengan biodata telaah.
     await vi.waitFor(
       () => {
         expect(document.querySelector('.tm-meta-grid')?.textContent).toContain('PASIEN TELAAH');
@@ -654,18 +654,18 @@ describe('farmasiMarks DOM — Copy Resep', () => {
       { timeout: 3000, interval: 50 },
     );
     const text = document.querySelector('.tm-meta-grid')?.textContent ?? '';
-    // Nilai telaah menang.
     expect(text).toContain('dr. Telaah');
     expect(text).toContain('POLI ANAK');
     expect(text).toContain('70 Kg');
-    // Field yang tidak ada di telaah dilengkapi dari data kita.
-    expect(text).toContain('No. SEP');
-    expect(text).toContain('0082R0031');
-    expect(text).toContain('No. Kartu');
-    expect(text).toContain('Alamat');
-    expect(text).toContain('Jl. Uji 1');
-    expect(text).toContain('No Resep');
-    expect(text).toContain('R2612-0096');
+    expect(text).toContain('22/12/2026');
+    // Semua dari telaah: field pelengkap milik kita tidak ditambahkan.
+    expect(text).not.toContain('No. SEP');
+    expect(text).not.toContain('0082R0031');
+    expect(text).not.toContain('No. Kartu');
+    expect(text).not.toContain('Alamat');
+    expect(text).not.toContain('No Resep');
+    // Dua kolom: kiri pasien, kanan dokter.
+    expect(document.querySelectorAll('.tm-meta-grid > .tm-card')).toHaveLength(2);
   });
 
   it('salinan resep: mark farmasi tampil di ATAS judul lembar', async () => {
