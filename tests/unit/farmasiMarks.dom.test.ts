@@ -540,28 +540,31 @@ describe('farmasiMarks DOM — Copy Resep', () => {
     expect(host?.firstElementChild?.classList.contains('t-head')).toBe(true);
     expect(document.querySelector('.t-antrian')).not.toBeNull();
     expect(host?.getAttribute('ext-salinan-proc')).toBe('1');
-    // Rebuild format global; kotak tabel kosong (admin/telaah/bawah) tidak ikut.
+    // Rebuild kerangka telaah: daftar resep + kotak kanan, tanpa tabel kosong copy.
     expect(document.querySelectorAll('.tm-card')).toHaveLength(0);
-    expect(document.querySelector('.t-meds')).not.toBeNull();
+    expect(document.querySelector('.rx')).not.toBeNull();
+    expect(document.querySelector('.rx-judul')?.textContent).toBe('Daftar Resep');
     expect(document.querySelector('.t-admin')).toBeNull();
     expect(document.querySelector('.t-check')).toBeNull();
-    expect(document.querySelector('.t-main-single')).not.toBeNull();
+    expect(document.querySelector('.main')).not.toBeNull();
     expect(document.querySelector('.t-right')).toBeNull();
-    // Bio data pasien | dokter gaya native: 1 container, 2 kolom kiri-kanan.
-    expect(document.querySelectorAll('.pasien-ext > div')).toHaveLength(2);
-    expect(document.querySelectorAll('.pasien-ext .row-ext').length).toBeGreaterThan(4);
+    // Bio data pasien | dokter: 1 container, 2 kolom kiri-kanan.
+    expect(document.querySelectorAll('.pasien > div')).toHaveLength(2);
+    expect(document.querySelectorAll('.pasien .row').length).toBeGreaterThan(4);
     // Judul native diganti judul global (posisi: di bawah mark).
     expect(document.querySelector('center')).toBeNull();
-    expect(document.querySelector('.t-title')?.textContent).toBe('Salinan Resep');
+    expect(document.querySelector('.judul')?.textContent).toBe('Salinan Resep');
+    // Kotak pelayanan/harga/keterangan + tanda tangan tetap ada.
+    expect(document.querySelectorAll('table.kotak')).toHaveLength(3);
+    expect(document.querySelector('.dokter-nama')?.textContent).toContain('dr. Uji');
     // Nilai info pasien & dokter + obat tetap ada setelah rebuild.
     const native = host?.textContent ?? '';
     expect(native).toContain('PASIEN UJI');
     expect(native).toContain('dr. Uji');
     expect(native).toContain('Lansoprazol');
     expect(native).toContain('1x1 pagi AC');
-    // Ukuran salinan diskalakan (A4 + teks 1.2x), struktur/label tetap sama.
-    const css = document.getElementById('ext-resep-print-body-style')?.textContent ?? '';
-    expect(css).toContain('width:210mm!important');
+    // Ukuran salinan mengikuti halaman telaah (A4, Times 9pt, margin 8mm).
+    const css = document.getElementById('ext-resep-salinan-telaah')?.textContent ?? '';
     expect(css).toContain('@page{size:A4 portrait;margin:8mm}');
     expect(css).toContain('font-size:9pt');
     expect(css).toContain('Times New Roman');
@@ -621,7 +624,7 @@ describe('farmasiMarks DOM — Copy Resep', () => {
     );
     expect(document.querySelector('center')).toBeNull();
     expect(document.querySelector('.t-title')?.textContent).toBe('Salinan Resep');
-    expect(document.querySelector('.pasien-ext')?.textContent).toContain('PASIEN UJI');
+    expect(document.querySelector('.pasien')?.textContent).toContain('PASIEN UJI');
     expect(document.querySelector('.t-meds')).toBeNull();
   });
 
@@ -760,10 +763,10 @@ describe('farmasiMarks DOM — Copy Resep', () => {
       },
       { timeout: 3000, interval: 50 },
     );
-    // Rebuild penuh dengan format global.
-    expect(document.querySelector('.t-meds')).not.toBeNull();
-    expect(document.querySelector('.pasien-ext')?.textContent).toContain('PASIEN UJI');
+    // Rebuild penuh dengan kerangka telaah.
+    expect(document.querySelector('.rx')).not.toBeNull();
+    expect(document.querySelector('.pasien')?.textContent).toContain('PASIEN UJI');
     expect(document.querySelector('.page')?.getAttribute('ext-salinan-proc')).toBe('1');
-    expect(document.querySelector('.t-title')?.textContent).toBe('Salinan Resep');
+    expect(document.querySelector('.judul')?.textContent).toBe('Salinan Resep');
   });
 });

@@ -11,7 +11,7 @@
 
 ### ✨ feat
 
-- **resep** — salinan pakai UI copy dengan metrik native A4 (`9632048`)
+- **resep** — salinan pakai UI copy dengan metrik native A4 (`3f782f4`)
 - **resepPrint** — perbesar ukuran teks/label salinan resep (`2b06c7f`)
 - **resepPrint** — judul Copy Resep & Salinan Resep (`5d40065`)
 
@@ -2708,4 +2708,4 @@
 
 - first commit (`a943d05`)
 
-<!-- changelog-upto: 9632048e54dfaaf3a1c6d3d77329d52df6856808 -->
+<!-- changelog-upto: 3f782f4d9f51d7a0aae9cae8fe3fe83b50cf1114 -->

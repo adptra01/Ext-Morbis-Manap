@@ -1974,14 +1974,6 @@ var __morbis_feature = (() => {
     ".tm-col{display:flex;flex-direction:column;gap:3px}",
     ".tm-row{display:grid;grid-template-columns:35% 65%;column-gap:4px;align-items:start}",
     ".tm-card--left .tm-row{grid-template-columns:20% 65%}",
-    ".tm-meta-grid{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:8px;align-items:start}",
-    /* Metadata & daftar obat gaya halaman native A4 (khusus salinan). */
-    ".pasien-ext{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:6mm;margin-bottom:3mm;width:100%}",
-    ".pasien-ext>div{min-width:0}",
-    ".pasien-ext .row-ext{display:grid;grid-template-columns:25mm 3mm minmax(0,1fr);padding:.25mm 0}",
-    ".pasien-ext .row-ext span{min-width:0;overflow-wrap:anywhere}",
-    ".pasien-ext .row-ext b{font-weight:normal}",
-    ".t-main-single .t-meds .med{border-bottom:.5px dotted #999;padding:1.6mm 0;margin-bottom:0}",
     ".tm-card--right .tm-row{grid-template-columns:30% 65%}",
     ".tm-label{color:#5b6470;font-size:10px;line-height:1.25;text-align:left}",
     ".tm-val{color:#000;line-height:1.25;word-wrap:break-word;overflow-wrap:anywhere}",
@@ -2085,6 +2077,70 @@ var __morbis_feature = (() => {
       })
     );
   }
+  function installSalinanTelaahStyle() {
+    const SID = "ext-resep-salinan-telaah";
+    if (document.getElementById(SID)) return;
+    document.head.appendChild(
+      Object.assign(document.createElement("style"), {
+        id: SID,
+        textContent: [
+          "/* PRINT: salinan resep \u2014 kerangka A4 telaah */",
+          "@page{size:A4 portrait;margin:8mm}",
+          "body{background:#e6e6e6}",
+          '.halaman,.page{box-sizing:border-box;width:100%;max-width:210mm;min-height:297mm;margin:12px auto!important;padding:8mm!important;background:#fff;box-shadow:0 1px 6px rgba(0,0,0,.25);font-family:"Times New Roman",Times,serif;font-size:9pt;line-height:1.25;color:#000}',
+          ".halaman *,.page *{box-sizing:border-box}",
+          ".halaman .judul,.page .judul{text-align:center;font-weight:bold;font-size:11.5pt;margin:2.5mm 0 2mm;text-decoration:underline;text-transform:uppercase}",
+          ".halaman .t-head .t-bhead,.page .t-head .t-bhead{text-align:center}",
+          ".halaman .t-head .t-logo,.page .t-head .t-logo{width:17mm;height:17mm}",
+          ".halaman .pasien,.page .pasien{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:6mm;margin-bottom:3mm;width:100%}",
+          ".halaman .pasien>div,.page .pasien>div{min-width:0}",
+          ".halaman .pasien .row,.page .pasien .row{display:grid;grid-template-columns:25mm 3mm minmax(0,1fr);padding:.25mm 0}",
+          ".halaman .pasien .row span,.page .pasien .row span{min-width:0;overflow-wrap:anywhere}",
+          ".halaman .pasien .row b,.page .pasien .row b{font-weight:normal}",
+          ".halaman .main,.page .main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,76mm);column-gap:4mm;align-items:start;width:100%}",
+          ".halaman .main>div,.page .main>div{min-width:0}",
+          ".halaman .rx-judul,.page .rx-judul{font-weight:bold;border-bottom:1px solid #000;padding-bottom:1mm;margin-bottom:1.5mm}",
+          ".halaman .rx,.page .rx{display:flex;gap:2mm;padding:1.6mm 0;border-bottom:.5px dotted #999}",
+          ".halaman .rx .no,.page .rx .no{width:9mm;flex:none;font-weight:bold}",
+          ".halaman .rx .isi,.page .rx .isi{flex:1;min-width:0;overflow-wrap:break-word}",
+          ".halaman .rx .sig,.page .rx .sig{display:inline;font-size:8.5pt;margin-left:2mm}",
+          ".halaman .rx .racik-meta,.page .rx .racik-meta{font-size:8pt;color:#222;margin-top:.4mm}",
+          ".halaman .rx .racik-item,.page .rx .racik-item{display:flex;justify-content:space-between;gap:2mm}",
+          ".halaman .rx .jml,.page .rx .jml{flex:none;white-space:nowrap}",
+          ".halaman .rx-catatan,.page .rx-catatan{margin-top:2mm;font-size:8.5pt;font-style:italic}",
+          ".halaman table.kotak,.page table.kotak{width:100%;max-width:100%;border-collapse:collapse;font-size:8.2pt;margin-bottom:2.2mm}",
+          ".halaman table.kotak.fixed,.page table.kotak.fixed{table-layout:fixed}",
+          ".halaman table.kotak th,.halaman table.kotak td,.page table.kotak th,.page table.kotak td{border:1px solid #000;padding:.4mm 1.2mm;vertical-align:middle;overflow-wrap:break-word;word-break:normal;font-weight:400}",
+          ".halaman table.kotak thead th,.page table.kotak thead th{font-weight:bold;text-align:left}",
+          ".halaman table.kotak .judul-kotak,.page table.kotak .judul-kotak{text-align:center!important;font-weight:bold}",
+          ".halaman table.kotak .wrap-any,.page table.kotak .wrap-any{overflow-wrap:anywhere}",
+          ".halaman table.kotak .ruang td,.page table.kotak .ruang td{height:6mm;text-align:center}",
+          ".halaman .bawah-kiri,.page .bawah-kiri{margin-top:3mm;width:100%}",
+          ".halaman .hts,.page .hts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border:1px solid #000;width:100%}",
+          ".halaman .hts .nk,.page .hts .nk{min-width:0;min-height:19mm;padding:.8mm 1.2mm;font-size:8.5pt}",
+          ".halaman .hts .nk+.nk,.page .hts .nk+.nk{border-left:1px solid #000}",
+          ".halaman .pr,.page .pr{display:block;margin-bottom:.8mm}",
+          ".halaman .who,.page .who{display:flex;align-items:center;gap:1.4mm;min-width:0}",
+          ".halaman .qr,.page .qr{display:block;flex:none;width:10mm;height:10mm;background:#f2f2f2}",
+          ".halaman .nm2,.page .nm2{font-size:7pt;line-height:1.15;word-break:break-word;overflow-wrap:anywhere;min-width:0;text-align:left}",
+          ".halaman .dokter,.page .dokter{display:flex;align-items:center;gap:3mm;margin-top:3mm;padding-top:2mm;border-top:1px solid #000}",
+          ".halaman .dokter .nm,.page .dokter .nm{font-size:9pt;line-height:1.25;min-width:0}",
+          ".halaman .ttd-space,.page .ttd-space{height:16mm}",
+          ".halaman .dokter-nama,.page .dokter-nama{font-weight:bold;text-decoration:underline}",
+          ".halaman .dokter-sip,.page .dokter-sip{font-size:7.5pt;font-style:italic}",
+          ".halaman .paraf,.page .paraf{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);border:1px solid #000;margin-top:3mm;width:100%}",
+          ".halaman .paraf .k,.page .paraf .k{min-width:0;min-height:18mm;padding:.8mm 1.2mm;font-size:8pt;text-align:center}",
+          ".halaman .paraf .k+.k,.page .paraf .k+.k{border-left:1px solid #000}",
+          ".halaman .paraf-space,.page .paraf-space{height:10mm}",
+          ".halaman .t-footer,.page .t-footer{margin-top:3mm;text-align:center;font-weight:700;font-style:italic;font-size:9pt}",
+          ".halaman .toolbar,.page .toolbar{width:100%;max-width:210mm;margin:12px auto 0;padding:0 4px;text-align:right}",
+          ".halaman .toolbar button,.page .toolbar button{font:13px Arial,sans-serif;padding:7px 16px;cursor:pointer;border:1px solid #555;background:#fff;border-radius:4px}",
+          ".halaman .toolbar button:hover,.page .toolbar button:hover{background:#f3f3f3}",
+          "@media print{body{background:#fff}.halaman,.page{margin:0!important;padding:0!important;box-shadow:none!important;max-width:none!important;min-height:0!important;width:auto!important}.toolbar{display:none!important}.rx,.bawah-kiri,.dokter,.paraf{page-break-inside:avoid}}"
+        ].join("\n")
+      })
+    );
+  }
   var copyMetaLine = (label, value, vClass = "", rowClass = "") => '<div class="tm-row' + (rowClass ? " " + rowClass : "") + '"><span class="tm-label">' + copyEsc(label) + ':</span><span class="tm-val' + (vClass ? " " + vClass : "") + '">' + (value && value.trim() ? copyEsc(value) : "-") + "</span></div>";
   var copyCheckTable = (title, rows) => '<table class="t-check"><thead><tr><th class="l" colspan="2">' + copyEsc(title) + '</th><th class="yt">Y/T</th></tr></thead><tbody>' + rows.map(
     ([num, item]) => '<tr><td class="num">' + copyEsc(num) + "</td><td>" + copyEsc(item) + '</td><td class="yt"></td></tr>'
@@ -2095,7 +2151,7 @@ var __morbis_feature = (() => {
       for (const [l, v] of all) if (re.test(l)) return v;
       return "";
     };
-    const row = (label, value) => '<div class="row-ext"><span>' + copyEsc(label) + "</span><b>:</b><span>" + copyEsc(value || "-") + "</span></div>";
+    const row = (label, value) => '<div class="row"><b>' + copyEsc(label) + "</b><span>:</span><span>" + copyEsc(value || "-") + "</span></div>";
     const left = [
       row("No. Resep", pick(/^no\.?\s*resep$/i)),
       row("Tanggal", pick(/^tanggal$/i)),
@@ -2114,17 +2170,51 @@ var __morbis_feature = (() => {
       row("SIP", pick(/^sip$/i)),
       row("Diagnosa", diagnosisText)
     ].join("");
-    return '<div class="pasien-ext"><div>' + left + "</div><div>" + right + "</div></div>";
+    return '<div class="pasien"><div>' + left + "</div><div>" + right + "</div></div>";
+  }
+  function buildSalinanTelaahHtml(data) {
+    const all = [...data.patientRows, ...data.doctorRows];
+    const pick = (re) => {
+      for (const [l, v] of all) if (re.test(l)) return v;
+      return "";
+    };
+    const rxHtml = data.meds.map((m) => {
+      const no = '<div class="no">' + copyEsc(m.no) + "</div>";
+      const name = m.raw ? '<span style="font-family:monospace;white-space:pre-wrap">' + copyEsc(m.name) + "</span>" : copyEsc(m.name);
+      if (m.subMeds && m.subMeds.length) {
+        const items = m.subMeds.map(
+          (sm) => '<div class="racik-item"><span>' + copyEsc(sm.name) + "</span>" + (sm.jml ? '<span class="jml">Jml: ' + copyEsc(sm.jml) + "</span>" : "") + "</div>"
+        ).join("");
+        const total = m.jml ? '<div class="racik-item"><span></span><span class="jml">Jml: ' + copyEsc(m.jml) + "</span></div>" : "";
+        const atr = m.aturan ? '<div class="sig">' + copyEsc(m.aturan) + "</div>" : "";
+        return '<div class="rx">' + no + '<div class="isi"><div class="racik-meta">' + items + total + "</div>" + atr + "</div></div>";
+      }
+      const meta = m.jml || m.aturan ? '<div class="racik-meta"><div class="racik-item"><span>' + copyEsc(m.aturan) + "</span>" + (m.jml ? '<span class="jml">Jml: ' + copyEsc(m.jml) + "</span>" : "") + "</div></div>" : "";
+      return '<div class="rx">' + no + '<div class="isi">' + name + meta + "</div></div>";
+    }).join("");
+    const catatan = data.catatan.trim() ? '<div class="rx-catatan">Catatan: ' + copyEsc(data.catatan).split("\n").map((l) => l.trim()).filter(Boolean).join("<br/>") + "</div>" : "";
+    const hts = '<div class="hts">' + [1, 2, 3, 4].map(
+      (n) => '<div class="nk"><span class="pr">Paraf ' + n + '</span><div class="who"><span class="qr"></span><span class="nm2"></span></div></div>'
+    ).join("") + "</div>";
+    const docName = pick(/^dokter$/i).split(" / ")[0].trim();
+    const sip = pick(/^sip$/i);
+    const dokter = '<div class="dokter"><div class="nm"><div>Dokter Penulis Resep</div><div class="ttd-space"></div><div class="dokter-nama">' + copyEsc(docName || "-") + "</div>" + (sip ? '<div class="dokter-sip">SIP: ' + copyEsc(sip) + "</div>" : "") + "</div></div>";
+    const paraf = '<div class="paraf"><div class="k"><div>Diserahkan oleh</div><div class="paraf-space"></div><div>Nama Petugas</div></div><div class="k"><div>Diterima oleh</div><div class="paraf-space"></div><div>Nama Penerima</div></div></div>';
+    const cell = (v) => v ? copyEsc(v) : "&nbsp;";
+    const pelayanan = '<table class="kotak fixed"><thead><tr><th colspan="2" class="judul-kotak">PELAYANAN</th></tr></thead><tbody><tr><td>Tanggal Pelayanan</td><td class="wrap-any">' + cell(pick(/^tanggal/i)) + '</td></tr><tr><td>No. Resep</td><td class="wrap-any">' + cell(pick(/^no\.?\s*resep$/i)) + '</td></tr><tr><td>Paraf Apoteker</td><td class="wrap-any">&nbsp;</td></tr></tbody></table>';
+    const harga = '<table class="kotak fixed"><thead><tr><th colspan="3" class="judul-kotak">HARGA</th></tr></thead><tbody><tr><td>Total</td><td colspan="2" class="wrap-any">&nbsp;</td></tr></tbody></table>';
+    const keterangan = '<table class="kotak fixed"><thead><tr><th colspan="2" class="judul-kotak">KETERANGAN</th></tr></thead><tbody><tr class="ruang"><td colspan="2">&nbsp;</td></tr><tr class="ruang"><td colspan="2">&nbsp;</td></tr><tr class="ruang"><td colspan="2">&nbsp;</td></tr></tbody></table>';
+    return buildResepPrintHeader(data.header) + data.farmasiMarkHtml + '<div class="judul">' + copyEsc(data.title) + "</div>" + buildNativeMetaHtml(data.patientRows, data.doctorRows, data.diagnosisText) + '<div class="main"><div><div class="rx-judul">Daftar Resep</div>' + rxHtml + catatan + '<div class="bawah-kiri">' + hts + dokter + paraf + "</div></div><div>" + pelayanan + harga + keterangan + "</div></div>" + (data.footerText.trim() ? '<div class="t-footer">' + copyEsc(data.footerText) + "</div>" : "") + '<div class="toolbar no-print"><button type="button" onclick="window.print()">Cetak</button></div>';
   }
   function buildCopyPrintHtml(data) {
+    if (data.minimal === true) return buildSalinanTelaahHtml(data);
     const patientMetaHtml = '<section class="tm-card tm-card--small tm-card--left"><div class="tm-col">' + data.patientRows.map(([l, v, rc]) => copyMetaLine(l, v, "", rc)).join("") + '<div class="tm-row long"><span class="tm-label">Diagnosa:</span><span class="tm-val long-val">' + (data.diagnosisText ? copyEsc(data.diagnosisText) : "-") + "</span></div></div></section>";
     const doctorMetaHtml = '<section class="tm-card tm-card--right"><div class="tm-col">' + data.doctorRows.map(([l, v]) => copyMetaLine(l, v)).join("") + "</div></section>";
     const adminHtml = '<table class="t-admin"><thead><tr>' + data.adminHeads.map((h) => '<th class="c">' + copyEsc(h) + "</th>").join("") + "</tr></thead><tbody><tr>" + Array.from({ length: data.adminHeads.length }).map(() => '<td class="blk"></td>').join("") + "</tr></tbody></table>";
     const lampiranHtml = '<table class="t-admin t-lampiran"><thead><tr><th class="c third">Srt. Rujuk Balik</th><th class="c third">Surat Iter</th><th class="c third">Hasil Lab</th></tr></thead><tbody><tr><td class="blk"></td><td class="blk"></td><td class="blk"></td></tr></tbody></table>';
     const bawahHtml = '<table class="t-check"><thead><tr><th class="c" colspan="2">Perubahan resep</th></tr><tr><th class="c half">Tertulis</th><th class="c half">Menjadi</th></tr></thead><tbody><tr><td class="blk4"></td><td class="blk4"></td></tr><tr><td class="c">Apoteker</td><td class="c">Disetujui Dokter</td></tr><tr><td class="blk4"></td><td class="blk4"></td></tr><tr><td class="c" colspan="2">Waktu Tunggu</td></tr><tr><td class="third">Masuk</td><td></td></tr><tr><td>Diserahkan</td><td></td></tr><tr><td class="twothird">Paraf Pasien/Keluarga</td><td class="blk3"></td></tr></tbody></table>';
-    const minimal = data.minimal === true;
     const rightHtml = doctorMetaHtml + (data.telaahResep.length ? copyCheckTable("Telaah Resep", data.telaahResep) : "") + (data.telaahObat.length ? copyCheckTable("Telaah Obat", data.telaahObat) : "") + bawahHtml;
-    return buildResepPrintHeader(data.header) + data.farmasiMarkHtml + '<div class="t-title">' + copyEsc(data.title) + '</div><main class="t-main' + (minimal ? " t-main-single" : "") + '"><section class="t-left">' + (minimal ? buildNativeMetaHtml(data.patientRows, data.doctorRows, data.diagnosisText) : patientMetaHtml) + '<div class="t-meds">' + buildResepMedListHtml(data.meds) + "</div>" + (data.catatan.trim() !== "" ? '<div class="t-catatan"><div class="t-catatan-title">Catatan</div><div class="t-catatan-body">' + copyEsc(data.catatan).split("\n").map((l) => l.trim()).filter(Boolean).join("<br/>") + "</div></div>" : "") + (minimal ? "" : adminHtml + lampiranHtml) + "</section>" + (minimal ? "" : '<section class="t-right">' + rightHtml + "</section>") + '</main><footer class="t-footer">' + copyEsc(data.footerText) + '</footer><div class="t-print no-print"><button type="button" class="t-btn" onclick="window.print()">Cetak</button></div>';
+    return buildResepPrintHeader(data.header) + data.farmasiMarkHtml + '<div class="t-title">' + copyEsc(data.title) + '</div><main class="t-main"><section class="t-left">' + patientMetaHtml + '<div class="t-meds">' + buildResepMedListHtml(data.meds) + "</div>" + (data.catatan.trim() !== "" ? '<div class="t-catatan"><div class="t-catatan-title">Catatan</div><div class="t-catatan-body">' + copyEsc(data.catatan).split("\n").map((l) => l.trim()).filter(Boolean).join("<br/>") + "</div></div>" : "") + adminHtml + lampiranHtml + '</section><section class="t-right">' + rightHtml + '</section></main><footer class="t-footer">' + copyEsc(data.footerText) + '</footer><div class="t-print no-print"><button type="button" class="t-btn" onclick="window.print()">Cetak</button></div>';
   }
   function parseCopyPage(host) {
     const metaMap = /* @__PURE__ */ new Map();
@@ -2320,9 +2410,14 @@ var __morbis_feature = (() => {
     });
     attachResepQueueNumber(host, resepId);
     copySettleDensity(host);
-    installCopyBodyStyle(true);
-    installResepPrintFormatStyle();
-    if (salinan) installSalinanTypoStyle();
+    if (salinan) {
+      installSalinanTelaahStyle();
+      installResepPrintFormatStyle();
+      installSalinanTypoStyle();
+    } else {
+      installCopyBodyStyle(true);
+      installResepPrintFormatStyle();
+    }
     const onBeforePrint = () => {
       if (!started || gen !== runGen) return;
       try {
@@ -2405,7 +2500,7 @@ var __morbis_feature = (() => {
     titleEl.className = "t-title";
     titleEl.textContent = "Salinan Resep";
     headerEl.after(titleEl);
-    installCopyBodyStyle(true);
+    installSalinanTelaahStyle();
     try {
       const parsed = parseCopyPage(host);
       const { patientRows, doctorRows, diagnosisText } = copyBuildRows(parsed.metaMap, "", [], []);
