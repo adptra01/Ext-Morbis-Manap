@@ -170,28 +170,50 @@ function parseCentralMarkedAt(value: unknown): number | undefined {
  *
  * Kontrak offline sama dengan fetchFarmasiMarkBatch: map HANYA dikembalikan
  * bila semua slug berhasil dimuat; ADA slug gagal → null. Id dinormalisasi
- * (trim, unique, maks 100) dan kosong → null tanpa request. Tidak pernah throw.
+ * (trim, unique) dan dikirim per potongan maks 100 id (chunk berurutan per
+ * slug); kosong → null tanpa request. Tidak pernah throw.
  */
 export async function fetchFarmasiMarkMapForIds(
   ids: readonly string[],
   fetcher: typeof fetch = fetch,
 ): Promise<FarmasiMarkCentralMap | null> {
-  const list = [...new Set(ids.map((id) => String(id ?? '').trim()).filter(Boolean))].slice(
-    0,
-    FARMASI_MARK_LIST_MAX,
-  );
+  const list = [...new Set(ids.map((id) => String(id ?? '').trim()).filter(Boolean))];
   if (!list.length) return null;
+  // Pecah per FARMASI_MARK_LIST_MAX id — JANGAN potong diam-diam: id yang
+  // terpotong akan tampak "tidak bertanda" oleh pemanggil (dan cermin
+  // lokalnya bisa di-forget oleh resolver cetak).
+  const chunks: string[][] = [];
+  for (let i = 0; i < list.length; i += FARMASI_MARK_LIST_MAX) {
+    chunks.push(list.slice(i, i + FARMASI_MARK_LIST_MAX));
+  }
 
   const results = await Promise.all(
     FARMASI_MARK_SLUGS.map(async (slug) => {
-      let res: FarmasiMarkListResponse | null;
-      try {
-        res = await getJson<FarmasiMarkListResponse>(farmasiMarkListPathMany(slug, list), fetcher);
-      } catch {
-        res = null; // defensif: getJson saat ini tak throw, tapi kontrak null tetap dijaga
+      const merged: Record<string, unknown> = {};
+      let loadedAll = true;
+      for (const chunk of chunks) {
+        let res: FarmasiMarkListResponse | null;
+        try {
+          res = await getJson<FarmasiMarkListResponse>(
+            farmasiMarkListPathMany(slug, chunk),
+            fetcher,
+          );
+        } catch {
+          res = null; // defensif: getJson saat ini tak throw, tapi kontrak null tetap dijaga
+        }
+        if (res === null || res.ok === false) {
+          loadedAll = false;
+          break;
+        }
+        if (res.marks && typeof res.marks === 'object' && !Array.isArray(res.marks)) {
+          Object.assign(merged, res.marks);
+        }
       }
-      const loaded = res !== null && res.ok !== false;
-      return [slug, loaded, res] as const;
+      return [
+        slug,
+        loadedAll,
+        loadedAll ? ({ ok: true, marks: merged } as FarmasiMarkListResponse) : null,
+      ] as const;
     }),
   );
   if (results.some(([, loaded]) => !loaded)) return null;

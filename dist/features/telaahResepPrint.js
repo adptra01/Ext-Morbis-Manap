@@ -333,21 +333,39 @@ var __morbis_feature = (() => {
     return Number.isFinite(t) ? t : void 0;
   }
   async function fetchFarmasiMarkMapForIds(ids, fetcher = fetch) {
-    const list = [...new Set(ids.map((id) => String(id ?? "").trim()).filter(Boolean))].slice(
-      0,
-      FARMASI_MARK_LIST_MAX
-    );
+    const list = [...new Set(ids.map((id) => String(id ?? "").trim()).filter(Boolean))];
     if (!list.length) return null;
+    const chunks = [];
+    for (let i = 0; i < list.length; i += FARMASI_MARK_LIST_MAX) {
+      chunks.push(list.slice(i, i + FARMASI_MARK_LIST_MAX));
+    }
     const results = await Promise.all(
       FARMASI_MARK_SLUGS.map(async (slug) => {
-        let res;
-        try {
-          res = await getJson(farmasiMarkListPathMany(slug, list), fetcher);
-        } catch {
-          res = null;
+        const merged = {};
+        let loadedAll = true;
+        for (const chunk of chunks) {
+          let res;
+          try {
+            res = await getJson(
+              farmasiMarkListPathMany(slug, chunk),
+              fetcher
+            );
+          } catch {
+            res = null;
+          }
+          if (res === null || res.ok === false) {
+            loadedAll = false;
+            break;
+          }
+          if (res.marks && typeof res.marks === "object" && !Array.isArray(res.marks)) {
+            Object.assign(merged, res.marks);
+          }
         }
-        const loaded = res !== null && res.ok !== false;
-        return [slug, loaded, res];
+        return [
+          slug,
+          loadedAll,
+          loadedAll ? { ok: true, marks: merged } : null
+        ];
       })
     );
     if (results.some(([, loaded]) => !loaded)) return null;
@@ -539,7 +557,12 @@ var __morbis_feature = (() => {
     const wrap = document.createElement("div");
     wrap.className = "ext-farmasi-mark-wrap";
     wrap.innerHTML = html;
-    if (before && before.parentElement === host) host.insertBefore(wrap, before);
+    let anchorEl = before && before.parentElement === host ? before : null;
+    if (!anchorEl) {
+      const head = host.querySelector(".t-head");
+      anchorEl = head?.nextElementSibling && head.nextElementSibling.parentElement === host ? head.nextElementSibling : null;
+    }
+    if (anchorEl) host.insertBefore(wrap, anchorEl);
     else host.prepend(wrap);
     return true;
   }

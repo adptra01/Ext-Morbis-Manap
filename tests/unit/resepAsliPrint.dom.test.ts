@@ -78,7 +78,11 @@ describe('resepAsliPrint DOM — format global resep asli', () => {
     const main = page.querySelector('.t-main');
     expect(badge).not.toBeNull();
     expect(badge?.parentElement).toBe(page);
-    expect(badge?.nextElementSibling).toBe(main);
+    // Urutan: mark → judul cetak → body utama.
+    const title = page.querySelector('.t-title');
+    expect(badge?.nextElementSibling).toBe(title);
+    expect(title?.nextElementSibling).toBe(main);
+    expect(title?.textContent).toBe('RESEP ASLI');
     expect(badge?.textContent).toBe('PRB');
   });
 
@@ -101,11 +105,37 @@ describe('resepAsliPrint DOM — format global resep asli', () => {
 
     const globalCss = document.getElementById('ext-resep-print-format-style')?.textContent ?? '';
     const bodyCss = document.getElementById('ext-resepAsli-style')?.textContent ?? '';
-    expect(bodyCss).toContain('.halaman *{box-sizing:border-box;font-size:11px!important}');
+    // Shell A4 native: tanpa paksaan font-size global (Times 9pt dari .halaman).
+    expect(bodyCss).toContain('.halaman *{box-sizing:border-box}');
+    expect(bodyCss).toContain('@page{size:A4 portrait;margin:8mm}');
     // Base ber-prefix root cetak → specificity di atas `.halaman *`.
     expect(globalCss).toContain('.halaman .t-antrian');
     expect(globalCss).toContain('.page .t-antrian');
     expect(globalCss).toContain('font-size:36px!important');
+  });
+
+  it('biodata telaah dipakai bila halaman telaah terjangkau', async () => {
+    const telaahHtml =
+      '<html><body><div class="pasien"><div>' +
+      '<div class="row"><span>Nama Pasien</span><b>:</b><span>PASIEN TELAAH</span></div>' +
+      '</div><div>' +
+      '<div class="row"><span>SIP</span><b>:</b><span>SIP-T</span></div>' +
+      '</div></div></body></html>';
+    vi.stubGlobal('fetch', async (url: unknown) => {
+      const u = String(url);
+      if (u.includes('telaah-resep-manap-new')) {
+        return { ok: true, status: 200, text: async () => telaahHtml, json: async () => ({}) };
+      }
+      return { ok: false, status: 404, text: async () => '', json: async () => ({}) };
+    });
+    await import('../../src/features/resepAsliPrint.js');
+    await vi.waitFor(
+      () => {
+        expect(document.querySelector('.tm-meta-grid')?.textContent).toContain('PASIEN TELAAH');
+      },
+      { timeout: 3000, interval: 50 },
+    );
+    expect(document.querySelector('.tm-meta-grid')?.textContent).toContain('SIP-T');
   });
 
   it('computed: .t-antrian 36px (compact 30px, ultra 26px) walau body .halaman * 11px !important', async () => {
@@ -144,5 +174,77 @@ describe('resepAsliPrint DOM — format global resep asli', () => {
     // Density tetap menang atas base.
     expect(getComputedStyle(renderAntrian('compact')).fontSize).toBe('30px');
     expect(getComputedStyle(renderAntrian('ultra')).fontSize).toBe('26px');
+  });
+
+  it('judul: blok kop panjang berisi kata "resep" tidak menjadi judul (fallback RESEP ASLI)', async () => {
+    document.body.innerHTML =
+      '<div class="halaman">' +
+      '<center>RSUD H. ABDUL MANAP Jalan Sk Rd Syahbudin Mayang Mangurai Alam Barajo Kota Jambi Telp 0741 5910190 INSTALASI FARMASI PELAYANAN RESEP RAWAT INAP</center>' +
+      '<table><tr><td>Nama Pasien</td><td>: PASIEN UJI</td></tr></table>' +
+      '<table class="resep-item"><tbody>' +
+      '<tr><td>R/1</td><td>Amlodipin</td><td>10</td><td></td></tr>' +
+      '</tbody></table>' +
+      '<table class="resep-item"><tbody><tr><td>Hitung</td></tr></tbody></table>' +
+      '</div>';
+    await import('../../src/features/resepAsliPrint.js');
+    await vi.waitFor(() => {
+      expect(document.querySelector('.t-title')?.textContent).toBe('RESEP ASLI');
+    });
+  });
+
+  it('judul native pendek dari .judul dipertahankan', async () => {
+    document.body.innerHTML =
+      '<div class="halaman">' +
+      '<div class="judul">Resep Rawat Inap</div>' +
+      '<table><tr><td>Nama Pasien</td><td>: PASIEN UJI</td></tr></table>' +
+      '<table class="resep-item"><tbody>' +
+      '<tr><td>R/1</td><td>Amlodipin</td><td>10</td><td></td></tr>' +
+      '</tbody></table>' +
+      '<table class="resep-item"><tbody><tr><td>Hitung</td></tr></tbody></table>' +
+      '</div>';
+    await import('../../src/features/resepAsliPrint.js');
+    await vi.waitFor(() => {
+      expect(document.querySelector('.t-title')?.textContent).toBe('Resep Rawat Inap');
+    });
+  });
+
+  it('CSS obat body menang atas global: Jml hitam pojok kanan, nomor obat tebal', async () => {
+    await import('../../src/features/resepAsliPrint.js');
+    await vi.waitFor(() => {
+      expect(document.querySelector('.t-meds .med-jml')).not.toBeNull();
+    });
+    const bodyCss = document.getElementById('ext-resepAsli-style')?.textContent ?? '';
+    expect(bodyCss).toContain('.halaman .t-meds .med-jml');
+    const jml = document.querySelector('.med-jml') as HTMLElement;
+    const color = getComputedStyle(jml).color;
+    expect(color).not.toBe('#047857');
+    expect(color).not.toBe('rgb(4, 120, 87)');
+    expect(getComputedStyle(document.querySelector('.med-no') as HTMLElement).fontWeight).toBe(
+      '700',
+    );
+  });
+
+  it('fetchTelaahBiodata: .pasien tanpa kolom pembungkus (baris langsung) tetap terbaca', async () => {
+    const telaahHtml =
+      '<html><body><div class="pasien">' +
+      '<div class="row"><span>Nama Pasien</span><b>:</b><span>PASIEN DATAR</span></div>' +
+      '<div class="row"><span>Nama Dokter</span><b>:</b><span>dr. Datar</span></div>' +
+      '</div></body></html>';
+    vi.stubGlobal('fetch', async () => ({
+      ok: true,
+      status: 200,
+      text: async () => telaahHtml,
+      json: async () => ({}),
+    }));
+    const { fetchTelaahBiodata } = await import('../../src/features/shared/resepPrintFormat.js');
+    const rows = await fetchTelaahBiodata(RESEP);
+    expect(rows).not.toBeNull();
+    const all = [...(rows?.left ?? []), ...(rows?.right ?? [])];
+    expect(all).toEqual(
+      expect.arrayContaining([
+        ['Nama Pasien', 'PASIEN DATAR', ''],
+        ['Nama Dokter', 'dr. Datar', ''],
+      ]),
+    );
   });
 });

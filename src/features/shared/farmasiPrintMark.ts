@@ -400,7 +400,18 @@ export function installFarmasiMarkPrintBadge(
   const wrap = document.createElement('div');
   wrap.className = 'ext-farmasi-mark-wrap';
   wrap.innerHTML = html;
-  if (before && before.parentElement === host) host.insertBefore(wrap, before);
+  // Anchor hanya sah bila anak langsung host. Anchor basi (elemen sudah
+  // di-remove/render ulang SPA) → jatuh ke sesudah header `.t-head` bila ada,
+  // baru prepend — badge tidak boleh loncat ke sebelum header.
+  let anchorEl: Element | null = before && before.parentElement === host ? before : null;
+  if (!anchorEl) {
+    const head = host.querySelector('.t-head');
+    anchorEl =
+      head?.nextElementSibling && head.nextElementSibling.parentElement === host
+        ? head.nextElementSibling
+        : null;
+  }
+  if (anchorEl) host.insertBefore(wrap, anchorEl);
   else host.prepend(wrap);
   return true;
 }

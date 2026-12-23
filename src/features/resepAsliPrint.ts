@@ -7,6 +7,8 @@ import {
   installResepPrintFormatStyle,
   normalizeResepPrintIds,
   resepPrintMarkHtml,
+  resepPrintPasienRow,
+  scheduleTelaahBiodataSync,
   startResepPrintMarkLabel,
   wireResepPrintMarkBadge,
   type ResepPrintMed,
@@ -51,6 +53,12 @@ whenFeatureEnabled('resepAsli', function () {
 
     /** --- ekstraksi metadata dari tabel di halaman cetak --- */
     const metaMap = new Map<string, string>();
+    // Biodata native berupa div:
+    // <div class="row"><span>Label</span><b>:</b><span>Nilai</span></div>
+    page.querySelectorAll('.pasien .row').forEach((row) => {
+      const parsed = resepPrintPasienRow(row);
+      if (parsed && !metaMap.has(parsed[0])) metaMap.set(parsed[0], parsed[1]);
+    });
     page.querySelectorAll('table').forEach((t) => {
       t.querySelectorAll('tr').forEach((tr) => {
         const tds = tr.querySelectorAll('td');
@@ -90,7 +98,12 @@ whenFeatureEnabled('resepAsli', function () {
       if (!resepId) return;
       const detailUrl = '/inventory/resep/penerimaan/detail?id=' + encodeURIComponent(resepId);
       try {
-        const resp = await fetch(detailUrl, { credentials: 'include' });
+        // Timeout keras: tanpa ini apply() (dan rebuild halaman) menggantung
+        // selama server detail tidak menjawab.
+        const resp = await fetch(detailUrl, {
+          credentials: 'include',
+          signal: AbortSignal.timeout(8000),
+        });
         if (!resp.ok) return;
         const html = await resp.text();
         const doc = new DOMParser().parseFromString(html, 'text/html');
@@ -160,7 +173,7 @@ whenFeatureEnabled('resepAsli', function () {
         const envResp = await fetch(
           '/inventory/resep/akses/penerimaan?type=ajax&opsi=data-resep-new&q=1&id=' +
             encodeURIComponent(resepId),
-          { credentials: 'include', cache: 'no-store' },
+          { credentials: 'include', cache: 'no-store', signal: AbortSignal.timeout(8000) },
         );
         if (envResp.ok) {
           const env = await envResp.json();
@@ -273,6 +286,7 @@ whenFeatureEnabled('resepAsli', function () {
     /** --- Daftar obat dari DOM --- */
     interface ResepItem {
       NO_R?: unknown;
+      no_r?: unknown;
       JENIS_R?: unknown;
       JENIS_RSP?: unknown;
       NAMA_RACIKAN?: unknown;
@@ -282,8 +296,10 @@ whenFeatureEnabled('resepAsli', function () {
       KEKUATAN_R_RACIK?: unknown;
       KEKUATAN?: unknown;
       JUMLAH_R_PAKAI?: unknown;
-      SEDIAAN?: unknown;
+      SEDAAN?: unknown;
+      SATUAN?: unknown;
       JUMLAH_R_RESEP?: unknown;
+      [key: string]: unknown;
     }
 
     const meds: ResepPrintMed[] = [];
@@ -320,24 +336,48 @@ whenFeatureEnabled('resepAsli', function () {
     // Fallback dari API
     if (!meds.length && resepId) {
       try {
+        // Field API bertipe unknown & nama field sediaan tidak konsisten
+        // antar-endpoint (SEDIAAN/SEDAAN) — baca lewat helper ini dengan
+        // koersi String() agar nilai non-string (angka/null) tidak melempar
+        // dan mengugurkan seluruh fallback.
+        const strField = (it: ResepItem, ...keys: string[]): string => {
+          const rec = it as Record<string, unknown>;
+          for (const k of keys) {
+            const v = rec[k];
+            if (v != null && String(v).trim() !== '') return String(v).trim();
+          }
+          return '';
+        };
+        const drugName = (it: ResepItem): string => {
+          const nama = strField(it, 'NAMA');
+          const kekuatan = strField(it, 'KEKUATAN_R_RACIK', 'KEKUATAN');
+          const sediaan = strField(it, 'SEDIAAN', 'SEDAAN', 'SEDIAN');
+          const satuan = strField(it, 'SATUAN');
+          return (
+            nama +
+            (kekuatan ? ' ' + kekuatan : '') +
+            (sediaan ? ', ' + sediaan : '') +
+            (satuan ? ' @' + satuan : '')
+          );
+        };
         const penjualanId = getMeta('ID Penjualan');
         let items: ResepItem[] = [];
         if (penjualanId && penjualanId !== '0') {
           const r = await fetch(
             '/inventory/search?opsi=tabel_penjualan_lama&id_penjualan=' +
               encodeURIComponent(penjualanId),
-            { credentials: 'include', cache: 'no-store' },
+            { credentials: 'include', cache: 'no-store', signal: AbortSignal.timeout(8000) },
           );
           if (r.ok) {
             const p = await r.json();
-            items = Array.isArray(p) ? p : Object.values(p || {});
+            items = Array.isArray(p) ? p : p && typeof p === 'object' ? Object.values(p) : [];
           }
         }
         if (!items.length) {
           const r2 = await fetch(
             '/inventory/resep/akses/penerimaan?type=ajax&opsi=data-resep-new&q=1&id=' +
               encodeURIComponent(resepId),
-            { credentials: 'include', cache: 'no-store' },
+            { credentials: 'include', cache: 'no-store', signal: AbortSignal.timeout(8000) },
           );
           if (r2.ok) {
             const env = await r2.json();
@@ -349,7 +389,7 @@ whenFeatureEnabled('resepAsli', function () {
           meds.length = 0;
           const groups = new Map<string, ResepItem[]>();
           for (const it of items) {
-            const nr = String(it.NO_R ?? it.no_r ?? '').trim();
+            const nr = strField(it, 'NO_R', 'no_r');
             if (!nr) continue;
             if (!groups.has(nr)) groups.set(nr, []);
             groups.get(nr)!.push(it);
@@ -357,26 +397,16 @@ whenFeatureEnabled('resepAsli', function () {
           for (const [nr, gitems] of groups) {
             const first = gitems[0];
             const isRacikan =
-              String(first.JENIS_R ?? first.JENIS_RSP ?? '').toLowerCase() === 'racikan' ||
+              strField(first, 'JENIS_R', 'JENIS_RSP').toLowerCase() === 'racikan' ||
               gitems.length > 1;
 
             if (isRacikan) {
-              const sediaan = String(first.NAMA_RACIKAN ?? '').trim();
-              const rawAturan = String(first.ATURAN_PAKAI_MANUAL ?? '').trim();
-              const aturanTxt = rawAturan.replace(/^-\s*/, '').trim();
+              const sediaan = strField(first, 'NAMA_RACIKAN');
+              const aturanTxt = strField(first, 'ATURAN_PAKAI_MANUAL').replace(/^-\s*/, '').trim();
               const subLines = gitems
-                .map((it) => {
-                  const dn =
-                    (it.NAMA || '').trim() +
-                    (it.KEKUATAN_R_RACIK || it.KEKUATAN
-                      ? ' ' + (it.KEKUATAN_R_RACIK || it.KEKUATAN)
-                      : '') +
-                    (it.SEDAAN ? ', ' + it.SEDAAN : '') +
-                    (it.SATUAN ? ' @' + it.SATUAN : '');
-                  return { name: dn, jml: String(it.JUMLAH_R_PAKAI ?? '').trim() };
-                })
+                .map((it) => ({ name: drugName(it), jml: strField(it, 'JUMLAH_R_PAKAI') }))
                 .filter((s) => s.name);
-              const total = String(first.JUMLAH_RACIKAN ?? '').trim();
+              const total = strField(first, 'JUMLAH_RACIKAN');
               meds.push({
                 no: 'R/' + nr,
                 name: sediaan || 'Racikan',
@@ -385,13 +415,9 @@ whenFeatureEnabled('resepAsli', function () {
                 subMeds: subLines,
               });
             } else {
-              const dn =
-                (first.NAMA || '').trim() +
-                (first.KEKUATAN ? ' ' + first.KEKUATAN : '') +
-                (first.SEDAAN ? ', ' + first.SEDAAN : '') +
-                (first.SATUAN ? ' @' + first.SATUAN : '');
-              const jml = String(first.JUMLAH_R_RESEP ?? first.JUMLAH_R_PAKAI ?? '').trim();
-              const rawA = String(first.ATURAN_PAKAI_MANUAL ?? '').trim();
+              const dn = drugName(first);
+              const jml = strField(first, 'JUMLAH_R_RESEP', 'JUMLAH_R_PAKAI');
+              const rawA = strField(first, 'ATURAN_PAKAI_MANUAL');
               meds.push({ no: 'R/' + nr, name: dn, jml, aturan: rawA.replace(/^-\s*/, '').trim() });
             }
           }
@@ -542,6 +568,19 @@ whenFeatureEnabled('resepAsli', function () {
     // (mark buatan PC lain); promise-nya sudah berjalan sejak awal apply().
     const farmasiMarkHtml = resepPrintMarkHtml(await markLabelPromise);
 
+    // Judul cetak native (mis. "RESEP ASLI") dipertahankan bila ada.
+    // Prioritas elemen judul khusus; elemen generik (center/h1/h2) hanya
+    // dipakai bila teksnya pendek — blok kop panjang yang kebetulan memuat
+    // kata "resep" tidak boleh menjadi judul.
+    const pickShortTitle = (sel: string): string => {
+      const found = Array.from(page.querySelectorAll(sel))
+        .map((el) => txt(el))
+        .find((t) => t.length > 0 && t.length <= 80 && /resep/i.test(t) && !/tidak boleh/i.test(t));
+      return found ?? '';
+    };
+    const titleText =
+      pickShortTitle('.judul, .t-title') || pickShortTitle('center, h1, h2') || 'RESEP ASLI';
+
     // --- HTML ---
     const html =
       buildResepPrintHeader({
@@ -551,9 +590,15 @@ whenFeatureEnabled('resepAsli', function () {
           'Jl. Sk. Rd. Syahbudin, Mayang Mangurai, Alam Barajo, Kota Jambi<br/>Telp: (0741) 5910190',
       }) +
       farmasiMarkHtml +
+      '<div class="t-title">' +
+      esc(titleText) +
+      '</div>' +
       '<main class="t-main">' +
-      '<section class="t-left">' +
+      '<div class="tm-meta-grid">' +
       patientMetaHtml +
+      doctorMetaHtml +
+      '</div>' +
+      '<section class="t-left">' +
       '<div class="t-meds">' +
       medListHtml +
       '</div>' +
@@ -570,7 +615,6 @@ whenFeatureEnabled('resepAsli', function () {
       lampiranHtml +
       '</section>' +
       '<section class="t-right">' +
-      doctorMetaHtml +
       (telaahResep.length ? checkTable('Telaah Resep', telaahResep) : '') +
       (telaahObat.length ? checkTable('Telaah Obat', telaahObat) : '') +
       bawahHtml +
@@ -579,17 +623,33 @@ whenFeatureEnabled('resepAsli', function () {
       '<footer class="t-footer">' +
       esc(footerText) +
       '</footer>' +
-      '<div class="t-print no-print"><button type="button" class="t-btn" onclick="window.print()">Cetak</button></div>';
+      '<div class="t-print no-print"><button type="button" class="t-btn">Cetak</button></div>';
 
     page.innerHTML = html;
 
+    // Tombol Cetak via listener — inline onclick bisa diblokir CSP halaman.
+    page.querySelector('.t-btn')?.addEventListener('click', () => {
+      try {
+        window.print();
+      } catch {
+        /* abaikan */
+      }
+    });
+
     // Non-blocking: fetch nomor antrian (header global)
     attachResepQueueNumber(page, resepId);
+    // Biodata pasien/dokter mengikuti halaman telaah (bila terjangkau).
+    scheduleTelaahBiodataSync(page, resepId, () => true, {
+      diagnosa: diagValues.join(', '),
+      sip: getMeta('SIP') || getMeta('SIP Dokter'),
+    });
 
     // === ADAPTIVE DENSITY ===
     // Diukur ulang setelah font/gambar/data async siap — sekali ukur terlalu awal
     // (halaman masih lebih pendek) sehingga hasil cetak bisa melewati 241mm.
-    const TARGET = 866;
+    // A4 ≈ 1122px (target lama 866 = kertas sempit 105x241mm, membuat
+    // halaman A4 selalu compact/ultra).
+    const TARGET = 1120;
     const settle = (): void => {
       page.classList.remove('compact', 'ultra');
       if (page.scrollHeight > TARGET) {
@@ -612,38 +672,53 @@ whenFeatureEnabled('resepAsli', function () {
         Object.assign(document.createElement('style'), {
           id: SID,
           textContent: [
-            '/* PRINT: 105x241mm */',
+            '/* PRINT: A4 portrait */',
             '#telaah-resep{display:none!important}',
-            '.halaman{box-sizing:border-box;width:105mm!important;height:auto!important;max-height:241mm;margin:0!important;padding:0 3mm}',
-            '@page{size:105mm 241mm;margin:0}',
-            '.halaman *{box-sizing:border-box;font-size:11px!important}',
-            '.halaman{font-family:Arial,Helvetica,sans-serif;font-size:11px;line-height:1.25;color:#000;background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}',
-            '.t-title{text-align:center;font-weight:700;font-size:12px;letter-spacing:.3px;margin:2px 0 4px;text-transform:uppercase}',
+            'body{background:#e6e6e6}',
+            '.halaman{box-sizing:border-box;width:100%!important;max-width:210mm;height:auto!important;max-height:none;margin:12px auto!important;padding:8mm!important;background:#fff;box-shadow:0 1px 6px rgba(0,0,0,.25)}',
+            '@page{size:A4 portrait;margin:8mm}',
+            '.halaman *{box-sizing:border-box}',
+            '.halaman{font-family:"Times New Roman",Times,serif;font-size:9pt;line-height:1.25;color:#000;background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}',
+            '.t-hname{font-size:14pt!important}',
+            '.t-hsub{font-size:8pt!important}',
+            '.t-title{text-align:center;font-weight:700;font-size:11.5pt;letter-spacing:.3px;margin:2px 0 4px;text-transform:uppercase}',
             /* Header & obat: CSS global dari shared/resepPrintFormat */
             /* Metadata cards */
-            '.tm-card{background:#fff;padding:2px 0 4px;margin-bottom:4px;font-size:11px;border-bottom:0.5pt solid #333}',
-            '.tm-card--small .tm-label{font-size:9px!important}',
-            '.tm-card--small .tm-val{font-size:10px!important}',
+            '.tm-card{background:#fff;padding:2px 0 4px;margin-bottom:4px;font-size:9pt;border-bottom:0.5pt solid #333}',
+            '.tm-card--small .tm-label{font-size:8pt!important}',
+            '.tm-card--small .tm-val{font-size:8.2pt!important}',
             '.tm-col{display:flex;flex-direction:column;gap:3px}',
             '.tm-row{display:grid;grid-template-columns:35% 65%;column-gap:4px;align-items:start}',
             '.tm-card--left .tm-row{grid-template-columns:20% 65%}',
             '.tm-card--right .tm-row{grid-template-columns:30% 65%}',
-            '.tm-label{color:#5b6470;font-size:10px;line-height:1.25;text-align:left}',
+            '.tm-label{color:#5b6470;font-size:8.2pt;line-height:1.25;text-align:left}',
             '.tm-val{color:#000;line-height:1.25;word-wrap:break-word;overflow-wrap:anywhere}',
             '.tm-row.long{display:grid}',
             '.tm-row.long .tm-label{display:block}',
             /* Main 2-col */
             '.t-main{display:grid;grid-template-columns:62% 38%;gap:6px;align-items:start}',
+            '.t-main > .tm-meta-grid{grid-column:1/-1}',
+            '.tm-meta-grid{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:6mm;align-items:start}',
             '.t-left,.t-right{display:flex;flex-direction:column;gap:5px;min-width:0}',
             '.t-right .t-check{margin-bottom:0}',
             /* Daftar obat: CSS global dari shared/resepPrintFormat */
+            /* Baris obat gaya telaah: putus-putus + Jml pojok kanan. Prefix
+               .halaman .t-meds (0,3,0) agar menang dari CSS global
+               .halaman .med-jml hijau dsb. (0,2,0) yang dipasang sesudahnya. */
+            '.halaman .t-meds .med{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 2mm;padding:1.6mm 0;border-bottom:.5px dotted #999;margin-bottom:0}',
+            '.halaman .t-meds .med-line{display:flex;flex:1 1 100%;align-items:baseline;gap:0 1.5mm;min-width:0;text-align:left}',
+            '.halaman .t-meds .med-no{width:9mm;flex:none;font-weight:700}',
+            '.halaman .t-meds .med-name{flex:1;min-width:0;font-weight:400}',
+            '.halaman .t-meds .med-jml{flex:none;white-space:nowrap;margin-left:auto;font-weight:400;color:#000}',
+            '.halaman .t-meds .med-aturan{flex-basis:100%;margin:0 0 0 11mm;font-size:8.5pt;color:#000}',
+            '.halaman .t-meds .med-jadiracik{margin-left:11mm;font-size:8.5pt;font-weight:400}',
             /* Catatan */
             '.t-catatan{margin-bottom:8px;border:1px solid #f87171;border-radius:4px;padding:4px 6px;background:#fef2f2}',
-            '.t-catatan-title{font-weight:700;font-size:10px;color:#b91c1c;margin-bottom:2px}',
-            '.t-catatan-body{font-size:11px;color:#7f1d1d;line-height:1.35;white-space:normal}',
+            '.t-catatan-title{font-weight:700;font-size:8.2pt;color:#b91c1c;margin-bottom:2px}',
+            '.t-catatan-body{font-size:9pt;color:#7f1d1d;line-height:1.35;white-space:normal}',
             /* Tables */
-            'table{width:100%;border-collapse:collapse;font-size:10px}',
-            '.halaman th,.halaman td{border:0.5pt solid #333;padding:1px 3px;font-weight:400;font-size:10px!important;line-height:1.2}',
+            'table{width:100%;border-collapse:collapse;font-size:8.2pt}',
+            '.halaman th,.halaman td{border:0.5pt solid #333;padding:1px 3px;font-weight:400;font-size:8.2pt!important;line-height:1.2}',
             'thead th{font-weight:400}',
             '.yt{width:32px;text-align:center}',
             '.num{width:16px;text-align:center}',
@@ -657,19 +732,18 @@ whenFeatureEnabled('resepAsli', function () {
             '.blk3{min-height:35px}',
             '.blk4{height:40px;padding:.5pt 3px}',
             '.t-lampiran{margin-top:0}',
-            '.t-sub{text-align:center;font-size:10px!important;margin:3px 0}',
+            '.t-sub{text-align:center;font-size:8.2pt!important;margin:3px 0}',
             /* Footer */
-            '.t-footer{margin-top:10px;text-align:center;font-weight:700;font-style:italic;font-size:11px}',
+            '.t-footer{margin-top:10px;text-align:center;font-weight:700;font-style:italic;font-size:9pt}',
             '.t-print{margin-top:24px;display:flex;gap:8px}',
-            '.t-btn{border:1px solid #d1d5db;background:#fff;border-radius:6px;padding:6px 14px;font-size:11px;cursor:pointer}',
+            '.t-btn{border:1px solid #d1d5db;background:#fff;border-radius:6px;padding:6px 14px;font-size:9pt;cursor:pointer}',
             '.t-btn:hover{background:#f9fafb}',
-            '.no-print{display:none}',
-            '@media print{.no-print{display:none!important}}',
+            '@media print{body{background:#fff}.halaman{margin:0!important;padding:0!important;box-shadow:none!important;min-height:0!important;max-width:none!important;width:auto!important}.no-print{display:none!important}}',
             /* ADAPTIVE DENSITY */
             '.halaman.compact .tm-card{padding:1px 0 2px;margin-bottom:2px}',
             '.halaman.compact .tm-col{gap:2px}',
-            '.halaman.compact .tm-label{font-size:9px!important}',
-            '.halaman.compact .tm-val{font-size:10px!important}',
+            '.halaman.compact .tm-label{font-size:8pt!important}',
+            '.halaman.compact .tm-val{font-size:8.2pt!important}',
             '.halaman.compact .t-main{gap:4px}',
             '.halaman.compact .t-left,.halaman.compact .t-right{gap:3px}',
             '.halaman.compact .blk{height:30px}',
@@ -679,15 +753,15 @@ whenFeatureEnabled('resepAsli', function () {
             '.halaman.compact .t-footer{margin-top:6px}',
             '.halaman.ultra .tm-card{padding:1px 0;margin-bottom:1px}',
             '.halaman.ultra .tm-col{gap:1px}',
-            '.halaman.ultra .tm-label{font-size:8px!important}',
-            '.halaman.ultra .tm-val{font-size:9px!important}',
+            '.halaman.ultra .tm-label{font-size:7.5pt!important}',
+            '.halaman.ultra .tm-val{font-size:8pt!important}',
             '.halaman.ultra .t-main{gap:3px}',
             '.halaman.ultra .t-left,.halaman.ultra .t-right{gap:2px}',
             '.halaman.ultra .blk{height:30px}',
             '.halaman.ultra .blk3{min-height:20px}',
             '.halaman.ultra .blk4{height:30px}',
             '.halaman.ultra .t-lampiran{margin-top:0}',
-            '.halaman.ultra .t-footer{margin-top:4px;font-size:10px!important}',
+            '.halaman.ultra .t-footer{margin-top:4px;font-size:8.2pt!important}',
           ].join('\n'),
         }),
       );

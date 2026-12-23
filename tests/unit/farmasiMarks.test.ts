@@ -243,6 +243,16 @@ describe('farmasiMarks — gabung pusat (versi tunggal resep)', () => {
     expect(decideCentralAction({ ...dasar, centralHas: true, hasUnmark: true })).toBe('none');
   });
 
+  it('pusat true di samping mark klik user slug lain → jangan cerminkan (none)', () => {
+    expect(decideCentralAction({ ...dasar, centralHas: true, hasOtherUserMark: true })).toBe(
+      'none',
+    );
+    // Tanpa mark user lain, perilaku lama tetap: set-central.
+    expect(decideCentralAction({ ...dasar, centralHas: true, hasOtherUserMark: false })).toBe(
+      'set-central',
+    );
+  });
+
   it('pusat tidak ada & mark lokal fromCentral & tidak pending → forget', () => {
     expect(
       decideCentralAction({

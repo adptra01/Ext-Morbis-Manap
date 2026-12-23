@@ -37,6 +37,8 @@
     "src/features/sidepanel/**/*.tsx",
     "src/features/shared/*.ts",
     "src/features/farmasiMarks.ts",
+    "src/features/resepAsliPrint.ts",
+    "src/features/telaahResepPrint.ts",
     "src/features/antrolKirimWatch.ts",
     "src/features/fontInterGlobal.ts",
     "src/features/toolbar.ts",

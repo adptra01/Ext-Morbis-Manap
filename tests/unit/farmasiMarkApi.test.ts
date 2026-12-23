@@ -278,6 +278,27 @@ describe('farmasiMarkApi — fetchFarmasiMarkMapForIds (batch cetak)', () => {
     expect(map?.['farmasi-iter1']).toEqual({ R1: {}, R2: {}, R3: {} });
   });
 
+  it('>100 id di-chunk, bukan dipotong: semua id terkirim & hit di chunk kedua terbaca', async () => {
+    const urls: string[] = [];
+    vi.stubGlobal('fetch', async (url: string) => {
+      urls.push(String(url));
+      const u = new URL(String(url), 'http://localhost');
+      const ids = (u.searchParams.get('ids') ?? '').split(',');
+      const marks: Record<string, unknown> = {};
+      if (ids.includes('I100') && u.pathname.includes('farmasi-prb')) marks.I100 = {};
+      return { ok: true, status: 200, json: async () => ({ ok: true, marks }) };
+    });
+    const ids = Array.from({ length: 101 }, (_, i) => 'I' + i);
+    const map = await fetchFarmasiMarkMapForIds(ids);
+    // 7 slug × 2 chunk
+    expect(urls).toHaveLength(14);
+    const prbIds = urls
+      .filter((u) => u.includes('farmasi-prb'))
+      .flatMap((u) => (new URL(u, 'http://localhost').searchParams.get('ids') ?? '').split(','));
+    expect([...prbIds].sort()).toEqual([...ids].sort());
+    expect(map?.['farmasi-prb']).toEqual({ I100: {} });
+  });
+
   it('{ R1: null } → { R1: {} }, konsisten dengan batch yang menganggap R1 bertanda', async () => {
     vi.stubGlobal('fetch', async () => ({
       ok: true,

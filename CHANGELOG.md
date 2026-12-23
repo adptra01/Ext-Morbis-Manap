@@ -11,7 +11,7 @@
 
 ### ✨ feat
 
-- **resep** — hapus kotak PELAYANAN/HARGA/KETERANGAN dari salinan (`305747f`)
+- **resep** — hapus kotak PELAYANAN/HARGA/KETERANGAN dari salinan (`a38e373`)
 - **resep** — biodata salinan murni dari halaman telaah (`092db16`)
 - **resep** — biodata salinan diambil dari telaah + dilengkapi data kita (`1c8b79e`)
 - **resep** — salinan pakai data obat asli & sembunyikan kotak kosong (`4961e2d`)
@@ -2714,4 +2714,4 @@
 
 - first commit (`a943d05`)
 
-<!-- changelog-upto: 305747f18aff3bd995effd42c419ee45b60b5d98 -->
+<!-- changelog-upto: a38e3736d9b9bdf47a1d14227699d9272e62b644 -->

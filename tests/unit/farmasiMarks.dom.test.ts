@@ -387,6 +387,25 @@ describe('farmasiMarks DOM — pusat offline', () => {
     expect(item).toBeTruthy();
     expect(item?.fromCentral).toBe(true);
   });
+
+  it('navigasi SPA ke resep lain: cache pusat resep lama tidak mewarnai resep baru', async () => {
+    api.fetchFarmasiMarkBatch.mockImplementation(async (id: string) => {
+      if (id === RESEP) return { 'farmasi-prb': true };
+      // Resep baru: pusat menggantung — paint tidak boleh memakai cache lama.
+      return new Promise<Record<string, boolean> | null>(() => undefined);
+    });
+
+    const btn = await bootFeature();
+    await vi.waitFor(() => expect(btn.textContent).toContain('PRB'));
+
+    const input = document.getElementById('id_resep') as HTMLInputElement;
+    input.value = '999999';
+    btn.click();
+    const pop = document.getElementById('ext-farmasi-mark-popover') as HTMLElement;
+    expect(pop.style.display).toBe('block');
+    expect(popoverItems()[0].getAttribute('aria-checked')).toBe('false');
+    expect(btn.textContent).toContain('Tandai Farmasi');
+  });
 });
 
 describe('farmasiMarks DOM — Copy Resep', () => {
@@ -497,6 +516,51 @@ describe('farmasiMarks DOM — Copy Resep', () => {
     expect(document.querySelector('.ext-farmasi-mark-wrap')).toBeNull();
   });
 
+  it('copy resep tanpa root .halaman: blok tabel terluar jadi ext-print-root', async () => {
+    document.querySelectorAll('style').forEach((st) => st.remove());
+    document.body.innerHTML =
+      '<div id="wrap"><table>' +
+      '<tr><td>Nama Pasien</td><td>: PASIEN UJI</td></tr>' +
+      '</table></div>';
+    await bootCopyPrint();
+    await vi.waitFor(() => {
+      expect(document.querySelector('#wrap')?.classList.contains('ext-print-root')).toBe(true);
+    });
+    const css = document.getElementById('ext-resep-print-shell')?.textContent ?? '';
+    expect(css).toContain('.ext-print-root');
+  });
+
+  it('copy resep: daftar obat markup .rx ikut di-rebuild', async () => {
+    document.body.innerHTML =
+      '<div class="halaman">' +
+      '<div class="head-nota"><table>' +
+      '<tr><td>Nama Pasien</td><td>: PASIEN UJI</td></tr>' +
+      '</table></div>' +
+      '<div class="rx"><span class="no">R/1</span>' +
+      '<div class="isi">Obat A<div class="sig">1x1</div></div>' +
+      '<span class="jml">Jml: 5</span></div>' +
+      '</div>';
+    await bootCopyPrint();
+    await vi.waitFor(
+      () => {
+        expect(document.querySelector('.t-meds .med')?.textContent).toContain('Obat A');
+      },
+      { timeout: 3000, interval: 50 },
+    );
+    expect(document.querySelector('.t-title')?.textContent).toBe('Copy Resep');
+  });
+
+  it('copy resep tanpa daftar obat: shell A4 tetap dipasang', async () => {
+    document.querySelectorAll('style').forEach((st) => st.remove());
+    await bootCopyPrint();
+    await vi.waitFor(() => {
+      expect(document.getElementById('ext-resep-print-shell')).not.toBeNull();
+    });
+    const css = document.getElementById('ext-resep-print-shell')?.textContent ?? '';
+    expect(css).toContain('@page{size:A4 portrait;margin:8mm}');
+    expect(css).toContain('Times New Roman');
+  });
+
   it('salinan resep: rebuild format global tanpa kotak tabel kosong', async () => {
     document.body.innerHTML =
       '<div class="halaman">' +
@@ -540,30 +604,34 @@ describe('farmasiMarks DOM — Copy Resep', () => {
     expect(host?.firstElementChild?.classList.contains('t-head')).toBe(true);
     expect(document.querySelector('.t-antrian')).not.toBeNull();
     expect(host?.getAttribute('ext-salinan-proc')).toBe('1');
-    // Rebuild kerangka telaah: daftar resep + kotak kanan, tanpa tabel kosong copy.
+    // Rebuild kerangka telaah: daftar resep + kanan, tanpa tabel kosong copy.
     expect(document.querySelectorAll('.t-check')).toHaveLength(0);
-    expect(document.querySelector('.rx')).not.toBeNull();
+    // Kotak PELAYANAN/HARGA/KETERANGAN telah dihapus dari salinan.
+    expect(document.querySelectorAll('table.kotak')).toHaveLength(0);
+    // Daftar obat hasil rebuild WAJIB ada (meds fixture terparse dari tabel).
+    expect(document.querySelectorAll('.rx')).toHaveLength(2);
     expect(document.querySelector('.rx-judul')?.textContent).toBe('Daftar Resep');
+    expect(host?.textContent).toContain('Lansoprazol');
+    expect(host?.textContent).toContain('1x1 pagi AC');
     expect(document.querySelector('.t-admin')).toBeNull();
     expect(document.querySelector('.t-check')).toBeNull();
-    expect(document.querySelector('.main')).not.toBeNull();
+    // Kanan tidak ada karena kotak dihapus.
     expect(document.querySelector('.t-right')).toBeNull();
     // Bio data pasien | dokter: 1 container, 2 kartu kiri-kanan (pola copy).
     expect(document.querySelectorAll('.tm-meta-grid > .tm-card')).toHaveLength(2);
     expect(document.querySelectorAll('.tm-meta-grid .tm-row').length).toBeGreaterThan(4);
     // Judul native diganti judul global (posisi: di bawah mark).
     expect(document.querySelector('center')).toBeNull();
-    expect(document.querySelector('.judul')?.textContent).toBe('Salinan Resep');
-    // Kotak PELAYANAN/HARGA/KETERANGAN telah dihapus dari salinan.
-    expect(document.querySelectorAll('table.kotak')).toHaveLength(0);
-    expect(document.querySelector('.main')?.classList.contains('main--single')).toBe(false);
-    expect(document.querySelector('.dokter-nama')?.textContent).toContain('dr. Uji');
-    // Nilai info pasien & dokter + obat tetap ada setelah rebuild.
+    const judulElement = document.querySelector('.judul');
+    expect(judulElement?.textContent).toBe('Salinan Resep');
+    // Kotak HTS (Paraf 1-4) & tanda tangan dokter dihapus dari salinan.
+    expect(document.querySelector('.hts')).toBeNull();
+    expect(document.querySelector('.dokter')).toBeNull();
+    expect(document.querySelector('.bawah-kiri')).toBeNull();
+    // Nilai info pasien & dokter tetap ada setelah rebuild.
     const native = host?.textContent ?? '';
     expect(native).toContain('PASIEN UJI');
     expect(native).toContain('dr. Uji');
-    expect(native).toContain('Lansoprazol');
-    expect(native).toContain('1x1 pagi AC');
     // Ukuran salinan mengikuti halaman telaah (A4, Times 9pt, margin 8mm).
     const css = document.getElementById('ext-resep-salinan-telaah')?.textContent ?? '';
     expect(css).toContain('@page{size:A4 portrait;margin:8mm}');
@@ -597,10 +665,10 @@ describe('farmasiMarks DOM — Copy Resep', () => {
     // Dua kemunculan R/1 yang sama tetap dicetak (data asli salinan).
     const rx = Array.from(document.querySelectorAll('.rx .no')).map((el) => el.textContent);
     expect(rx).toEqual(['R/1', 'R/1', 'R/2']);
-    // Kotak PELAYANAN/HARGA/KETERANGAN telah dihapus dari salinan.
+    // Varian tabel 3 kolom (R/n | nama | jml): Jml sel ke-3 ikut terbaca.
+    expect(document.querySelectorAll('.rx .jml')).toHaveLength(3);
+    // Catakan: kotak PELAYANAN/HARGA/KETERANGAN telah dihapus, jadi tidak ada pengecekan hidden.
     expect(document.querySelectorAll('table.kotak')).toHaveLength(0);
-    // Kolom kanan tidak memakan lebar karena tidak ada kotak.
-    expect(document.querySelector('.main')?.classList.contains('main--single')).toBe(true);
   });
 
   it('salinan resep: seluruh biodata diambil dari telaah', async () => {
@@ -666,6 +734,122 @@ describe('farmasiMarks DOM — Copy Resep', () => {
     expect(text).not.toContain('No Resep');
     // Dua kolom: kiri pasien, kanan dokter.
     expect(document.querySelectorAll('.tm-meta-grid > .tm-card')).toHaveLength(2);
+  });
+
+  it('salinan resep: Diagnosa & SIP diisi dari data salinan bila telaah kosong', async () => {
+    document.body.innerHTML =
+      '<div class="halaman">' +
+      '<div class="head-nota"><table>' +
+      '<tr><td>Nama Pasien</td><td>: PASIEN UJI</td></tr>' +
+      '<tr><td>SIP</td><td>: SIP-9</td></tr>' +
+      '<tr><td>Diagnosa</td><td>: D-9</td></tr>' +
+      '</table></div>' +
+      '<div class="head-nota"><table>' +
+      '<tr><td>R/1</td><td>Obat A</td><td>5</td><td></td></tr>' +
+      '</table></div>' +
+      '</div>';
+    // Telaah tanpa baris Diagnosa/SIP.
+    const telaahHtml =
+      '<html><body><div class="pasien"><div>' +
+      '<div class="row"><span>Nama Pasien</span><b>:</b><span>PASIEN TELAAH</span></div>' +
+      '</div><div>' +
+      '<div class="row"><span>Nama Dokter</span><b>:</b><span>dr. Telaah</span></div>' +
+      '</div></div></body></html>';
+    vi.stubGlobal('fetch', async (url: unknown) => {
+      const u = String(url);
+      if (u.includes('telaah-resep-manap-new')) {
+        return { ok: true, status: 200, text: async () => telaahHtml, json: async () => ({}) };
+      }
+      return { ok: false, status: 404, text: async () => '', json: async () => ({}) };
+    });
+    setUrl('http://localhost/inventory/print/cetak-resep?id_resep=244889');
+    vi.resetModules();
+    await import('../../src/features/farmasiMarks.js');
+
+    await vi.waitFor(
+      () => {
+        expect(document.querySelector('.tm-meta-grid')?.textContent).toContain('PASIEN TELAAH');
+      },
+      { timeout: 3000, interval: 50 },
+    );
+    const text = document.querySelector('.tm-meta-grid')?.textContent ?? '';
+    // Nilai telaah tetap dipakai...
+    expect(text).toContain('dr. Telaah');
+    // ...dan Diagnosa/SIP yang tidak ada di telaah diisi dari data salinan.
+    expect(text).toContain('Diagnosa');
+    expect(text).toContain('D-9');
+    expect(text).toContain('SIP');
+    expect(text).toContain('SIP-9');
+  });
+
+  it('salinan resep: biodata .pasien native (span label) terbaca', async () => {
+    // Struktur native cetak MORBIS: <span>Label</span><b>:</b><span>Nilai</span>.
+    document.body.innerHTML =
+      '<div class="halaman">' +
+      '<div class="pasien"><div>' +
+      '<div class="row"><span>Tanggal Resep</span><b>:</b><span>22/12/2026 00:02:09</span></div>' +
+      '<div class="row"><span>No. RM</span><b>:</b><span>00057621</span></div>' +
+      '<div class="row"><span>Penjamin</span><b>:</b><span>BPJS Kesehatan</span></div>' +
+      '</div><div>' +
+      '<div class="row"><span>Nama Pasien</span><b>:</b><span>AMILUDDIN</span></div>' +
+      '<div class="row"><span>Nama Dokter</span><b>:</b><span>Dr. Karina</span></div>' +
+      '</div></div>' +
+      '<div class="head-nota"><table>' +
+      '<tr><td>R/1</td><td>Obat A</td><td>5</td><td></td></tr>' +
+      '</table></div>' +
+      '</div>';
+    vi.stubGlobal('fetch', async () => ({ ok: false, status: 404, json: async () => ({}) }));
+    setUrl('http://localhost/inventory/print/cetak-resep?id_resep=244889');
+    vi.resetModules();
+    await import('../../src/features/farmasiMarks.js');
+
+    await vi.waitFor(
+      () => {
+        expect(document.querySelector('.halaman .t-head')).not.toBeNull();
+      },
+      { timeout: 3000, interval: 50 },
+    );
+    const text = document.querySelector('.tm-meta-grid')?.textContent ?? '';
+    expect(text).toContain('AMILUDDIN');
+    expect(text).toContain('00057621');
+    expect(text).toContain('Dr. Karina');
+    expect(text).toContain('BPJS Kesehatan');
+  });
+
+  it('copy resep: biodata juga disinkronkan dari telaah', async () => {
+    document.body.innerHTML =
+      '<div class="halaman">' +
+      '<div class="head-nota"><table>' +
+      '<tr><td>Nama Pasien</td><td>: PASIEN UJI</td></tr>' +
+      '</table></div>' +
+      '<div class="head-nota"><table>' +
+      '<tr><td>R/1</td><td>Obat A</td><td>5</td><td></td></tr>' +
+      '</table></div>' +
+      '</div>';
+    const telaahHtml =
+      '<html><body><div class="pasien"><div>' +
+      '<div class="row"><span>Nama Pasien</span><b>:</b><span>PASIEN TELAAH</span></div>' +
+      '</div><div>' +
+      '<div class="row"><span>Nama Dokter</span><b>:</b><span>dr. Telaah</span></div>' +
+      '</div></div></body></html>';
+    vi.stubGlobal('fetch', async (url: unknown) => {
+      const u = String(url);
+      if (u.includes('telaah-resep-manap-new')) {
+        return { ok: true, status: 200, text: async () => telaahHtml, json: async () => ({}) };
+      }
+      return { ok: false, status: 404, text: async () => '', json: async () => ({}) };
+    });
+    setUrl('http://localhost/all-cetak/resep/cetak-copy-resep?id=244889');
+    vi.resetModules();
+    await import('../../src/features/farmasiMarks.js');
+
+    await vi.waitFor(
+      () => {
+        expect(document.querySelector('.tm-meta-grid')?.textContent).toContain('PASIEN TELAAH');
+      },
+      { timeout: 3000, interval: 50 },
+    );
+    expect(document.querySelector('.tm-meta-grid')?.textContent).toContain('dr. Telaah');
   });
 
   it('salinan resep: mark farmasi tampil di ATAS judul lembar', async () => {
@@ -781,8 +965,10 @@ describe('farmasiMarks DOM — Copy Resep', () => {
     const medsText = document.querySelector('.t-meds')?.textContent ?? '';
     expect(document.querySelectorAll('.t-meds .med')).toHaveLength(2);
     expect(medsText.match(/R\/1/g)).toHaveLength(1);
-    expect(medsText).toContain('Amlodipin Tablet 10 Mg Dosis: 1/1, Jml: 30');
-    expect(medsText).toContain('Candesartan Tablet 16 mg Dosis: 1/1, Jml: 30');
+    // Jml kini span terpisah (pojok kanan), bukan teks ", Jml: …" di baris nama.
+    expect(medsText).toContain('Amlodipin Tablet 10 Mg Dosis: 1/1');
+    expect(medsText).toContain('Candesartan Tablet 16 mg Dosis: 1/1');
+    expect(document.querySelectorAll('.t-meds .med-jml')).toHaveLength(2);
     expect(document.body.textContent).toContain('dr. Uji');
     expect(document.body.textContent).toContain('Hipertensi');
   });
@@ -862,9 +1048,54 @@ describe('farmasiMarks DOM — Copy Resep', () => {
       { timeout: 3000, interval: 50 },
     );
     // Rebuild penuh dengan kerangka telaah.
-    expect(document.querySelector('.rx')).not.toBeNull();
+    // Catatan: kotak PELAYANAN/HARGA/KETERANGAN telah dihapus dari salinan .page.
+    expect(document.querySelectorAll('.page table.kotak')).toHaveLength(0);
+    expect(document.querySelector('.rx-judul')?.textContent).toBe('Daftar Resep');
     expect(document.querySelector('.tm-meta-grid')?.textContent).toContain('PASIEN UJI');
     expect(document.querySelector('.page')?.getAttribute('ext-salinan-proc')).toBe('1');
     expect(document.querySelector('.judul')?.textContent).toBe('Salinan Resep');
+  });
+
+  it('salinan markup .rx racikan: bahan & Jml total ter-parse benar', async () => {
+    document.body.innerHTML =
+      '<div class="halaman">' +
+      '<div class="head-nota"><table><tr><td>Nama Pasien</td><td>: PASIEN UJI</td></tr></table></div>' +
+      '<div class="rx"><span class="no">R/1</span><div class="isi">' +
+      '<div class="racik-meta"><div class="racik-item"><span>Obat Racik A</span><span class="jml">Jml: 2</span></div>' +
+      '<div class="racik-item"><span>Obat Racik B</span><span class="jml">Jml: 3</span></div></div>' +
+      '<div class="sig">3x1</div></div><span class="jml">Jml: 1</span></div>' +
+      '</div>';
+    vi.stubGlobal('fetch', async () => ({ ok: false, status: 404, json: async () => ({}) }));
+    setUrl('http://localhost/inventory/print/cetak-resep?id_resep=244889');
+    vi.resetModules();
+    await import('../../src/features/farmasiMarks.js');
+
+    await vi.waitFor(() => expect(document.querySelector('.halaman .t-head')).not.toBeNull(), {
+      timeout: 3000,
+      interval: 50,
+    });
+    const items = Array.from(document.querySelectorAll('.rx .racik-item'));
+    expect(items).toHaveLength(2);
+    expect(items[0].textContent).toContain('Obat Racik A');
+    expect(items[0].querySelector('.jml')?.textContent).toContain('2');
+    expect(items[1].textContent).toContain('Obat Racik B');
+    // Jml total (.jml anak langsung .rx) adalah "1" — bukan Jml bahan pertama.
+    expect(document.querySelector('.rx > .jml')?.textContent).toContain('1');
+    expect(document.querySelector('.rx .sig')?.textContent).toContain('3x1');
+  });
+
+  it('copy tanpa root .halaman/.page: badge dipasang di dalam blok tabel ext-print-root', async () => {
+    document.querySelectorAll('style').forEach((st) => st.remove());
+    document.body.innerHTML =
+      '<div id="wrap"><table>' +
+      '<tr><td>Nama Pasien</td><td>: PASIEN UJI</td></tr>' +
+      '</table></div>';
+    setMark('farmasi-prb', COPY, window.localStorage, Date.now(), false);
+    await bootCopyPrint();
+
+    await vi.waitFor(() => {
+      expect(document.querySelector('#wrap .ext-farmasi-mark')?.textContent).toBe('PRB');
+    });
+    expect(document.getElementById('wrap')?.classList.contains('ext-print-root')).toBe(true);
   });
 });
