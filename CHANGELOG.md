@@ -7,6 +7,12 @@
 
 ---
 
+## 2026-12-23
+
+### 🐛 fix
+
+- **farmasi** — review cetak & mark farmasi — berbagai kasus error diperbaiki (`a148a8b`)
+
 ## 2026-12-22
 
 ### ✨ feat
@@ -2714,4 +2720,4 @@
 
 - first commit (`a943d05`)
 
-<!-- changelog-upto: a38e3736d9b9bdf47a1d14227699d9272e62b644 -->
+<!-- changelog-upto: 6f97a7151bc49b5fd48f16c76bdedd6b1e7803c7 -->

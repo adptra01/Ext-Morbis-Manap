@@ -1,4 +1,12 @@
 {
-  "version": 1,
-  "skills": {}
+  "skills": {
+    "bridge-anything": {
+      "commit": "170c2c3903ad5d845d110ad1b58a6582841da130",
+      "computedHash": "dc4d941660fd6934c6018d2d89b5faa9ef53e7a44b06506a6420f2b9e8b22a2c",
+      "skillPath": "skills/bridge-anything/SKILL.md",
+      "source": "duozokker/bridge-anything",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
 }
