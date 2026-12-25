@@ -10,8 +10,9 @@
  * DDEV: http://simrs-reports.ddev.site).
  */
 import { sendMessage } from '../../shared/messaging';
+import { FARMASI_APP_BASE, isAllowedFarmasiBase } from './farmasiBase.js';
 
-export const FARMASI_APP_BASE = 'http://dev.rsudkotajambi.id/rs';
+export { FARMASI_APP_BASE, isAllowedFarmasiBase };
 
 export type QueueEventType = 'ENQUEUE' | 'CALL' | 'RECALL' | 'SKIP' | 'DONE' | 'TUNDA' | 'BATAL';
 
@@ -60,27 +61,6 @@ const FALLBACK_CANDIDATES = ['http://dev.rsudkotajambi.id/rs', 'http://103.147.2
  *  TIDAK disaring agar tes lintas env + alur farmasi tak terganggu.
  *  `*.ddev.site` lolos karena wildcard DNS-nya selalu resolve ke 127.0.0.1
  *  (dipakai untuk tes lintas env, lihat header file). */
-// 192.168.8.4 = host MORBIS LAN RS (sama dengan CASEMIX/PROXY allowlist).
-const FARMASI_ALLOWED_HOSTS = [
-  'dev.rsudkotajambi.id',
-  '103.147.236.138',
-  '192.168.8.4',
-  'localhost',
-  '127.0.0.1',
-];
-const FARMASI_ALLOWED_SUFFIXES = ['.rsudkotajambi.id', '.ddev.site'];
-
-export function isAllowedFarmasiBase(url: string): boolean {
-  try {
-    const u = new URL(url);
-    if (u.protocol !== 'http:' && u.protocol !== 'https:') return false;
-    const h = u.hostname.toLowerCase();
-    if (FARMASI_ALLOWED_HOSTS.includes(h)) return true;
-    return FARMASI_ALLOWED_SUFFIXES.some((s) => h.endsWith(s));
-  } catch {
-    return false;
-  }
-}
 
 /** Fetch API antrian via service worker — PNA-immune. SW punya host_permissions
  *  (semua http/https) dan tidak berjalan dari konteks halaman publik, jadi fetch

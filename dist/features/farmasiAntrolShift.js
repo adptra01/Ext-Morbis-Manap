@@ -29,20 +29,8 @@ var __morbis_feature = (() => {
     });
   }
 
-  // src/features/shared/farmasiQueueSync.ts
+  // src/features/shared/farmasiBase.ts
   var FARMASI_APP_BASE = "http://dev.rsudkotajambi.id/rs";
-  var cachedBase = null;
-  var basePromise = null;
-  async function storedBaseCandidates() {
-    try {
-      const result = await chrome.storage.local.get("extensionCustomUrls");
-      const urls = (result.extensionCustomUrls ?? []).filter((u) => u.url && u.enabled !== false);
-      return urls.map((u) => u.url.replace(/\/+$/, "") + "/rs");
-    } catch {
-      return [];
-    }
-  }
-  var FALLBACK_CANDIDATES = ["http://dev.rsudkotajambi.id/rs", "http://103.147.236.138/rs"];
   var FARMASI_ALLOWED_HOSTS = [
     "dev.rsudkotajambi.id",
     "103.147.236.138",
@@ -62,6 +50,20 @@ var __morbis_feature = (() => {
       return false;
     }
   }
+
+  // src/features/shared/farmasiQueueSync.ts
+  var cachedBase = null;
+  var basePromise = null;
+  async function storedBaseCandidates() {
+    try {
+      const result = await chrome.storage.local.get("extensionCustomUrls");
+      const urls = (result.extensionCustomUrls ?? []).filter((u) => u.url && u.enabled !== false);
+      return urls.map((u) => u.url.replace(/\/+$/, "") + "/rs");
+    } catch {
+      return [];
+    }
+  }
+  var FALLBACK_CANDIDATES = ["http://dev.rsudkotajambi.id/rs", "http://103.147.236.138/rs"];
   async function queueApiFetch(url, method, body) {
     return sendMessage({ type: "QUEUE_API", url, method, body });
   }

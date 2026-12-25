@@ -1,4 +1,5 @@
 import { whenFeatureEnabled } from './shared/featureGate.js';
+import { farmasiAppBase, isAllowedFarmasiBase } from './shared/farmasiBase.js';
 /* AntrianTools – rewrite sederhana (build 2026‑08‑10) */
 whenFeatureEnabled('antrianTools', function () {
   // Guard anti double-inject: file ini terdaftar di manifest content_scripts
@@ -32,17 +33,24 @@ whenFeatureEnabled('antrianTools', function () {
     }
   }
 
+  // Base App Reports: override localStorage 'ext-farmasi-app-base' wajib lolos
+  // allowlist host (isAllowedFarmasiBase di farmasiQueueSync) — key itu bisa
+  // ditulis JS asing di origin MORBIS. farmasiAppBase() sudah memvalidasi
+  // override dan jatuh ke konstanta prod http://dev.rsudkotajambi.id/rs.
+  // Query/hash dibuang agar penambahan path '/kiosk/mesin-antrian' tetap valid.
+  function reportAppBase(): string {
+    try {
+      const u = new URL(farmasiAppBase());
+      return u.origin + u.pathname.replace(/\/+$/, '');
+    } catch {
+      return 'http://dev.rsudkotajambi.id/rs';
+    }
+  }
+
   // URL sintesis server RS (GET /api/tts) — pengganti Google langsung:
   // extension hanya menghubungi server RS sendiri (first-party).
   function rsTtsUrl(msg: string): string {
-    let base = 'http://dev.rsudkotajambi.id/rs';
-    try {
-      const ov = localStorage.getItem('ext-farmasi-app-base');
-      if (ov && /^https?:\/\//.test(ov)) base = ov.replace(/\/+$/, '');
-    } catch {
-      /* ignore localStorage error */
-    }
-    return base + '/api/tts?text=' + encodeURIComponent(msg) + '&lang=id';
+    return reportAppBase() + '/api/tts?text=' + encodeURIComponent(msg) + '&lang=id';
   }
 
   // Tunggu target DOM muncul (MutationObserver + debounce), panggil fn tiap mutasi
@@ -518,6 +526,20 @@ whenFeatureEnabled('antrianTools', function () {
         });
         document.head.appendChild(frag);
       }
+      const reportBase = reportAppBase();
+      const mesinUrl = window.location.origin + window.location.pathname;
+      const bridgeUrl = reportBase + '/kiosk/mesin-antrian?from=' + encodeURIComponent(mesinUrl);
+      // ANTI-TRIGGER: kartu bridge sengaja TANPA onclick dan TANPA hidden input
+      // (nomor-/poli-/polinama-/max-/penjamin-/kode-/nomortampil-) agar tidak
+      // cocok selector '[onclick^="antrian("]' milih attachPrintClick() maupun
+      // daftar polis di renderMesinUI(). Satu-satunya aksi = klik di bawah.
+      const bridgeCard = (label: string, icon: string, desc: string) =>
+        `<button class="ext-m-card ext-m-card-bridge" type="button" data-bridge-url="${esc(bridgeUrl)}">` +
+        `<span class="ext-m-ico"><span class="ms" aria-hidden="true">${esc(icon)}</span></span>` +
+        `<span class="ext-m-label">${esc(label)}</span>` +
+        `<span class="ext-m-card-sub">${esc(desc)}</span>` +
+        '</button>';
+
       const ui = document.createElement('div');
       ui.id = 'ext-mesin-ui';
       ui.innerHTML =
@@ -548,6 +570,7 @@ whenFeatureEnabled('antrianTools', function () {
         '      <p>Pilih kategori layanan yang Anda butuhkan untuk melanjutkan</p>' +
         '    </div>' +
         '    <div class="ext-m-grid">' +
+        bridgeCard('PENDAFTARAN MANDIRI', 'how_to_reg', 'Daftar / cek pasien (alur baru)') +
         polis
           .map(
             (p) =>
@@ -567,6 +590,7 @@ whenFeatureEnabled('antrianTools', function () {
               '</button>',
           )
           .join('') +
+        bridgeCard('LAYANAN INFORMASI', 'support_agent', 'Bantuan & informasi (alur baru)') +
         '    </div>' +
         '    <div class="ext-m-hint">' +
         '      <span class="ms" aria-hidden="true">touch_app</span>' +
@@ -587,6 +611,19 @@ whenFeatureEnabled('antrianTools', function () {
       // badge + tombol fullscreen: klik = toggle fullscreen (pengganti yang dulu floating)
       ui.querySelectorAll('.ext-m-badge, .ext-m-fs').forEach((el) =>
         el.addEventListener('click', enterFullscreen),
+      );
+      // Kartu bridge (alur baru) — buka tab baru ke halaman publik Reports-app.
+      // Tidak menyentuh handler antrian() kartu existing; URL dicek ulang terhadap
+      // allowlist sebelum window.open (jaga-jaga bila atribut DOM diubah skrip lain).
+      ui.querySelectorAll<HTMLButtonElement>('.ext-m-card-bridge[data-bridge-url]').forEach(
+        (btn) => {
+          btn.addEventListener('click', () => {
+            const url = btn.getAttribute('data-bridge-url');
+            if (!url || !isAllowedFarmasiBase(url)) return;
+            window.open(url, '_blank', 'noopener');
+            extLog('mesin_bridge_open', true, { url });
+          });
+        },
       );
       injectCSS('ext-mesin-ui-css', [
         '#ext-mesin-ui{position:fixed;inset:0;z-index:999998;display:flex;flex-direction:column;background:#D5E9DB;color:#212529;font-family:"Inter","Segoe UI",system-ui,sans-serif;overflow-y:auto;}',
@@ -622,6 +659,10 @@ whenFeatureEnabled('antrianTools', function () {
         '.ext-m-ico-num{font-size:64px;font-weight:700;color:#0f5132;letter-spacing:-.02em;line-height:1;}',
         '.ext-m-label{font-size:24px;font-weight:700;color:#212529;text-align:center;width:100%;}',
         '.ext-m-card:hover .ext-m-label{color:#0f5132;}',
+        '.ext-m-card-sub{font-size:13px;color:#6c757d;margin-top:-10px;text-align:center;line-height:1.35;}',
+        '.ext-m-card-bridge .ext-m-ico{background:#e7f1ff;color:#0d6efd;}',
+        '.ext-m-card-bridge:hover{border-color:#0d6efd;background:#f3f8ff;}',
+        '.ext-m-card-bridge:hover .ext-m-label{color:#0d6efd;}',
         // Instruction pill (pulse)
         '.ext-m-hint{margin-top:8px;display:flex;align-items:center;gap:8px;background:#fff;padding:12px 24px;border-radius:999px;box-shadow:0 1px 2px rgba(0,0,0,.04);border:1px solid #e9ecef;color:#495057;font-size:18px;animation:ext-m-pulse 2s ease-in-out infinite;}',
         '.ext-m-hint .ms{color:#0f5132;font-size:24px;}',

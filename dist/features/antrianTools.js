@@ -38,6 +38,39 @@ var __morbis_feature = (() => {
     }).catch((e) => console.error(`[featureGate:${key}] gagal baca config:`, e));
   }
 
+  // src/features/shared/farmasiBase.ts
+  var FARMASI_APP_BASE = "http://dev.rsudkotajambi.id/rs";
+  var FARMASI_ALLOWED_HOSTS = [
+    "dev.rsudkotajambi.id",
+    "103.147.236.138",
+    "192.168.8.4",
+    "localhost",
+    "127.0.0.1"
+  ];
+  var FARMASI_ALLOWED_SUFFIXES = [".rsudkotajambi.id", ".ddev.site"];
+  function isAllowedFarmasiBase(url) {
+    try {
+      const u = new URL(url);
+      if (u.protocol !== "http:" && u.protocol !== "https:") return false;
+      const h = u.hostname.toLowerCase();
+      if (FARMASI_ALLOWED_HOSTS.includes(h)) return true;
+      return FARMASI_ALLOWED_SUFFIXES.some((s) => h.endsWith(s));
+    } catch {
+      return false;
+    }
+  }
+  function farmasiAppBase() {
+    try {
+      const ov = localStorage.getItem("ext-farmasi-app-base");
+      if (ov && isAllowedFarmasiBase(ov)) {
+        const b = ov.replace(/\/+$/, "");
+        return b;
+      }
+    } catch {
+    }
+    return FARMASI_APP_BASE;
+  }
+
   // src/features/antrianTools.ts
   whenFeatureEnabled("antrianTools", function() {
     if (document.documentElement.getAttribute("data-ext-antrian-tools") !== "1") return;
@@ -60,14 +93,16 @@ var __morbis_feature = (() => {
         return true;
       }
     }
-    function rsTtsUrl(msg) {
-      let base = "http://dev.rsudkotajambi.id/rs";
+    function reportAppBase() {
       try {
-        const ov = localStorage.getItem("ext-farmasi-app-base");
-        if (ov && /^https?:\/\//.test(ov)) base = ov.replace(/\/+$/, "");
+        const u = new URL(farmasiAppBase());
+        return u.origin + u.pathname.replace(/\/+$/, "");
       } catch {
+        return "http://dev.rsudkotajambi.id/rs";
       }
-      return base + "/api/tts?text=" + encodeURIComponent(msg) + "&lang=id";
+    }
+    function rsTtsUrl(msg) {
+      return reportAppBase() + "/api/tts?text=" + encodeURIComponent(msg) + "&lang=id";
     }
     function waitForDom(fn, timeoutMs = 8e3) {
       let done = false;
@@ -439,16 +474,28 @@ var __morbis_feature = (() => {
           });
           document.head.appendChild(frag);
         }
+        const reportBase = reportAppBase();
+        const mesinUrl = window.location.origin + window.location.pathname;
+        const bridgeUrl = reportBase + "/kiosk/mesin-antrian?from=" + encodeURIComponent(mesinUrl);
+        const bridgeCard = (label, icon, desc) => `<button class="ext-m-card ext-m-card-bridge" type="button" data-bridge-url="${esc(bridgeUrl)}"><span class="ext-m-ico"><span class="ms" aria-hidden="true">${esc(icon)}</span></span><span class="ext-m-label">${esc(label)}</span><span class="ext-m-card-sub">${esc(desc)}</span></button>`;
         const ui = document.createElement("div");
         ui.id = "ext-mesin-ui";
-        ui.innerHTML = `<header class="ext-m-head">  <div class="ext-m-brand">    <img class="ext-m-logo" src="/assets/images/logo/Kota Jambi.png" alt="Logo RSUD H. Abdul Manap"       onerror="this.style.display='none';this.nextElementSibling.style.display='flex';">    <span class="ms ext-m-logo-fallback" aria-hidden="true" style="display:none;">medical_services</span>    <div class="ext-m-titles">      <span class="ext-m-title">RSUD H. Abdul Manap Kota Jambi</span>      <span class="ext-m-sub">Melayani Dengan Setulus Hati</span>    </div>  </div>  <div class="ext-m-actions">    <button class="ext-m-badge" type="button" title="Fullscreen / Fit Screen Device">ANTRIAN TOOLS AKTIF</button>    <button class="ext-m-fs" type="button" title="Fullscreen / Fit Screen Device">      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">        <path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/>      </svg>    </button>  </div></header><main class="ext-m-main">  <div class="ext-m-decor" aria-hidden="true"></div>  <div class="ext-m-content">    <div class="ext-m-heading">      <h1>Silakan Ambil Nomor Antrian Anda</h1>      <p>Pilih kategori layanan yang Anda butuhkan untuk melanjutkan</p>    </div>    <div class="ext-m-grid">` + polis.map(
+        ui.innerHTML = `<header class="ext-m-head">  <div class="ext-m-brand">    <img class="ext-m-logo" src="/assets/images/logo/Kota Jambi.png" alt="Logo RSUD H. Abdul Manap"       onerror="this.style.display='none';this.nextElementSibling.style.display='flex';">    <span class="ms ext-m-logo-fallback" aria-hidden="true" style="display:none;">medical_services</span>    <div class="ext-m-titles">      <span class="ext-m-title">RSUD H. Abdul Manap Kota Jambi</span>      <span class="ext-m-sub">Melayani Dengan Setulus Hati</span>    </div>  </div>  <div class="ext-m-actions">    <button class="ext-m-badge" type="button" title="Fullscreen / Fit Screen Device">ANTRIAN TOOLS AKTIF</button>    <button class="ext-m-fs" type="button" title="Fullscreen / Fit Screen Device">      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">        <path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/>      </svg>    </button>  </div></header><main class="ext-m-main">  <div class="ext-m-decor" aria-hidden="true"></div>  <div class="ext-m-content">    <div class="ext-m-heading">      <h1>Silakan Ambil Nomor Antrian Anda</h1>      <p>Pilih kategori layanan yang Anda butuhkan untuk melanjutkan</p>    </div>    <div class="ext-m-grid">` + bridgeCard("PENDAFTARAN MANDIRI", "how_to_reg", "Daftar / cek pasien (alur baru)") + polis.map(
           (p) => `<button class="ext-m-card" type="button" onclick="antrian(${p.idx})"><input type="hidden" id="nomor-${p.idx}" value="${esc(p.nomor)}"><input type="hidden" id="poli-${p.idx}" value="${esc(p.poli)}"><input type="hidden" id="polinama-${p.idx}" value="${esc(p.polinama)}"><input type="hidden" id="max-${p.idx}" value="${esc(p.max)}"><input type="hidden" id="penjamin-${p.idx}" value="${esc(p.penjamin)}"><input type="hidden" id="kode-${p.idx}" value="${esc(p.kode)}"><span class="ext-m-ico">` + (p.nomorTampil ? `<span class="ext-m-ico-num">${esc(p.nomorTampil)}</span>` : `<span class="ms" aria-hidden="true">${mesinIcon(p.polinama)}</span>`) + `</span><span class="ext-m-label">${esc(p.polinama).toUpperCase() || "ANTRIAN"}</span></button>`
-        ).join("") + '    </div>    <div class="ext-m-hint">      <span class="ms" aria-hidden="true">touch_app</span>      Sentuh layar untuk memilih kategori layanan    </div>  </div></main><footer class="ext-m-foot">  <div class="ext-m-copy">\xA9 ' + (/* @__PURE__ */ new Date()).getFullYear() + ' RSUD H. Abdul Manap Kota Jambi \u2014 Melayani dengan Hati \xB7     <a href="https://simanap.rsudkotajambi.id/">https://simanap.rsudkotajambi.id/</a></div>  <div class="ext-m-links"><a href="#">Panduan Pengguna</a><a href="#">Syarat &amp; Ketentuan</a><a href="#">Hubungi Kami</a></div></footer>';
+        ).join("") + bridgeCard("LAYANAN INFORMASI", "support_agent", "Bantuan & informasi (alur baru)") + '    </div>    <div class="ext-m-hint">      <span class="ms" aria-hidden="true">touch_app</span>      Sentuh layar untuk memilih kategori layanan    </div>  </div></main><footer class="ext-m-foot">  <div class="ext-m-copy">\xA9 ' + (/* @__PURE__ */ new Date()).getFullYear() + ' RSUD H. Abdul Manap Kota Jambi \u2014 Melayani dengan Hati \xB7     <a href="https://simanap.rsudkotajambi.id/">https://simanap.rsudkotajambi.id/</a></div>  <div class="ext-m-links"><a href="#">Panduan Pengguna</a><a href="#">Syarat &amp; Ketentuan</a><a href="#">Hubungi Kami</a></div></footer>';
         document.body.appendChild(ui);
         document.getElementById("ext-mesin-loader")?.remove();
         ui.querySelectorAll(".ext-m-badge, .ext-m-fs").forEach(
           (el) => el.addEventListener("click", enterFullscreen)
         );
+        ui.querySelectorAll(".ext-m-card-bridge[data-bridge-url]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const url = btn.getAttribute("data-bridge-url");
+            if (!url || !isAllowedFarmasiBase(url)) return;
+            window.open(url, "_blank", "noopener");
+            extLog("mesin_bridge_open", true, { url });
+          });
+        });
         injectCSS("ext-mesin-ui-css", [
           '#ext-mesin-ui{position:fixed;inset:0;z-index:999998;display:flex;flex-direction:column;background:#D5E9DB;color:#212529;font-family:"Inter","Segoe UI",system-ui,sans-serif;overflow-y:auto;}',
           `#ext-mesin-ui .ms{font-family:"Material Symbols Outlined",sans-serif;font-variation-settings:'FILL' 1,'wght' 400,'GRAD' 0,'opsz' 24;font-size:inherit;line-height:1;}`,
@@ -483,6 +530,10 @@ var __morbis_feature = (() => {
           ".ext-m-ico-num{font-size:64px;font-weight:700;color:#0f5132;letter-spacing:-.02em;line-height:1;}",
           ".ext-m-label{font-size:24px;font-weight:700;color:#212529;text-align:center;width:100%;}",
           ".ext-m-card:hover .ext-m-label{color:#0f5132;}",
+          ".ext-m-card-sub{font-size:13px;color:#6c757d;margin-top:-10px;text-align:center;line-height:1.35;}",
+          ".ext-m-card-bridge .ext-m-ico{background:#e7f1ff;color:#0d6efd;}",
+          ".ext-m-card-bridge:hover{border-color:#0d6efd;background:#f3f8ff;}",
+          ".ext-m-card-bridge:hover .ext-m-label{color:#0d6efd;}",
           // Instruction pill (pulse)
           ".ext-m-hint{margin-top:8px;display:flex;align-items:center;gap:8px;background:#fff;padding:12px 24px;border-radius:999px;box-shadow:0 1px 2px rgba(0,0,0,.04);border:1px solid #e9ecef;color:#495057;font-size:18px;animation:ext-m-pulse 2s ease-in-out infinite;}",
           ".ext-m-hint .ms{color:#0f5132;font-size:24px;}",
