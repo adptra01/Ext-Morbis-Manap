@@ -34,9 +34,14 @@ describe('antrianTools — bridge mesin antrian', () => {
     expect(baseHelper).toContain('farmasiAppBase()');
     expect(baseHelper).toContain('http://dev.rsudkotajambi.id/rs');
 
-    const bridgeUrl = sliceBetween('const reportBase = reportAppBase();', 'const bridgeCard =');
-    expect(bridgeUrl).toContain('/kiosk/mesin-antrian?from=');
-    expect(bridgeUrl).toContain('encodeURIComponent(mesinUrl)');
+    // URL APM dibentuk dari base tervalidasi + path tetap + terminal terenkode.
+    const apmBlock = sliceBetween('function apmUrl(', 'function rsTtsUrl');
+    expect(apmBlock).toContain('reportAppBase()');
+    expect(apmBlock).toContain("'?source=kiosk&terminal='");
+    expect(apmBlock).toContain('encodeURIComponent(apmTerminalId())');
+    expect(src).toContain("const APM_PATH_CHECKIN = '/apm/check-in';");
+    expect(src).toContain("const APM_PATH_DAFTAR_BPJS = '/apm/daftar-bpjs';");
+    expect(src).toContain("const APM_WINDOW_NAME = 'simanap_apm_window';");
   });
 
   it('kartu bridge tidak punya onclick maupun hidden input kartu antrian', () => {
@@ -51,13 +56,16 @@ describe('antrianTools — bridge mesin antrian', () => {
     expect(src).toContain('[onclick^="antrian("]');
   });
 
-  it('klik bridge hanya window.open ke URL allowlisted', () => {
+  it('klik bridge hanya window.open ke URL allowlisted (named window, tanpa noopener)', () => {
     const handler = sliceBetween(
       "ui.querySelectorAll<HTMLButtonElement>('.ext-m-card-bridge[data-bridge-url]')",
       "injectCSS('ext-mesin-ui-css'",
     );
     expect(handler).toContain('isAllowedFarmasiBase(url)');
-    expect(handler).toContain("window.open(url, '_blank', 'noopener')");
+    expect(handler).toContain('window.open(url, APM_WINDOW_NAME)');
+    expect(handler).not.toContain("'_blank'");
+    expect(handler).not.toContain("'noopener'");
+    expect(handler).not.toContain('noreferrer');
     expect(handler).not.toContain('antrian(');
     expect(handler).not.toContain('cetakStrukAntrian');
   });

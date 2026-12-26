@@ -697,16 +697,16 @@ whenFeatureEnabled('antrianTools', function () {
               });
               return;
             }
+            const url = btn.getAttribute('data-bridge-url');
+            if (!url || !isAllowedFarmasiBase(url)) return;
+            ev.preventDefault();
+            ev.stopPropagation();
+
             __extApmBridgeHooked = true;
             apmBridgeLastClick = now;
             setTimeout(() => {
               __extApmBridgeHooked = false;
             }, 2000);
-
-            const url = btn.getAttribute('data-bridge-url');
-            if (!url || !isAllowedFarmasiBase(url)) return;
-            ev.preventDefault();
-            ev.stopPropagation();
             // Named window: tab APM dipakai ulang/difokuskan, tidak menumpuk.
             // Tanpa noopener agar tab anak bisa ditutup report-app (window.close).
             const opened = window.open(url, APM_WINDOW_NAME);
