@@ -488,14 +488,16 @@ var __morbis_feature = (() => {
         ui.querySelectorAll(".ext-m-badge, .ext-m-fs").forEach(
           (el) => el.addEventListener("click", enterFullscreen)
         );
-        ui.querySelectorAll(".ext-m-card-bridge[data-bridge-url]").forEach((btn) => {
-          btn.addEventListener("click", () => {
-            const url = btn.getAttribute("data-bridge-url");
-            if (!url || !isAllowedFarmasiBase(url)) return;
-            window.open(url, "_blank", "noopener");
-            extLog("mesin_bridge_open", true, { url });
-          });
-        });
+        ui.querySelectorAll(".ext-m-card-bridge[data-bridge-url]").forEach(
+          (btn) => {
+            btn.addEventListener("click", () => {
+              const url = btn.getAttribute("data-bridge-url");
+              if (!url || !isAllowedFarmasiBase(url)) return;
+              window.open(url, "_blank", "noopener");
+              extLog("mesin_bridge_open", true, { url });
+            });
+          }
+        );
         injectCSS("ext-mesin-ui-css", [
           '#ext-mesin-ui{position:fixed;inset:0;z-index:999998;display:flex;flex-direction:column;background:#D5E9DB;color:#212529;font-family:"Inter","Segoe UI",system-ui,sans-serif;overflow-y:auto;}',
           `#ext-mesin-ui .ms{font-family:"Material Symbols Outlined",sans-serif;font-variation-settings:'FILL' 1,'wght' 400,'GRAD' 0,'opsz' 24;font-size:inherit;line-height:1;}`,

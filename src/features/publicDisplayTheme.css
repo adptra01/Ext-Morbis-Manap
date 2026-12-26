@@ -1,0 +1,205 @@
+/**
+ * Design System global untuk display publik RSUD H. Abdul Manap Jambi:
+ *   /public/panggilan-antrian/
+ *   /public/jadwal
+ *   /public/jadwal-operasi
+ *
+ * Token global: palet navy + emerald, tipografi TV dengan tabular-nums,
+ * base reset anti-overflow, header seragam 72-80px.
+ * Modul patch per halaman (jadwalDisplay.js, jadwalOperasiDisplay.js,
+ * panggilanAntrianDisplay.js) hanya menambah aturan spesifik halaman.
+ */
+:root {
+  /* alias untuk modul patch jadwal (yang masih memakai var(--jd-*)) */
+  --jd-bg: #f1f5f9;
+  --jd-card: #ffffff;
+  --jd-soft: #eff6ff;
+  --jd-line: #e2e8f0;
+  --jd-navy: #0f2b6b;
+  --jd-text: #0f172a;
+  --jd-muted: #475569;
+  --pd-bg: #f1f5f9;
+  --pd-card: #ffffff;
+  --pd-line: #e2e8f0;
+  --pd-navy: #0f2b6b;
+  --pd-teal: #065f46;
+  --pd-text: #0f172a;
+  --pd-muted: #475569;
+  --pd-ok: #10b981;
+  --pd-warn: #f59e0b;
+  --pd-bad: #ef4444;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  background: var(--pd-bg) !important;
+  overflow-x: hidden !important;
+  font-family:
+    'Plus Jakarta Sans',
+    'Inter',
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    Roboto,
+    Arial,
+    sans-serif;
+  color: var(--pd-text);
+}
+
+#ext-display-root,
+.ext-display-root {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Header global display publik (dipakai Jadwal Dokter + Jadwal Operasi).
+   Padding kiri-kanan .ext-display-brand-text: 0. */
+.ext-display-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 18px 24px 16px;
+  border-bottom: 1px solid rgba(29, 37, 48, 0.13);
+  flex-wrap: wrap;
+}
+.ext-display-brand {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+  flex: 0 1 auto;
+  padding-left: 0;
+  padding-right: 0;
+}
+.ext-display-logo {
+  width: 56px;
+  height: 56px;
+  object-fit: contain;
+  flex: none;
+}
+.ext-display-brand-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  padding-left: 0;
+  padding-right: 0;
+  padding-top: 12px;
+  text-align: left;
+}
+.ext-display-eyebrow {
+  display: block;
+  padding-left: 0;
+  padding-right: 0;
+  margin-bottom: 2px;
+  text-align: left;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #2c5877;
+}
+.ext-display-brand h1 {
+  margin: 0;
+  padding: 0;
+  text-align: left;
+  font-size: clamp(26px, 1.5vw + 10px, 34px);
+  font-weight: 650;
+  line-height: 1.08;
+  letter-spacing: -0.02em;
+  color: var(--pd-text);
+}
+.ext-display-right {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  flex-wrap: wrap;
+}
+.ext-display-clock {
+  text-align: right;
+}
+.ext-display-clock strong {
+  display: block;
+  font-size: clamp(30px, 3.6vmin, 48px);
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.035em;
+  color: var(--pd-text);
+  font-variant-numeric: tabular-nums;
+}
+.ext-display-clock span {
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--pd-muted);
+}
+.ext-display-actions {
+  display: flex;
+  gap: 8px;
+  padding-left: 20px;
+  border-left: 1px solid rgba(29, 37, 48, 0.13);
+}
+.ext-display-btn {
+  height: 40px;
+  padding: 0 14px;
+  border: 1px solid rgba(29, 37, 48, 0.24);
+  background: transparent;
+  color: var(--pd-text);
+  border-radius: 10px;
+  font: 500 13px/1 inherit;
+  cursor: pointer;
+  transition:
+    background 0.16s,
+    border-color 0.16s,
+    transform 0.16s;
+}
+.ext-display-btn:hover {
+  background: rgba(29, 37, 48, 0.06);
+}
+.ext-display-btn:active {
+  transform: scale(0.98);
+}
+.ext-display-btn:focus-visible {
+  outline: 2px solid #2c5877;
+  outline-offset: 2px;
+}
+
+@media (max-width: 1100px) {
+  .ext-display-header {
+    padding: 14px 16px;
+    gap: 16px;
+  }
+  .ext-display-actions {
+    padding-left: 16px;
+  }
+}
+@media (max-width: 760px) {
+  .ext-display-header {
+    flex-wrap: wrap;
+    padding: 16px;
+  }
+  .ext-display-clock {
+    margin-left: 0;
+    text-align: left;
+  }
+  .ext-display-actions {
+    padding-left: 0;
+    border-left: 0;
+  }
+  .ext-display-logo {
+    width: 42px;
+    height: 42px;
+  }
+  .ext-display-brand h1 {
+    font-size: 22px;
+  }
+}

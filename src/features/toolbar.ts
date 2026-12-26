@@ -402,6 +402,89 @@ function renderPanelInfo(infoEl: HTMLElement, info: BillingInfo | null): void {
 /** Load form asli di iframe tersembunyi — dipakai sbg sumber field, bukan UI. */
 let billingLoadSeq = 0;
 
+type BillingTotalFn = (no?: string | number) => void;
+
+function getBillingTotalFn(doc: Document): BillingTotalFn | null {
+  const win = doc.defaultView;
+  if (!win) return null;
+  const w = win as Window & { hitungTotal?: BillingTotalFn };
+  if (typeof w.hitungTotal !== 'function') return null;
+  return w.hitungTotal.bind(win);
+}
+
+/** Field input yang memengaruhi total: frekuensi (qty), diskon, harga (freight), total. */
+const BILLING_TOTAL_FIELDS = /\[(frekuensi|diskon|harga|total)\]$/;
+
+/** Hapus atribut readonly pada input billing agar bisa diedit. */
+function unlockBillingInputs(doc: Document): void {
+  try {
+    const rows = doc.querySelectorAll<HTMLTableRowElement>('#tblBilling tbody tr');
+    rows.forEach((row) => {
+      row
+        .querySelectorAll<HTMLInputElement>(
+          'input[name^="billing["], input.total_tagihan, .total_tagihan input',
+        )
+        .forEach((input) => {
+          if (input.readOnly || input.hasAttribute('readonly')) {
+            input.readOnly = false;
+            input.removeAttribute('readonly');
+          }
+        });
+    });
+  } catch {
+    /* abaikan */
+  }
+}
+
+/**
+ * Tempel listener change/blur/input ke input frekuensi/diskon/harga/total
+ * per baris #tblBilling, lalu panggil hitungTotal milik halaman iframe
+ * (scope contentWindow) dengan indeks baris dari nama input
+ * (billing[<idx>][...] → hitungTotal(<idx>)). Ada guard dataset agar
+ * listener tidak ditambah dua kali.
+ */
+function attachBillingTotalRecalc(doc: Document, attempt = 0): void {
+  try {
+    const fn = getBillingTotalFn(doc);
+    if (!fn) {
+      // hitungTotal belum terdefinisi; coba lagi beberapa kali.
+      if (attempt < 20) setTimeout(() => attachBillingTotalRecalc(doc, attempt + 1), 100);
+      return;
+    }
+    const rows = doc.querySelectorAll<HTMLTableRowElement>('#tblBilling tbody tr');
+    rows.forEach((row) => {
+      const inputs = row.querySelectorAll<HTMLInputElement>('input[name^="billing["]');
+      inputs.forEach((input) => {
+        const name = input.name || '';
+        if (!BILLING_TOTAL_FIELDS.test(name) || input.dataset.extRecalc) return;
+        input.dataset.extRecalc = '1';
+        const h = () => {
+          const m = name.match(/billing\[(\d+)\]/);
+          try {
+            if (m) fn(m[1]);
+            else fn();
+          } catch {
+            /* abaikan */
+          }
+        };
+        input.addEventListener('change', h);
+        input.addEventListener('blur', h);
+        input.addEventListener('input', h);
+      });
+    });
+    // Refresh total keseluruhan seketika setelah muat.
+    setTimeout(() => {
+      try {
+        fn();
+      } catch {
+        /* abaikan */
+      }
+    }, 150);
+  } catch {
+    /* abaikan */
+  }
+}
+
 function loadSourceDoc(url: string, waitForRows = true): Promise<Document | null> {
   return new Promise((resolve) => {
     const fr = billingSourceFrame;
@@ -441,8 +524,13 @@ function loadSourceDoc(url: string, waitForRows = true): Promise<Document | null
               if (
                 d.querySelectorAll('input[name^="billing["]').length ||
                 Date.now() - readyAt > 1200
-              )
+              ) {
+                // Auto-recalculate totals when frequency/discount/freight
+                // fields change: hook the page's own hitungTotal().
+                unlockBillingInputs(d);
+                attachBillingTotalRecalc(d);
                 return settle(d);
+              }
             }
           }
         } catch {

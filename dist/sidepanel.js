@@ -1,4 +1,4 @@
-import { C as __toESM, S as require_react, _ as RotateCcw, a as SelectTrigger, b as createLucideIcon, c as Switch, d as ErrorBoundary, f as require_jsx_runtime, g as Search, h as X, i as SelectItem, l as Button, m as sendMessage, n as Select, o as SelectValue, p as MessageTypes, r as SelectContent, s as Input, t as getVersionBadge, u as cn, v as RefreshCw, x as require_client, y as Plus } from "./chunks/version-Ca1VRlJD.js";
+import { C as __toESM, S as require_react, _ as RotateCcw, a as SelectTrigger, b as createLucideIcon, c as Switch, d as ErrorBoundary, f as require_jsx_runtime, g as Search, h as X, i as SelectItem, l as Button, m as sendMessage, n as Select, o as SelectValue, p as MessageTypes, r as SelectContent, s as Input, t as getVersionBadge, u as cn, v as RefreshCw, x as require_client, y as Plus } from "./chunks/version-BKmqVFuz.js";
 //#region node_modules/lucide-react/dist/esm/icons/check.mjs
 /**
 * @license lucide-react v1.49.0 - ISC
@@ -413,6 +413,8 @@ var FARMASI = [
 ];
 var DISPLAY_POLI = ["/public/display/antrian-poliklinik"];
 var KETERSEDIAAN_BED = ["/public/ketersediaan-bed"];
+var PANGGILAN_ANTRIAN = ["/public/panggilan-antrian"];
+var JADWAL_DISPLAY = ["/public/jadwal", "/public/jadwal-operasi"];
 var META = {
 	openDetailInNewTab: {
 		category: "mklaim",
@@ -577,6 +579,18 @@ var META = {
 	ketersediaanBedDisplay: {
 		category: "antrian",
 		urlPatterns: KETERSEDIAAN_BED
+	},
+	panggilanAntrianDisplay: {
+		category: "antrian",
+		urlPatterns: PANGGILAN_ANTRIAN
+	},
+	jadwalDisplay: {
+		category: "antrian",
+		urlPatterns: JADWAL_DISPLAY
+	},
+	jadwalOperasiDisplay: {
+		category: "antrian",
+		urlPatterns: JADWAL_DISPLAY
 	},
 	antrolKirimOtomatis: {
 		category: "antrian",

@@ -299,6 +299,54 @@ const DEFAULT_CONFIG: ExtensionConfig = {
       description:
         'Tampilan publik ketersediaan tempat tidur: ringkasan kapasitas, status tersedia/terbatas/penuh, filter, dan pembaruan otomatis',
     },
+    panggilanAntrianDisplay: {
+      enabled: true,
+      allowedRoles: [
+        'admin',
+        'pendaftaran',
+        'casemix',
+        'kasir',
+        'dokter',
+        'apotek',
+        'labor',
+        'igd',
+      ],
+      name: 'Display Panggilan Antrian Poliklinik',
+      description:
+        'Redesign UI layar panggilan antrian poliklinik (/public/panggilan-antrian): layout TV modern, nomor panggilan dominan, kartu antrian per poli lebih rapi (tanpa mengubah logika suara/data)',
+    },
+    jadwalDisplay: {
+      enabled: true,
+      allowedRoles: [
+        'admin',
+        'pendaftaran',
+        'casemix',
+        'kasir',
+        'dokter',
+        'apotek',
+        'labor',
+        'igd',
+      ],
+      name: 'Display Jadwal Dokter',
+      description:
+        'Redesign UI halaman jadwal dokter (/public/jadwal): tampilan lebih bersih/modern, tabel jadwal lebih mudah dibaca untuk layar TV',
+    },
+    jadwalOperasiDisplay: {
+      enabled: true,
+      allowedRoles: [
+        'admin',
+        'pendaftaran',
+        'casemix',
+        'kasir',
+        'dokter',
+        'apotek',
+        'labor',
+        'igd',
+      ],
+      name: 'Display Jadwal Operasi',
+      description:
+        'Redesign UI halaman jadwal operasi (/public/jadwal-operasi): header dengan logo+RSUD, tabel floating rows, mini stat chips, empty state elegan',
+    },
     antrolKirimOtomatis: {
       enabled: true,
       allowedRoles: ['apotek', 'admin'],

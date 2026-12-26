@@ -252,22 +252,6 @@ html.pq-bed-active body > *:not(#${ROOT_ID}) { display:none !important; }
   -webkit-font-smoothing:antialiased;
 }
 #${ROOT_ID} *, #${ROOT_ID} *::before, #${ROOT_ID} *::after { box-sizing:border-box; }
-.bed-header{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:18px 24px 16px;border-bottom:1px solid var(--line);height:auto;flex-wrap:wrap}
-.bed-brand{display:flex;align-items:center;gap:14px;min-width:0;flex:0 1 auto}
-.bed-logo{width:52px;height:52px;object-fit:contain;flex:none}
-.bed-brand-text{min-width:0}
-.bed-brand .eyebrow{display:block;margin-bottom:4px;font-size:13px;font-weight:500;color:var(--muted)}
-.bed-brand h1{margin:0;padding-left:0;text-align:left;font-size:clamp(24px,1.4vw + 10px,36px);font-weight:500;line-height:1.04;letter-spacing:-.032em}
-.bed-clock{text-align:right}
-.bed-clock strong{display:block;font-size:clamp(30px,3.6vmin,48px);font-weight:600;line-height:1;letter-spacing:-.035em;color:var(--ink)}
-.bed-clock span{display:block;margin-top:4px;font-size:12px;color:var(--muted)}
-.bed-right{display:flex;align-items:center;gap:20px;flex-wrap:wrap}
-.bed-clock{text-align:right}
-.bed-actions{display:flex;gap:8px;padding-left:20px;border-left:1px solid var(--line)}
-.bed-btn{height:40px;padding:0 14px;border:1px solid var(--line-strong);background:transparent;color:var(--ink);border-radius:10px;font:500 13px/1 inherit;cursor:pointer;transition:background .16s,border-color .16s,transform .16s}
-.bed-btn:hover{background:var(--surface)}
-.bed-btn:active{transform:scale(.98)}
-.bed-btn:focus-visible,.bed-tab:focus-visible,.bed-search:focus-visible,.bed-select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 
 .bed-toolbar{display:flex;align-items:center;gap:12px;padding:12px 24px;border-bottom:1px solid var(--line);flex-wrap:wrap}
 .bed-summary{display:flex;gap:8px;flex-wrap:wrap;margin-right:auto}
@@ -318,21 +302,15 @@ html.pq-bed-active body > *:not(#${ROOT_ID}) { display:none !important; }
 .bed-footer .sum{color:var(--ink)}
 
 @media (max-width:1100px){
-  .bed-header{padding:14px 16px;gap:16px}
-  .bed-actions{padding-left:16px}
   .bed-toolbar,.bed-main,.bed-footer{padding-left:16px;padding-right:16px}
 }
 @media (max-width:760px){
-  .bed-header{flex-wrap:wrap;padding:16px}
-  .bed-clock{margin-left:0;text-align:left}
-  .bed-actions{padding-left:0;border-left:0}
   .bed-search,.bed-select{width:100%}
   .bed-grid{grid-template-columns:1fr}
-  .bed-logo{width:42px;height:42px}
-  .bed-brand h1{font-size:22px}
 }
+.bed-tab:focus-visible,.bed-search:focus-visible,.bed-select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 @media (prefers-reduced-motion: reduce){
-  .bed-card,.bed-btn,.bed-tab,.bed-bar > span{transition:none}
+  .bed-card,.bed-tab,.bed-bar > span{transition:none}
   .bed-card:hover{transform:none}
 }
 `;
@@ -354,9 +332,9 @@ html.pq-bed-active body > *:not(#${ROOT_ID}) { display:none !important; }
     const style = el("style");
     style.textContent = CSS;
     root.appendChild(style);
-    const header = el("header", "bed-header");
-    const brand = el("div", "bed-brand");
-    const logo = el("img", "bed-logo");
+    const header = el("header", "ext-display-header");
+    const brand = el("div", "ext-display-brand");
+    const logo = el("img", "ext-display-logo");
     logo.src = "/assets/images/logo/Kota%20Jambi.png";
     logo.alt = "Logo RSUD H. Abdul Manap";
     logo.loading = "eager";
@@ -364,18 +342,18 @@ html.pq-bed-active body > *:not(#${ROOT_ID}) { display:none !important; }
     logo.addEventListener("error", () => {
       logo.style.display = "none";
     }, { once: true });
-    const brandText = el("div", "bed-brand-text");
-    brandText.append(el("span", "eyebrow", "RSUD H. Abdul Manap"), el("h1", void 0, "Ketersediaan tempat tidur"));
+    const brandText = el("div", "ext-display-brand-text");
+    brandText.append(el("span", "ext-display-eyebrow", "RSUD H. Abdul Manap"), el("h1", void 0, "Ketersediaan tempat tidur"));
     brand.append(logo, brandText);
-    const clock = el("div", "bed-clock");
+    const clock = el("div", "ext-display-clock");
     const clockTime = el("strong", void 0, "--:--:--");
     const clockDate = el("span", void 0, "-");
     clock.append(clockTime, clockDate);
-    const actions = el("div", "bed-actions");
-    const fullBtn = el("button", "bed-btn", "Layar penuh");
+    const actions = el("div", "ext-display-actions");
+    const fullBtn = el("button", "ext-display-btn", "Layar penuh");
     fullBtn.type = "button";
     actions.append(fullBtn);
-    const right = el("div", "bed-right");
+    const right = el("div", "ext-display-right");
     right.append(clock, actions);
     header.append(brand, right);
     const toolbar = el("div", "bed-toolbar");

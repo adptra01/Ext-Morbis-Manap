@@ -7,6 +7,18 @@
 
 ---
 
+## 2026-12-26
+
+### ✨ feat
+
+- tambah kartu bridge kiosk di mesin antrian (`71da9f4`)
+
+## 2026-12-24
+
+### 🧹 chore
+
+- add REA bridge-anything skill and update skills-lock.json (`fd1bef9`)
+
 ## 2026-12-23
 
 ### 🐛 fix
@@ -2720,4 +2732,4 @@
 
 - first commit (`a943d05`)
 
-<!-- changelog-upto: 6f97a7151bc49b5fd48f16c76bdedd6b1e7803c7 -->
+<!-- changelog-upto: 71da9f4e096ddad2be6bd2a56e7c6be35e018c3d -->

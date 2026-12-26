@@ -34,6 +34,7 @@ async function copyStaticFiles() {
     { src: 'icons/rsud-logo-128.png', dest: 'icons/rsud-logo-128.png' },
     { src: 'rules/rules.json', dest: 'rules/rules.json' },
     { src: 'assets/fonts/InterVariable.woff2', dest: 'assets/fonts/InterVariable.woff2' },
+    { src: 'src/features/publicDisplayTheme.css', dest: 'features/publicDisplayTheme.css' },
   ];
 
   for (const file of filesToCopy) {
@@ -75,6 +76,9 @@ async function compileFeatureFiles() {
     'antrianFarmasiOperator.ts',
     'antrianPoliklinikDisplay.ts',
     'ketersediaanBedDisplay.ts',
+    'panggilanAntrianDisplay.ts',
+    'jadwalDisplay.ts',
+    'jadwalOperasiDisplay.ts',
 
     'antrolKirimWatch.ts',
 

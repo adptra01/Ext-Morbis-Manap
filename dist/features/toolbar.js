@@ -1566,6 +1566,64 @@ var __morbis_feature = (() => {
     add("ID Billing", info?.idBilling || "");
   }
   var billingLoadSeq = 0;
+  function getBillingTotalFn(doc) {
+    const win = doc.defaultView;
+    if (!win) return null;
+    const w = win;
+    if (typeof w.hitungTotal !== "function") return null;
+    return w.hitungTotal.bind(win);
+  }
+  var BILLING_TOTAL_FIELDS = /\[(frekuensi|diskon|harga|total)\]$/;
+  function unlockBillingInputs(doc) {
+    try {
+      const rows = doc.querySelectorAll("#tblBilling tbody tr");
+      rows.forEach((row) => {
+        row.querySelectorAll('input[name^="billing["], input.total_tagihan, .total_tagihan input').forEach((input) => {
+          if (input.readOnly || input.hasAttribute("readonly")) {
+            input.readOnly = false;
+            input.removeAttribute("readonly");
+          }
+        });
+      });
+    } catch {
+    }
+  }
+  function attachBillingTotalRecalc(doc, attempt = 0) {
+    try {
+      const fn = getBillingTotalFn(doc);
+      if (!fn) {
+        if (attempt < 20) setTimeout(() => attachBillingTotalRecalc(doc, attempt + 1), 100);
+        return;
+      }
+      const rows = doc.querySelectorAll("#tblBilling tbody tr");
+      rows.forEach((row) => {
+        const inputs = row.querySelectorAll('input[name^="billing["]');
+        inputs.forEach((input) => {
+          const name = input.name || "";
+          if (!BILLING_TOTAL_FIELDS.test(name) || input.dataset.extRecalc) return;
+          input.dataset.extRecalc = "1";
+          const h = () => {
+            const m = name.match(/billing\[(\d+)\]/);
+            try {
+              if (m) fn(m[1]);
+              else fn();
+            } catch {
+            }
+          };
+          input.addEventListener("change", h);
+          input.addEventListener("blur", h);
+          input.addEventListener("input", h);
+        });
+      });
+      setTimeout(() => {
+        try {
+          fn();
+        } catch {
+        }
+      }, 150);
+    } catch {
+    }
+  }
   function loadSourceDoc(url, waitForRows = true) {
     return new Promise((resolve) => {
       const fr = billingSourceFrame;
@@ -1601,8 +1659,11 @@ var __morbis_feature = (() => {
               const no = d.querySelector("#noBilling");
               if (no?.value) {
                 if (!readyAt) readyAt = Date.now();
-                if (d.querySelectorAll('input[name^="billing["]').length || Date.now() - readyAt > 1200)
+                if (d.querySelectorAll('input[name^="billing["]').length || Date.now() - readyAt > 1200) {
+                  unlockBillingInputs(d);
+                  attachBillingTotalRecalc(d);
                   return settle(d);
+                }
               }
             }
           } catch {

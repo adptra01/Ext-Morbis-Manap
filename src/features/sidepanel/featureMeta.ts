@@ -30,6 +30,8 @@ const ANTRIAN = ['/antrian', '/view-antrian', '/admisi/pelaksanaan_pelayanan/ant
 const FARMASI = ['/antrian-farmasi', '/view-call-websocet', '/inventory/resep/penerimaan'];
 const DISPLAY_POLI = ['/public/display/antrian-poliklinik'];
 const KETERSEDIAAN_BED = ['/public/ketersediaan-bed'];
+const PANGGILAN_ANTRIAN = ['/public/panggilan-antrian'];
+const JADWAL_DISPLAY = ['/public/jadwal', '/public/jadwal-operasi'];
 
 const META: Record<string, FeatureMeta> = {
   // M-Klaim & Billing
@@ -103,6 +105,9 @@ const META: Record<string, FeatureMeta> = {
   antrianFarmasi: { category: 'antrian', urlPatterns: FARMASI },
   antrianPoliklinikDisplay: { category: 'antrian', urlPatterns: DISPLAY_POLI },
   ketersediaanBedDisplay: { category: 'antrian', urlPatterns: KETERSEDIAAN_BED },
+  panggilanAntrianDisplay: { category: 'antrian', urlPatterns: PANGGILAN_ANTRIAN },
+  jadwalDisplay: { category: 'antrian', urlPatterns: JADWAL_DISPLAY },
+  jadwalOperasiDisplay: { category: 'antrian', urlPatterns: JADWAL_DISPLAY },
   antrolKirimOtomatis: { category: 'antrian', urlPatterns: FARMASI },
   ttsServer: { category: 'antrian', urlPatterns: [] },
 };
