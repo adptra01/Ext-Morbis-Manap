@@ -9,25 +9,27 @@
  * Modul patch per halaman (jadwalDisplay.js, jadwalOperasiDisplay.js,
  * panggilanAntrianDisplay.js) hanya menambah aturan spesifik halaman.
  */
+/* Palet kanonik SEMUA display publik: cream hangat + tinta slate + steel-navy
+   + hijau muted (identik dengan variabel root Ketersediaan Bed/Jadwal). */
 :root {
-  /* alias untuk modul patch jadwal (yang masih memakai var(--jd-*)) */
-  --jd-bg: #F1F5F9;
-  --jd-card: #FFFFFF;
-  --jd-soft: #EFF6FF;
-  --jd-line: #E2E8F0;
-  --jd-navy: #0F2B6B;
-  --jd-text: #0F172A;
-  --jd-muted: #475569;
-  --pd-bg: #F1F5F9;
-  --pd-card: #FFFFFF;
-  --pd-line: #E2E8F0;
-  --pd-navy: #0F2B6B;
-  --pd-teal: #065F46;
-  --pd-text: #0F172A;
-  --pd-muted: #475569;
-  --pd-ok: #10B981;
-  --pd-warn: #F59E0B;
-  --pd-bad: #EF4444;
+  --jd-bg: #f3f1ec;
+  --jd-card: #ffffff;
+  --jd-soft: #edf2ee;
+  --jd-line: #e3ded2;
+  --jd-navy: #2c5877;
+  --jd-text: #1d2530;
+  --jd-muted: #5a6270;
+  --pd-bg: #f3f1ec;
+  --pd-card: #ffffff;
+  --pd-soft: #edf2ee;
+  --pd-line: #e3ded2;
+  --pd-navy: #2c5877;
+  --pd-teal: #2e6b4f;
+  --pd-text: #1d2530;
+  --pd-muted: #5a6270;
+  --pd-ok: #2e6b4f;
+  --pd-warn: #9a6a1f;
+  --pd-bad: #a1493b;
 }
 
 *,
@@ -40,7 +42,15 @@ html,
 body {
   background: var(--pd-bg) !important;
   overflow-x: hidden !important;
-  font-family: "Plus Jakarta Sans", "Inter", system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  font-family:
+    'Plus Jakarta Sans',
+    'Inter',
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    Roboto,
+    Arial,
+    sans-serif;
   color: var(--pd-text);
 }
 
@@ -59,7 +69,7 @@ body {
   justify-content: space-between;
   gap: 20px;
   padding: 18px 24px 16px;
-  border-bottom: 1px solid rgba(29, 37, 48, .13);
+  border-bottom: 1px solid rgba(29, 37, 48, 0.13);
   flex-wrap: wrap;
 }
 .ext-display-brand {
@@ -96,9 +106,9 @@ body {
   text-align: left;
   font-size: 12px;
   font-weight: 700;
-  letter-spacing: .08em;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: #2C5877;
+  color: #2c5877;
 }
 .ext-display-brand h1 {
   margin: 0;
@@ -107,7 +117,7 @@ body {
   font-size: clamp(26px, 1.5vw + 10px, 34px);
   font-weight: 650;
   line-height: 1.08;
-  letter-spacing: -.02em;
+  letter-spacing: -0.02em;
   color: var(--pd-text);
 }
 .ext-display-right {
@@ -124,7 +134,7 @@ body {
   font-size: clamp(30px, 3.6vmin, 48px);
   font-weight: 600;
   line-height: 1;
-  letter-spacing: -.035em;
+  letter-spacing: -0.035em;
   color: var(--pd-text);
   font-variant-numeric: tabular-nums;
 }
@@ -138,31 +148,60 @@ body {
   display: flex;
   gap: 8px;
   padding-left: 20px;
-  border-left: 1px solid rgba(29, 37, 48, .13);
+  border-left: 1px solid rgba(29, 37, 48, 0.13);
 }
 .ext-display-btn {
   height: 40px;
   padding: 0 14px;
-  border: 1px solid rgba(29, 37, 48, .24);
+  border: 1px solid rgba(29, 37, 48, 0.24);
   background: transparent;
   color: var(--pd-text);
   border-radius: 10px;
   font: 500 13px/1 inherit;
   cursor: pointer;
-  transition: background .16s, border-color .16s, transform .16s;
+  transition:
+    background 0.16s,
+    border-color 0.16s,
+    transform 0.16s;
 }
-.ext-display-btn:hover { background: rgba(29, 37, 48, .06); }
-.ext-display-btn:active { transform: scale(.98); }
-.ext-display-btn:focus-visible { outline: 2px solid #2C5877; outline-offset: 2px; }
+.ext-display-btn:hover {
+  background: rgba(29, 37, 48, 0.06);
+}
+.ext-display-btn:active {
+  transform: scale(0.98);
+}
+.ext-display-btn:focus-visible {
+  outline: 2px solid #2c5877;
+  outline-offset: 2px;
+}
 
 @media (max-width: 1100px) {
-  .ext-display-header { padding: 14px 16px; gap: 16px; }
-  .ext-display-actions { padding-left: 16px; }
+  .ext-display-header {
+    padding: 14px 16px;
+    gap: 16px;
+  }
+  .ext-display-actions {
+    padding-left: 16px;
+  }
 }
 @media (max-width: 760px) {
-  .ext-display-header { flex-wrap: wrap; padding: 16px; }
-  .ext-display-clock { margin-left: 0; text-align: left; }
-  .ext-display-actions { padding-left: 0; border-left: 0; }
-  .ext-display-logo { width: 42px; height: 42px; }
-  .ext-display-brand h1 { font-size: 22px; }
+  .ext-display-header {
+    flex-wrap: wrap;
+    padding: 16px;
+  }
+  .ext-display-clock {
+    margin-left: 0;
+    text-align: left;
+  }
+  .ext-display-actions {
+    padding-left: 0;
+    border-left: 0;
+  }
+  .ext-display-logo {
+    width: 42px;
+    height: 42px;
+  }
+  .ext-display-brand h1 {
+    font-size: 22px;
+  }
 }

@@ -63,13 +63,21 @@ var __morbis_feature = (() => {
   function parseRange(jam) {
     const ms = Array.from(jam.matchAll(/(\d{1,2})[:.](\d{2})/g));
     if (ms.length < 2) return null;
-    return [parseInt(ms[0][1], 10) * 60 + parseInt(ms[0][2], 10), parseInt(ms[1][1], 10) * 60 + parseInt(ms[1][2], 10)];
+    return [
+      parseInt(ms[0][1], 10) * 60 + parseInt(ms[0][2], 10),
+      parseInt(ms[1][1], 10) * 60 + parseInt(ms[1][2], 10)
+    ];
   }
   function is24Jam(jam) {
     return /^0{1,2}[:.]0{2}\s*-\s*23[:.]59$/.test(jam.trim());
   }
   function jakartaMinutes() {
-    const parts = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Jakarta", hour: "2-digit", minute: "2-digit", hour12: false }).formatToParts(/* @__PURE__ */ new Date());
+    const parts = new Intl.DateTimeFormat("en-GB", {
+      timeZone: "Asia/Jakarta",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false
+    }).formatToParts(/* @__PURE__ */ new Date());
     const h = parseInt(parts.find((p) => p.type === "hour")?.value || "0", 10) % 24;
     const m = parseInt(parts.find((p) => p.type === "minute")?.value || "0", 10);
     return h * 60 + m;
@@ -164,7 +172,10 @@ var __morbis_feature = (() => {
       }
     };
     try {
-      const r = await fetch(API_JADWAL_DOKTER, { headers: { Accept: "application/json" }, cache: "no-store" });
+      const r = await fetch(API_JADWAL_DOKTER, {
+        headers: { Accept: "application/json" },
+        cache: "no-store"
+      });
       if (r.ok) {
         const rows = parse(await r.text());
         if (rows) return rows;
@@ -259,7 +270,7 @@ body.ext-own-takeover > *:not(#${ROOT_ID}) { display:none !important; }
   .jd-dot{width:10px;height:10px;border-radius:999px;border:1px solid var(--line-strong);background:transparent;padding:0;cursor:pointer;transition:all .25s ease}
   .jd-dot.is-active{width:26px;background:var(--accent);border-color:var(--accent)}
   .jd-page-label{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
-  .jd-progress{height:3px;background:#E7E2D9;margin:0 24px 10px 24px;border-radius:999px;overflow:hidden;flex:0 0 auto}
+  .jd-progress{height:3px;background:var(--surface);margin:0 24px 10px 24px;border-radius:999px;overflow:hidden;flex:0 0 auto}
   .jd-progress > i{display:block;height:100%;background:var(--accent);width:0%}
   .jd-card{display:flex;flex-direction:column;min-width:0;background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:16px 18px;transition:transform .18s,border-color .18s}
 .jd-card:hover{transform:translateY(-2px);border-color:var(--line-strong)}
@@ -270,7 +281,7 @@ body.ext-own-takeover > *:not(#${ROOT_ID}) { display:none !important; }
 .jd-badge::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
 .jd-badge.hadir{color:var(--ok);background:var(--ok-bg);border-color:rgba(46,107,79,.14)}
 .jd-badge.tidak{color:var(--bad);background:var(--bad-bg);border-color:rgba(161,73,59,.14)}
-.jd-badge.other{color:var(--off);background:var(--off-bg);border-color:rgba(122,128,136,.16)}
+.jd-badge.other{color:var(--off);background:var(--off-bg);border-color:rgba(90,98,112,.16)}
 .jd-badge.is-live::before{animation:jd-pulse 1.8s ease-in-out infinite}
 @keyframes jd-pulse{0%,100%{opacity:1}50%{opacity:.35}}
 .jd-jamrow{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:10px}
@@ -278,7 +289,7 @@ body.ext-own-takeover > *:not(#${ROOT_ID}) { display:none !important; }
 .jd-card.is-done .jd-jam{color:var(--off)}
 .jd-cap{text-align:right;font-size:13px;color:var(--muted);padding-bottom:2px}
 .jd-cap strong{display:block;font-size:16px;font-weight:600;color:var(--ink);letter-spacing:-.02em}
-.jd-bar{height:6px;background:#E7E2D9;border-radius:999px;overflow:hidden;margin-bottom:10px}
+.jd-bar{height:6px;background:var(--surface);border-radius:999px;overflow:hidden;margin-bottom:10px}
 .jd-bar > span{display:block;height:100%;border-radius:999px;background:var(--accent);transition:width .4s ease}
 .jd-card.is-live .jd-bar > span{background:var(--ok)}
 .jd-card.is-done .jd-bar > span{background:var(--off)}
@@ -305,7 +316,14 @@ body.ext-own-takeover > *:not(#${ROOT_ID}) { display:none !important; }
     const style = el("style");
     style.id = STYLE_ID;
     style.textContent = CSS;
-    const state = { rows: [], query: "", poli: "all", tab: "all", failed: false, lastSync: null };
+    const state = {
+      rows: [],
+      query: "",
+      poli: "all",
+      tab: "all",
+      failed: false,
+      lastSync: null
+    };
     let built = false;
     let retries = 0;
     const root = el("div");
@@ -318,11 +336,18 @@ body.ext-own-takeover > *:not(#${ROOT_ID}) { display:none !important; }
     const logo = el("img", "ext-display-logo");
     logo.src = "/assets/images/logo/Kota%20Jambi.png";
     logo.alt = "Logo RSUD H. Abdul Manap";
-    logo.addEventListener("error", () => {
-      logo.style.display = "none";
-    }, { once: true });
+    logo.addEventListener(
+      "error",
+      () => {
+        logo.style.display = "none";
+      },
+      { once: true }
+    );
     const brandText = el("div", "ext-display-brand-text");
-    brandText.append(el("span", "ext-display-eyebrow", "RSUD H. Abdul Manap"), el("h1", void 0, "Jadwal dokter poli"));
+    brandText.append(
+      el("span", "ext-display-eyebrow", "RSUD H. Abdul Manap"),
+      el("h1", void 0, "Jadwal dokter poli")
+    );
     brand.append(logo, brandText);
     const clock = el("div", "ext-display-clock");
     const clockTime = el("strong", void 0, "--:--:--");
@@ -376,7 +401,8 @@ body.ext-own-takeover > *:not(#${ROOT_ID}) { display:none !important; }
       });
     }
     function badgeOf(row) {
-      if (isHadir(row)) return { cls: "hadir", label: row.status || "Hadir", live: derivedOf(row) === "live" };
+      if (isHadir(row))
+        return { cls: "hadir", label: row.status || "Hadir", live: derivedOf(row) === "live" };
       if (isTidak(row)) return { cls: "tidak", label: row.status || "Tidak hadir", live: false };
       return { cls: "other", label: row.status || "\u2014", live: false };
     }
@@ -473,7 +499,13 @@ body.ext-own-takeover > *:not(#${ROOT_ID}) { display:none !important; }
       if (rows.length === 0) {
         pagesList = [];
         const slide = el("section", "jd-slide");
-        slide.appendChild(el("div", "jd-empty", state.rows.length === 0 ? "Tidak Ada Jadwal Dokter Hari Ini" : "Tidak ada data yang cocok dengan filter."));
+        slide.appendChild(
+          el(
+            "div",
+            "jd-empty",
+            state.rows.length === 0 ? "Tidak Ada Jadwal Dokter Hari Ini" : "Tidak ada data yang cocok dengan filter."
+          )
+        );
         track.appendChild(slide);
         track.style.transform = "translateX(0)";
         pageLabel.textContent = "";
@@ -487,7 +519,10 @@ body.ext-own-takeover > *:not(#${ROOT_ID}) { display:none !important; }
         const slide = el("section", "jd-slide");
         slide.setAttribute("aria-label", `${pg.poli} halaman ${pi + 1}`);
         const head = el("div", "jd-slide-head");
-        head.append(el("span", "jd-slide-poli", pg.poli), el("span", "jd-slide-count", `${pg.rows.length} dokter`));
+        head.append(
+          el("span", "jd-slide-poli", pg.poli),
+          el("span", "jd-slide-count", `${pg.rows.length} dokter`)
+        );
         const g = el("div", "jd-grid");
         pg.rows.forEach((r) => g.appendChild(makeCard(r)));
         slide.append(head, g);
@@ -524,7 +559,10 @@ body.ext-own-takeover > *:not(#${ROOT_ID}) { display:none !important; }
         return true;
       }
       try {
-        const res = await fetch("/public/jadwal/data", { credentials: "same-origin", cache: "no-store" });
+        const res = await fetch("/public/jadwal/data", {
+          credentials: "same-origin",
+          cache: "no-store"
+        });
         if (!res.ok) return false;
         state.rows = parseRows(await res.text());
         return true;
@@ -575,9 +613,13 @@ body.ext-own-takeover > *:not(#${ROOT_ID}) { display:none !important; }
       }
     }
     if (document.readyState === "loading") {
-      document.addEventListener("DOMContentLoaded", () => {
-        void init();
-      }, { once: true });
+      document.addEventListener(
+        "DOMContentLoaded",
+        () => {
+          void init();
+        },
+        { once: true }
+      );
     } else {
       void init();
     }

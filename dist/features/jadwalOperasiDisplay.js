@@ -53,7 +53,12 @@ var __morbis_feature = (() => {
     return parseInt(m[1], 10) * 60 + parseInt(m[2], 10);
   }
   function jakartaMinutes() {
-    const parts = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Jakarta", hour: "2-digit", minute: "2-digit", hour12: false }).formatToParts(/* @__PURE__ */ new Date());
+    const parts = new Intl.DateTimeFormat("en-GB", {
+      timeZone: "Asia/Jakarta",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false
+    }).formatToParts(/* @__PURE__ */ new Date());
     const h = parseInt(parts.find((p) => p.type === "hour")?.value || "0", 10) % 24;
     const m = parseInt(parts.find((p) => p.type === "minute")?.value || "0", 10);
     return h * 60 + m;
@@ -181,7 +186,7 @@ body.ext-own-takeover > *:not(#${ROOT_ID}) { display:none !important; }
 .op-card.is-selesai .op-jam{color:var(--off)}
 .op-cap{text-align:right;font-size:13px;color:var(--muted);padding-bottom:2px}
 .op-cap strong{display:block;font-size:16px;font-weight:600;color:var(--ink);letter-spacing:-.02em;font-variant-numeric:tabular-nums}
-.op-bar{height:6px;background:#E7E2D9;border-radius:999px;overflow:hidden;margin-bottom:10px}
+.op-bar{height:6px;background:var(--surface);border-radius:999px;overflow:hidden;margin-bottom:10px}
 .op-bar > span{display:block;height:100%;border-radius:999px;background:var(--accent);transition:width .4s ease}
 .op-card.is-berlangsung .op-bar > span{background:var(--warn)}
 .op-card.is-selesai .op-bar > span{background:var(--ok)}
@@ -222,11 +227,18 @@ body.ext-own-takeover > *:not(#${ROOT_ID}) { display:none !important; }
     const logo = el("img", "ext-display-logo");
     logo.src = "/assets/images/logo/Kota%20Jambi.png";
     logo.alt = "Logo RSUD H. Abdul Manap";
-    logo.addEventListener("error", () => {
-      logo.style.display = "none";
-    }, { once: true });
+    logo.addEventListener(
+      "error",
+      () => {
+        logo.style.display = "none";
+      },
+      { once: true }
+    );
     const brandText = el("div", "ext-display-brand-text");
-    brandText.append(el("span", "ext-display-eyebrow", "RSUD H. Abdul Manap"), el("h1", void 0, "Jadwal operasi"));
+    brandText.append(
+      el("span", "ext-display-eyebrow", "RSUD H. Abdul Manap"),
+      el("h1", void 0, "Jadwal operasi")
+    );
     brand.append(logo, brandText);
     const clock = el("div", "ext-display-clock");
     const clockTime = el("strong", void 0, "--:--:--");
@@ -316,7 +328,11 @@ body.ext-own-takeover > *:not(#${ROOT_ID}) { display:none !important; }
       if (rows.length === 0) {
         const empty = el("div", "op-empty");
         empty.append(
-          el("strong", void 0, state.rows.length === 0 ? "Tidak Ada Jadwal Operasi Hari Ini" : "Tidak ada data yang cocok dengan filter."),
+          el(
+            "strong",
+            void 0,
+            state.rows.length === 0 ? "Tidak Ada Jadwal Operasi Hari Ini" : "Tidak ada data yang cocok dengan filter."
+          ),
           document.createTextNode("Informasi akan diperbarui secara otomatis")
         );
         grid.appendChild(empty);
@@ -327,7 +343,10 @@ body.ext-own-takeover > *:not(#${ROOT_ID}) { display:none !important; }
         const card = el("article", `op-card is-${kind}`);
         const head = el("div", "op-card-head");
         const left = el("div");
-        left.append(el("h2", "op-name", r.pasien || "Pasien"), el("div", "op-action", r.tindakan || "\u2014"));
+        left.append(
+          el("h2", "op-name", r.pasien || "Pasien"),
+          el("div", "op-action", r.tindakan || "\u2014")
+        );
         head.append(left, el("span", `op-badge ${kind}`, r.status || kind));
         const jamRow = el("div", "op-jamrow");
         const jamText = r.mulai && r.selesai ? `${r.mulai} \u2013 ${r.selesai}` : r.mulai || "\u2014";
@@ -366,7 +385,10 @@ body.ext-own-takeover > *:not(#${ROOT_ID}) { display:none !important; }
     }
     async function pollData() {
       try {
-        const res = await fetch("/public/jadwal-operasi/data", { credentials: "same-origin", cache: "no-store" });
+        const res = await fetch("/public/jadwal-operasi/data", {
+          credentials: "same-origin",
+          cache: "no-store"
+        });
         if (!res.ok) return false;
         state.rows = parseRows(await res.text());
         return true;
@@ -419,9 +441,13 @@ body.ext-own-takeover > *:not(#${ROOT_ID}) { display:none !important; }
       }
     }
     if (document.readyState === "loading") {
-      document.addEventListener("DOMContentLoaded", () => {
-        void init();
-      }, { once: true });
+      document.addEventListener(
+        "DOMContentLoaded",
+        () => {
+          void init();
+        },
+        { once: true }
+      );
     } else {
       void init();
     }

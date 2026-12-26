@@ -47,6 +47,26 @@ whenFeatureEnabled('antrianTools', function () {
     }
   }
 
+  // Konfigurasi APM (kartu kiri/kanan mesin antrian -> report-app, tab baru).
+  const APM_PATH_CHECKIN = '/apm/check-in';
+  const APM_PATH_DAFTAR_BPJS = '/apm/daftar-bpjs';
+  const APM_WINDOW_NAME = 'simanap_apm_window';
+  function apmTerminalId(): string {
+    try {
+      const q = new URLSearchParams(window.location.search);
+      const fromUrl = q.get('terminal') || q.get('mesin') || '';
+      if (fromUrl) return fromUrl;
+      const stored = window.localStorage.getItem('ext-apm-terminal-id') || '';
+      if (stored) return stored;
+    } catch {
+      /* abaikan */
+    }
+    return 'kiosk-1';
+  }
+  function apmUrl(path: string): string {
+    return reportAppBase() + path + '?source=kiosk&terminal=' + encodeURIComponent(apmTerminalId());
+  }
+
   // URL sintesis server RS (GET /api/tts) — pengganti Google langsung:
   // extension hanya menghubungi server RS sendiri (first-party).
   function rsTtsUrl(msg: string): string {
@@ -456,6 +476,25 @@ whenFeatureEnabled('antrianTools', function () {
         attachPrintClick();
         return rendered;
       });
+      // Ketahanan re-render server: bila overlay hilang atau kartu bridge
+      // kiri/kanan terstrip oleh update DOM Morbis, pasang ulang (debounce 150ms).
+      // Kartu tengah asli (dari server) tidak disentuh observer ini.
+      let repairTimer = 0;
+      const repair = () => {
+        window.clearTimeout(repairTimer);
+        repairTimer = window.setTimeout(() => {
+          const uiEl = document.getElementById('ext-mesin-ui');
+          if (!uiEl) {
+            if (renderMesinUI()) attachPrintClick();
+            return;
+          }
+          if (uiEl.querySelectorAll('.ext-m-card-bridge').length < 2) {
+            uiEl.remove();
+            if (renderMesinUI()) attachPrintClick();
+          }
+        }, 150);
+      };
+      new MutationObserver(repair).observe(document.body, { childList: true, subtree: true });
       setTimeout(() => {
         if (!document.getElementById('ext-mesin-ui')) {
           document.getElementById('ext-mesin-loader')?.remove();
@@ -526,18 +565,28 @@ whenFeatureEnabled('antrianTools', function () {
         });
         document.head.appendChild(frag);
       }
-      const reportBase = reportAppBase();
-      const mesinUrl = window.location.origin + window.location.pathname;
-      const bridgeUrl = reportBase + '/kiosk/mesin-antrian?from=' + encodeURIComponent(mesinUrl);
+      const checkinUrl = apmUrl(APM_PATH_CHECKIN);
+      const daftarBpjsUrl = apmUrl(APM_PATH_DAFTAR_BPJS);
       // ANTI-TRIGGER: kartu bridge sengaja TANPA onclick dan TANPA hidden input
       // (nomor-/poli-/polinama-/max-/penjamin-/kode-/nomortampil-) agar tidak
       // cocok selector '[onclick^="antrian("]' milih attachPrintClick() maupun
       // daftar polis di renderMesinUI(). Satu-satunya aksi = klik di bawah.
-      const bridgeCard = (label: string, icon: string, desc: string) =>
-        `<button class="ext-m-card ext-m-card-bridge" type="button" data-bridge-url="${esc(bridgeUrl)}">` +
-        `<span class="ext-m-ico"><span class="ms" aria-hidden="true">${esc(icon)}</span></span>` +
+      // Kartu tengah (KLINIK dari server) tidak diubah sama sekali.
+      const bridgeCard = (
+        label: string,
+        badge: string,
+        icon: string,
+        desc: string,
+        action: string,
+        url: string,
+        iconCls = '',
+      ) =>
+        `<button class="ext-m-card ext-m-card-bridge" type="button" data-bridge-url="${esc(url)}">` +
+        `<span class="ext-m-ico${iconCls ? ' ' + esc(iconCls) : ''}"><span class="ms" aria-hidden="true">${esc(icon)}</span></span>` +
+        `<span class="ext-m-badge-pill">${esc(badge)}</span>` +
         `<span class="ext-m-label">${esc(label)}</span>` +
         `<span class="ext-m-card-sub">${esc(desc)}</span>` +
+        `<span class="ext-m-card-action">${esc(action)}</span>` +
         '</button>';
 
       const ui = document.createElement('div');
@@ -570,7 +619,15 @@ whenFeatureEnabled('antrianTools', function () {
         '      <p>Pilih kategori layanan yang Anda butuhkan untuk melanjutkan</p>' +
         '    </div>' +
         '    <div class="ext-m-grid">' +
-        bridgeCard('PENDAFTARAN MANDIRI', 'how_to_reg', 'Daftar / cek pasien (alur baru)') +
+        bridgeCard(
+          'CHECK-IN KODE BOOKING',
+          'SUDAH DAFTAR ONLINE',
+          'qr_code_scanner',
+          'Mobile JKN / Website RS — konfirmasi kedatangan & cetak karcis poli',
+          'Sentuh untuk Check-In \u2192',
+          checkinUrl,
+          'ext-m-ico-lg',
+        ) +
         polis
           .map(
             (p) =>
@@ -590,7 +647,15 @@ whenFeatureEnabled('antrianTools', function () {
               '</button>',
           )
           .join('') +
-        bridgeCard('LAYANAN INFORMASI', 'support_agent', 'Bantuan & informasi (alur baru)') +
+        bridgeCard(
+          'DAFTAR MANDIRI BPJS',
+          'PASIEN DATANG LANGSUNG',
+          'badge',
+          'Input NIK / No Kartu BPJS, cek rujukan, pilih poli & cetak antrean',
+          'Sentuh untuk Mendaftar \u2192',
+          daftarBpjsUrl,
+          'ext-m-ico-lg',
+        ) +
         '    </div>' +
         '    <div class="ext-m-hint">' +
         '      <span class="ms" aria-hidden="true">touch_app</span>' +
@@ -617,10 +682,29 @@ whenFeatureEnabled('antrianTools', function () {
       // allowlist sebelum window.open (jaga-jaga bila atribut DOM diubah skrip lain).
       ui.querySelectorAll<HTMLButtonElement>('.ext-m-card-bridge[data-bridge-url]').forEach(
         (btn) => {
-          btn.addEventListener('click', () => {
+          btn.addEventListener('click', (ev) => {
             const url = btn.getAttribute('data-bridge-url');
             if (!url || !isAllowedFarmasiBase(url)) return;
-            window.open(url, '_blank', 'noopener');
+            ev.preventDefault();
+            ev.stopPropagation();
+            // Named window: tab APM dipakai ulang/difokuskan, tidak menumpuk.
+            // Tanpa noopener agar tab anak bisa ditutup report-app (window.close).
+            const opened = window.open(url, APM_WINDOW_NAME);
+            if (!opened) {
+              let toast = document.getElementById('ext-apm-toast');
+              if (!toast) {
+                toast = document.createElement('div');
+                toast.id = 'ext-apm-toast';
+                toast.style.cssText =
+                  'position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:999999;background:#7a1f1f;color:#fff;padding:12px 20px;border-radius:12px;font:600 14px/1.4 system-ui,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.3);text-align:center;max-width:90vw;';
+                document.body.appendChild(toast);
+              }
+              toast.textContent = 'Tab baru terblokir browser. Ketuk kartu sekali lagi.';
+              window.setTimeout(() => toast?.remove(), 4000);
+              extLog('mesin_bridge_blocked', false, { url });
+              return;
+            }
+            opened.focus();
             extLog('mesin_bridge_open', true, { url });
           });
         },
@@ -656,13 +740,18 @@ whenFeatureEnabled('antrianTools', function () {
         '.ext-m-ico{background:#D5E9DB;color:#0f5132;width:160px;height:160px;border-radius:999px;display:flex;align-items:center;justify-content:center;transition:transform .3s;}',
         '.ext-m-card:hover .ext-m-ico{transform:scale(1.1);}',
         '.ext-m-ico .ms{font-size:80px;}',
+        '#ext-mesin-ui .ext-m-ico-lg{width:190px;height:190px;}',
+        '#ext-mesin-ui .ext-m-ico-lg .ms{font-size:112px;}',
         '.ext-m-ico-num{font-size:64px;font-weight:700;color:#0f5132;letter-spacing:-.02em;line-height:1;}',
         '.ext-m-label{font-size:24px;font-weight:700;color:#212529;text-align:center;width:100%;}',
         '.ext-m-card:hover .ext-m-label{color:#0f5132;}',
         '.ext-m-card-sub{font-size:13px;color:#6c757d;margin-top:-10px;text-align:center;line-height:1.35;}',
-        '.ext-m-card-bridge .ext-m-ico{background:#e7f1ff;color:#0d6efd;}',
-        '.ext-m-card-bridge:hover{border-color:#0d6efd;background:#f3f8ff;}',
-        '.ext-m-card-bridge:hover .ext-m-label{color:#0d6efd;}',
+        '.ext-m-badge-pill{font-size:11px;font-weight:700;letter-spacing:.07em;color:#0f5132;background:#d1e7dd;border:1px solid #a3d9b1;padding:5px 12px;border-radius:999px;text-align:center;}',
+        '.ext-m-card-action{font-size:13px;font-weight:700;color:#0f5132;text-align:center;}',
+        '.ext-m-card-bridge:hover .ext-m-card-action{color:#0f5132;}',
+        '.ext-m-card-bridge .ext-m-ico{background:#D5E9DB;color:#0f5132;}',
+        '.ext-m-card-bridge:hover{border-color:#0f5132;background:#d1e7dd66;}',
+        '.ext-m-card-bridge:hover .ext-m-label{color:#0f5132;}',
         // Instruction pill (pulse)
         '.ext-m-hint{margin-top:8px;display:flex;align-items:center;gap:8px;background:#fff;padding:12px 24px;border-radius:999px;box-shadow:0 1px 2px rgba(0,0,0,.04);border:1px solid #e9ecef;color:#495057;font-size:18px;animation:ext-m-pulse 2s ease-in-out infinite;}',
         '.ext-m-hint .ms{color:#0f5132;font-size:24px;}',

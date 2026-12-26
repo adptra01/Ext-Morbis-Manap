@@ -298,7 +298,7 @@ html.pq-bed-active body > *:not(#${ROOT_ID}) { display:none !important; }
 .bed-badge.available{color:var(--ok);background:var(--ok-bg);border-color:rgba(46,107,79,.12)}
 .bed-badge.limited{color:var(--warn);background:var(--warn-bg);border-color:rgba(154,106,31,.12)}
 .bed-badge.full{color:var(--bad);background:var(--bad-bg);border-color:rgba(161,73,59,.12)}
-.bed-badge.inactive{color:var(--off);background:var(--off-bg);border-color:rgba(122,128,136,.12)}
+.bed-badge.inactive{color:var(--off);background:var(--off-bg);border-color:rgba(90,98,112,.12)}
 
 .bed-numrow{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:10px}
 .bed-num{font-size:clamp(40px,4.2vw,56px);font-weight:500;line-height:.95;letter-spacing:-.045em;color:var(--ink)}
@@ -306,7 +306,7 @@ html.pq-bed-active body > *:not(#${ROOT_ID}) { display:none !important; }
 .bed-card.inactive .bed-num{color:var(--off)}
 .bed-cap{text-align:right;font-size:13px;color:var(--muted);padding-bottom:4px}
 .bed-cap strong{display:block;font-size:20px;font-weight:500;color:var(--ink);letter-spacing:-.02em}
-.bed-bar{height:6px;background:#E7E2D9;border-radius:999px;overflow:hidden;margin-bottom:10px}
+.bed-bar{height:6px;background:var(--surface);border-radius:999px;overflow:hidden;margin-bottom:10px}
 .bed-bar > span{display:block;height:100%;border-radius:999px;background:var(--accent);transition:width .4s ease}
 .bed-card.available .bed-bar > span{background:var(--ok)}
 .bed-card.limited .bed-bar > span{background:var(--warn)}

@@ -1578,7 +1578,9 @@ var __morbis_feature = (() => {
     try {
       const rows = doc.querySelectorAll("#tblBilling tbody tr");
       rows.forEach((row) => {
-        row.querySelectorAll('input[name^="billing["], input.total_tagihan, .total_tagihan input').forEach((input) => {
+        row.querySelectorAll(
+          'input[name^="billing["], input.total_tagihan, .total_tagihan input'
+        ).forEach((input) => {
           if (input.readOnly || input.hasAttribute("readonly")) {
             input.readOnly = false;
             input.removeAttribute("readonly");

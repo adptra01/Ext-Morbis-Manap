@@ -43,7 +43,7 @@ function css(): string {
     position:fixed!important; inset:0!important; z-index:2147483647!important;
     background:var(--pd-bg)!important; color:var(--pd-text)!important;
     display:flex!important; flex-direction:column!important; overflow:hidden!important;
-    font-family:"Plus Jakarta Sans","Inter",system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif!important;
+    font-family:"Rethink Sans","Plus Jakarta Sans","Inter",system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif!important;
   }
   #${ROOT_ID} *{box-sizing:border-box!important}
   .eo-header{
@@ -59,14 +59,14 @@ function css(): string {
   .eo-speech-btn{
     display:inline-flex!important; align-items:center!important; gap:8px!important; cursor:pointer!important;
     min-height:48px!important; padding:10px 18px!important; border-radius:999px!important;
-    background:#EFF6FF!important; border:1px solid #BFDBFE!important; color:var(--pd-navy)!important;
+    background:#edf2ee!important; border:1px solid #b7cdbd!important; color:var(--pd-navy)!important;
     font-size:15px!important; font-weight:700!important; font-family:inherit!important;
     transition:background 200ms ease!important;
   }
-  .eo-speech-btn:hover{background:#DBEAFE!important}
+  .eo-speech-btn:hover{background:#d9e4dc!important}
   .eo-speech-btn:focus-visible{outline:3px solid var(--pd-navy)!important; outline-offset:2px!important}
-  .eo-speech-dot{width:10px!important; height:10px!important; border-radius:50%!important; background:#94A3B8!important; flex:0 0 auto!important}
-  .eo-speech-btn.is-on .eo-speech-dot{background:#16A34A!important}
+  .eo-speech-dot{width:10px!important; height:10px!important; border-radius:50%!important; background:#7a8088!important; flex:0 0 auto!important}
+  .eo-speech-btn.is-on .eo-speech-dot{background:#2e6b4f!important}
   .eo-clock{
     font-variant-numeric:tabular-nums!important; font-size:17px!important; font-weight:700!important; color:var(--pd-muted)!important;
     white-space:nowrap!important;
@@ -80,11 +80,11 @@ function css(): string {
   .eo-call-body{flex:1!important; display:flex!important; flex-direction:column!important; justify-content:center!important; padding:20px 36px!important; gap:8px!important; min-width:0!important}
   .eo-pill{
     display:inline-flex!important; align-items:center!important; gap:9px!important; align-self:flex-start!important;
-    background:#ECFDF5!important; border:1px solid #A7F3D0!important; color:#065F46!important;
+    background:#edf5f0!important; border:1px solid #bfd9c9!important; color:#2e6b4f!important;
     font-size:14px!important; font-weight:800!important; letter-spacing:.06em!important;
     padding:7px 16px!important; border-radius:999px!important;
   }
-  .eo-pill-dot{width:10px!important; height:10px!important; border-radius:50%!important; background:#16A34A!important; animation:eo-pulse 1.8s ease-in-out infinite!important}
+  .eo-pill-dot{width:10px!important; height:10px!important; border-radius:50%!important; background:#2e6b4f!important; animation:eo-pulse 1.8s ease-in-out infinite!important}
   @keyframes eo-pulse{0%,100%{opacity:1}50%{opacity:.35}}
   .eo-number{
     color:var(--pd-navy)!important; font-weight:800!important; line-height:.95!important;
@@ -93,21 +93,21 @@ function css(): string {
   }
   .eo-patient{font-size:clamp(22px,2.4vw,36px)!important; font-weight:700!important; color:var(--pd-text)!important; line-height:1.25!important}
   .eo-rm{
-    display:inline-block!important; align-self:flex-start!important; background:#EFF6FF!important; border:1px solid #DBEAFE!important;
+    display:inline-block!important; align-self:flex-start!important; background:#edf2ee!important; border:1px solid #d9e4dc!important;
     color:var(--pd-muted)!important; border-radius:999px!important; padding:5px 14px!important; font-size:16px!important;
     font-variant-numeric:tabular-nums!important;
   }
   .eo-call-foot{background:var(--pd-navy)!important; color:#fff!important; padding:20px 36px!important}
-  .eo-foot-label{color:#BFDBFE!important; font-size:13px!important; font-weight:700!important; letter-spacing:.08em!important}
+  .eo-foot-label{color:#b7cdbd!important; font-size:13px!important; font-weight:700!important; letter-spacing:.08em!important}
   .eo-foot-poli{color:#fff!important; font-size:clamp(28px,2.8vw,44px)!important; font-weight:800!important; line-height:1.15!important; margin-top:4px!important}
-  .eo-foot-doc{color:#DBEAFE!important; font-size:20px!important; margin-top:4px!important}
+  .eo-foot-doc{color:#d9e4dc!important; font-size:20px!important; margin-top:4px!important}
   .eo-flash{animation:eo-flash 5s ease-out!important}
-  @keyframes eo-flash{0%{box-shadow:0 0 0 0 rgba(22,163,74,0)}8%{box-shadow:0 0 0 5px rgba(22,163,74,.55)}100%{box-shadow:0 0 0 0 rgba(22,163,74,0)}}
+  @keyframes eo-flash{0%{box-shadow:0 0 0 0 rgba(46,107,79,0)}8%{box-shadow:0 0 0 5px rgba(46,107,79,.55)}100%{box-shadow:0 0 0 0 rgba(46,107,79,0)}}
 
   .eo-side{display:flex!important; flex-direction:column!important; gap:12px!important; min-width:0!important; min-height:0!important}
   .eo-video-box{
     flex:1!important; min-height:0!important; position:relative!important; overflow:hidden!important;
-    background:#0F172A!important; border:1px solid var(--pd-line)!important; border-radius:20px!important;
+    background:#1D2530!important; border:1px solid var(--pd-line)!important; border-radius:20px!important;
   }
   .eo-video-box video{width:100%!important; height:100%!important; object-fit:cover!important; display:block!important}
   .eo-history{
@@ -122,8 +122,8 @@ function css(): string {
   .eo-tray-title{font-size:17px!important; font-weight:800!important; color:var(--pd-navy)!important}
   .eo-tray-count{font-size:14px!important; color:var(--pd-muted)!important; font-weight:600!important}
   .eo-tray-page{margin-left:auto!important; font-size:14px!important; font-weight:700!important; color:var(--pd-muted)!important; font-variant-numeric:tabular-nums!important; white-space:nowrap!important}
-  .eo-progress{height:4px!important; background:#DBEAFE!important; border-radius:999px!important; overflow:hidden!important; margin:8px 4px 0 4px!important}
-  .eo-progress > i{display:block!important; height:100%!important; background:#0E7490!important; width:0%!important}
+  .eo-progress{height:4px!important; background:#d9e4dc!important; border-radius:999px!important; overflow:hidden!important; margin:8px 4px 0 4px!important}
+  .eo-progress > i{display:block!important; height:100%!important; background:#2e6b4f!important; width:0%!important}
   .eo-cards{display:grid!important; gap:12px!important; grid-template-columns:repeat(4,1fr)!important}
   .eo-card{
     background:var(--pd-card)!important; border:1px solid var(--pd-line)!important; border-radius:16px!important;
@@ -136,7 +136,7 @@ function css(): string {
   .eo-card-num{font-size:42px!important; font-weight:800!important; color:var(--pd-navy)!important; line-height:1.05!important; margin-top:8px!important; font-variant-numeric:tabular-nums!important}
   .eo-card-patient{font-size:15px!important; font-weight:600!important; color:var(--pd-text)!important; white-space:nowrap!important; overflow:hidden!important; text-overflow:ellipsis!important; margin-top:2px!important}
   .eo-card-status{display:inline-block!important; margin-top:6px!important; font-size:12px!important; font-weight:800!important; padding:3px 10px!important; border-radius:999px!important}
-  .eo-card-foot{background:#EFF6FF!important; border-top:1px solid #DBEAFE!important; padding:10px 18px!important; display:flex!important; justify-content:space-between!important; align-items:baseline!important}
+  .eo-card-foot{background:#edf2ee!important; border-top:1px solid #d9e4dc!important; padding:10px 18px!important; display:flex!important; justify-content:space-between!important; align-items:baseline!important}
   .eo-card-foot .eo-wait-label{font-size:13px!important; color:var(--pd-muted)!important; font-weight:600!important}
   .eo-card-foot .eo-wait-num{font-size:20px!important; font-weight:800!important; color:var(--pd-navy)!important; font-variant-numeric:tabular-nums!important}
   .eo-is-empty{opacity:.62!important}
@@ -239,10 +239,10 @@ const fmtName = (s?: string | null): string => refineName(s || '');
 
 function statusStyle(status: string): { bg: string; fg: string; label: string } {
   const t = (status || '').trim();
-  if (/sedang diperiksa/i.test(t)) return { bg: '#DCFCE7', fg: '#166534', label: 'Dipanggil' };
-  if (/menunggu/i.test(t)) return { bg: '#FEF3C7', fg: '#92400E', label: 'Menunggu' };
-  if (!t) return { bg: '#F1F5F9', fg: '#475569', label: 'Kosong' };
-  return { bg: '#EFF6FF', fg: '#1E3A8A', label: t };
+  if (/sedang diperiksa/i.test(t)) return { bg: '#edf5f0', fg: '#2E6B4F', label: 'Dipanggil' };
+  if (/menunggu/i.test(t)) return { bg: '#f7f1e6', fg: '#9a6a1f', label: 'Menunggu' };
+  if (!t) return { bg: '#f3f1ec', fg: '#475569', label: 'Kosong' };
+  return { bg: '#edf2ee', fg: '#2C5877', label: t };
 }
 
 function mount(): void {
@@ -301,7 +301,7 @@ function mount(): void {
       const nomor = (item.queueNumber || '--').toString().trim() || '--';
       const isEmpty = nomor === '--';
       const st = statusStyle(item.status || '');
-      const accentColor = /^igd/i.test(poli) ? '#EF4444' : isEmpty ? '#CBD5E1' : '#0E7490';
+      const accentColor = /^igd/i.test(poli) ? '#a1493b' : isEmpty ? '#c9c2b4' : '#2e6b4f';
 
       const card = el('div', `eo-card${isEmpty ? ' eo-is-empty' : ''}`);
       const accent = el('div', 'eo-card-accent');

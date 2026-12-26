@@ -191,7 +191,7 @@ body.ext-own-takeover > *:not(#${ROOT_ID}) { display:none !important; }
 .op-card.is-selesai .op-jam{color:var(--off)}
 .op-cap{text-align:right;font-size:13px;color:var(--muted);padding-bottom:2px}
 .op-cap strong{display:block;font-size:16px;font-weight:600;color:var(--ink);letter-spacing:-.02em;font-variant-numeric:tabular-nums}
-.op-bar{height:6px;background:#E7E2D9;border-radius:999px;overflow:hidden;margin-bottom:10px}
+.op-bar{height:6px;background:var(--surface);border-radius:999px;overflow:hidden;margin-bottom:10px}
 .op-bar > span{display:block;height:100%;border-radius:999px;background:var(--accent);transition:width .4s ease}
 .op-card.is-berlangsung .op-bar > span{background:var(--warn)}
 .op-card.is-selesai .op-bar > span{background:var(--ok)}

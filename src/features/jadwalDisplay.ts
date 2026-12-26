@@ -302,7 +302,7 @@ body.ext-own-takeover > *:not(#${ROOT_ID}) { display:none !important; }
   .jd-dot{width:10px;height:10px;border-radius:999px;border:1px solid var(--line-strong);background:transparent;padding:0;cursor:pointer;transition:all .25s ease}
   .jd-dot.is-active{width:26px;background:var(--accent);border-color:var(--accent)}
   .jd-page-label{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
-  .jd-progress{height:3px;background:#E7E2D9;margin:0 24px 10px 24px;border-radius:999px;overflow:hidden;flex:0 0 auto}
+  .jd-progress{height:3px;background:var(--surface);margin:0 24px 10px 24px;border-radius:999px;overflow:hidden;flex:0 0 auto}
   .jd-progress > i{display:block;height:100%;background:var(--accent);width:0%}
   .jd-card{display:flex;flex-direction:column;min-width:0;background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:16px 18px;transition:transform .18s,border-color .18s}
 .jd-card:hover{transform:translateY(-2px);border-color:var(--line-strong)}
@@ -313,7 +313,7 @@ body.ext-own-takeover > *:not(#${ROOT_ID}) { display:none !important; }
 .jd-badge::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
 .jd-badge.hadir{color:var(--ok);background:var(--ok-bg);border-color:rgba(46,107,79,.14)}
 .jd-badge.tidak{color:var(--bad);background:var(--bad-bg);border-color:rgba(161,73,59,.14)}
-.jd-badge.other{color:var(--off);background:var(--off-bg);border-color:rgba(122,128,136,.16)}
+.jd-badge.other{color:var(--off);background:var(--off-bg);border-color:rgba(90,98,112,.16)}
 .jd-badge.is-live::before{animation:jd-pulse 1.8s ease-in-out infinite}
 @keyframes jd-pulse{0%,100%{opacity:1}50%{opacity:.35}}
 .jd-jamrow{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:10px}
@@ -321,7 +321,7 @@ body.ext-own-takeover > *:not(#${ROOT_ID}) { display:none !important; }
 .jd-card.is-done .jd-jam{color:var(--off)}
 .jd-cap{text-align:right;font-size:13px;color:var(--muted);padding-bottom:2px}
 .jd-cap strong{display:block;font-size:16px;font-weight:600;color:var(--ink);letter-spacing:-.02em}
-.jd-bar{height:6px;background:#E7E2D9;border-radius:999px;overflow:hidden;margin-bottom:10px}
+.jd-bar{height:6px;background:var(--surface);border-radius:999px;overflow:hidden;margin-bottom:10px}
 .jd-bar > span{display:block;height:100%;border-radius:999px;background:var(--accent);transition:width .4s ease}
 .jd-card.is-live .jd-bar > span{background:var(--ok)}
 .jd-card.is-done .jd-bar > span{background:var(--off)}

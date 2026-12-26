@@ -280,7 +280,7 @@ html.pq-bed-active body > *:not(#${ROOT_ID}) { display:none !important; }
 .bed-badge.available{color:var(--ok);background:var(--ok-bg);border-color:rgba(46,107,79,.12)}
 .bed-badge.limited{color:var(--warn);background:var(--warn-bg);border-color:rgba(154,106,31,.12)}
 .bed-badge.full{color:var(--bad);background:var(--bad-bg);border-color:rgba(161,73,59,.12)}
-.bed-badge.inactive{color:var(--off);background:var(--off-bg);border-color:rgba(122,128,136,.12)}
+.bed-badge.inactive{color:var(--off);background:var(--off-bg);border-color:rgba(90,98,112,.12)}
 
 .bed-numrow{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:10px}
 .bed-num{font-size:clamp(40px,4.2vw,56px);font-weight:500;line-height:.95;letter-spacing:-.045em;color:var(--ink)}
@@ -288,7 +288,7 @@ html.pq-bed-active body > *:not(#${ROOT_ID}) { display:none !important; }
 .bed-card.inactive .bed-num{color:var(--off)}
 .bed-cap{text-align:right;font-size:13px;color:var(--muted);padding-bottom:4px}
 .bed-cap strong{display:block;font-size:20px;font-weight:500;color:var(--ink);letter-spacing:-.02em}
-.bed-bar{height:6px;background:#E7E2D9;border-radius:999px;overflow:hidden;margin-bottom:10px}
+.bed-bar{height:6px;background:var(--surface);border-radius:999px;overflow:hidden;margin-bottom:10px}
 .bed-bar > span{display:block;height:100%;border-radius:999px;background:var(--accent);transition:width .4s ease}
 .bed-card.available .bed-bar > span{background:var(--ok)}
 .bed-card.limited .bed-bar > span{background:var(--warn)}
@@ -339,11 +339,18 @@ html.pq-bed-active body > *:not(#${ROOT_ID}) { display:none !important; }
     logo.alt = "Logo RSUD H. Abdul Manap";
     logo.loading = "eager";
     logo.decoding = "async";
-    logo.addEventListener("error", () => {
-      logo.style.display = "none";
-    }, { once: true });
+    logo.addEventListener(
+      "error",
+      () => {
+        logo.style.display = "none";
+      },
+      { once: true }
+    );
     const brandText = el("div", "ext-display-brand-text");
-    brandText.append(el("span", "ext-display-eyebrow", "RSUD H. Abdul Manap"), el("h1", void 0, "Ketersediaan tempat tidur"));
+    brandText.append(
+      el("span", "ext-display-eyebrow", "RSUD H. Abdul Manap"),
+      el("h1", void 0, "Ketersediaan tempat tidur")
+    );
     brand.append(logo, brandText);
     const clock = el("div", "ext-display-clock");
     const clockTime = el("strong", void 0, "--:--:--");
@@ -462,7 +469,10 @@ html.pq-bed-active body > *:not(#${ROOT_ID}) { display:none !important; }
         const numRow = el("div", "bed-numrow");
         numRow.appendChild(el("div", "bed-num", String(Math.max(0, r.sisa))));
         const cap = el("div", "bed-cap");
-        cap.append(el("strong", String(Math.max(0, r.tampung))), document.createTextNode("kapasitas"));
+        cap.append(
+          el("strong", String(Math.max(0, r.tampung))),
+          document.createTextNode("kapasitas")
+        );
         numRow.appendChild(cap);
         const bar = el("div", "bed-bar");
         const fill = el("span");
@@ -471,9 +481,16 @@ html.pq-bed-active body > *:not(#${ROOT_ID}) { display:none !important; }
         bar.appendChild(fill);
         const meta = el("div", "bed-meta");
         const avail = el("span");
-        avail.append(document.createTextNode("Tersedia "), el("strong", void 0, String(Math.max(0, r.sisa))));
+        avail.append(
+          document.createTextNode("Tersedia "),
+          el("strong", void 0, String(Math.max(0, r.sisa)))
+        );
         const total = el("span");
-        total.append(document.createTextNode("dari "), el("strong", void 0, String(Math.max(0, r.tampung))), document.createTextNode(" bed"));
+        total.append(
+          document.createTextNode("dari "),
+          el("strong", void 0, String(Math.max(0, r.tampung))),
+          document.createTextNode(" bed")
+        );
         meta.append(avail, total);
         card.append(head, numRow, bar, meta);
         grid.appendChild(card);

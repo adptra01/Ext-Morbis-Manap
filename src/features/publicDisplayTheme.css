@@ -9,25 +9,27 @@
  * Modul patch per halaman (jadwalDisplay.js, jadwalOperasiDisplay.js,
  * panggilanAntrianDisplay.js) hanya menambah aturan spesifik halaman.
  */
+/* Palet kanonik SEMUA display publik: cream hangat + tinta slate + steel-navy
+   + hijau muted (identik dengan variabel root Ketersediaan Bed/Jadwal). */
 :root {
-  /* alias untuk modul patch jadwal (yang masih memakai var(--jd-*)) */
-  --jd-bg: #f1f5f9;
+  --jd-bg: #f3f1ec;
   --jd-card: #ffffff;
-  --jd-soft: #eff6ff;
-  --jd-line: #e2e8f0;
-  --jd-navy: #0f2b6b;
-  --jd-text: #0f172a;
-  --jd-muted: #475569;
-  --pd-bg: #f1f5f9;
+  --jd-soft: #edf2ee;
+  --jd-line: #e3ded2;
+  --jd-navy: #2c5877;
+  --jd-text: #1d2530;
+  --jd-muted: #5a6270;
+  --pd-bg: #f3f1ec;
   --pd-card: #ffffff;
-  --pd-line: #e2e8f0;
-  --pd-navy: #0f2b6b;
-  --pd-teal: #065f46;
-  --pd-text: #0f172a;
-  --pd-muted: #475569;
-  --pd-ok: #10b981;
-  --pd-warn: #f59e0b;
-  --pd-bad: #ef4444;
+  --pd-soft: #edf2ee;
+  --pd-line: #e3ded2;
+  --pd-navy: #2c5877;
+  --pd-teal: #2e6b4f;
+  --pd-text: #1d2530;
+  --pd-muted: #5a6270;
+  --pd-ok: #2e6b4f;
+  --pd-warn: #9a6a1f;
+  --pd-bad: #a1493b;
 }
 
 *,
