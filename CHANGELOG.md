@@ -11,6 +11,8 @@
 
 ### ✨ feat
 
+- kartu APM mesin antrian + palet kanonik semua display publik (`1d5595e`)
+- takeover redesign display panggilan/jadwal/jadwal-operasi gaya ketersediaan bed (`e256110`)
 - tambah kartu bridge kiosk di mesin antrian (`71da9f4`)
 
 ## 2026-12-24
@@ -2732,4 +2734,4 @@
 
 - first commit (`a943d05`)
 
-<!-- changelog-upto: 71da9f4e096ddad2be6bd2a56e7c6be35e018c3d -->
+<!-- changelog-upto: 1d5595e13ace2f14242d03ce127720a0cf14aa2e -->

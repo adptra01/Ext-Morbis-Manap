@@ -10,6 +10,10 @@ whenFeatureEnabled('antrianTools', function () {
   if ((window as any).__extAntrianToolsLoaded) return;
   (window as any).__extAntrianToolsLoaded = true;
 
+  /* ---- GUARD APM BRIDGE (anti double-click) ---- */
+  (window as any).__extApmBridgeHooked = false;
+  let apmBridgeLastClick = 0;
+
   /* ---- UTILS ---- */
   function onlyDigits(s: unknown): string {
     return String(s || '').replace(/\D/g, '');
@@ -680,9 +684,25 @@ whenFeatureEnabled('antrianTools', function () {
       // Kartu bridge (alur baru) — buka tab baru ke halaman publik Reports-app.
       // Tidak menyentuh handler antrian() kartu existing; URL dicek ulang terhadap
       // allowlist sebelum window.open (jaga-jaga bila atribut DOM diubah skrip lain).
+      // Gunakan guard __extApmBridgeHooked agar klik berulang tidak membuka tab baru
+      // sebelum waktu caduc (2 detik), sehingga browser tidak memblokir popup bersamaan.
       ui.querySelectorAll<HTMLButtonElement>('.ext-m-card-bridge[data-bridge-url]').forEach(
         (btn) => {
           btn.addEventListener('click', (ev) => {
+            const now = Date.now();
+            if (__extApmBridgeHooked && now - apmBridgeLastClick < 2000) {
+              // Sudah pernah klik dalam 2 detik — abaikan (browser blockers akan mengelap)
+              extLog('mesin_bridge_ignored_dup', false, {
+                url: btn.getAttribute('data-bridge-url'),
+              });
+              return;
+            }
+            __extApmBridgeHooked = true;
+            apmBridgeLastClick = now;
+            setTimeout(() => {
+              __extApmBridgeHooked = false;
+            }, 2000);
+
             const url = btn.getAttribute('data-bridge-url');
             if (!url || !isAllowedFarmasiBase(url)) return;
             ev.preventDefault();
@@ -701,6 +721,7 @@ whenFeatureEnabled('antrianTools', function () {
               }
               toast.textContent = 'Tab baru terblokir browser. Ketuk kartu sekali lagi.';
               window.setTimeout(() => toast?.remove(), 4000);
+              __extApmBridgeHooked = false; // reset bila blokir
               extLog('mesin_bridge_blocked', false, { url });
               return;
             }
