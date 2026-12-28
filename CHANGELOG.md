@@ -15,6 +15,11 @@
 - takeover redesign display panggilan/jadwal/jadwal-operasi gaya ketersediaan bed (`e256110`)
 - tambah kartu bridge kiosk di mesin antrian (`71da9f4`)
 
+### 🐛 fix
+
+- **antrianTools** — validasi URL sebelum guard + update test bridge APM (`03964d0`)
+- **antrianTools** — guard double-click APM bridge window.open\n\nMenambahkan __extApmBridgeHooked untuk mencegah klik berurutan dalam 2 detik,\nyang mencegah browser memblokir popup window.open akibat gesture pengguna berulang.\nSama seperti __extPrintHooked yang ada di fungsi print. (`b3f7332`)
+
 ## 2026-12-24
 
 ### 🧹 chore
@@ -2734,4 +2739,4 @@
 
 - first commit (`a943d05`)
 
-<!-- changelog-upto: 1d5595e13ace2f14242d03ce127720a0cf14aa2e -->
+<!-- changelog-upto: 03964d06a7ab038e15d5754bddd51a5333e57b5d -->

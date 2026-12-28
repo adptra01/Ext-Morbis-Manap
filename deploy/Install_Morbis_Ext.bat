@@ -194,6 +194,10 @@ REM "pull" adalah mode MESIN: dipanggil schtasks berkala tiap 30 menit. Lihat ca
 REM di :Hold - mode ini tidak boleh menahan tombol apa pun.
 :DISPATCH_PULL
 set "NOPAUSE=1"
+REM Mode mesin (pull) adalah untuk tugas terjadwal: jangan pernah
+REM membuka Chrome di akhir - pemakai diberi tahu langkah
+REM refresh di petunjuk, bukan browser terbuka otomatis.
+set "PULL_QUIET=1"
 goto :PULL
 
 :D_INSTALL
@@ -682,6 +686,14 @@ if errorlevel 1 goto :PULL_FAIL
 set "PULL_STEP="
 call :Log "PULL sukses di !REPO_DIR!"
 call :MigrateHiddenTask
+
+REM Sinkron salinan skrip ke lokasi tugas (morbis-utilitas.bat), supaya
+REM PC yang sudah terpasang lewat skrip auto-update otomatis menerima
+REM perilaku baru (mis. mode pull tanpa membuka Chrome). Sumber: salinan
+REM yang dipublikasikan ke main (docs/Install_Morbis_Ext.bat).
+if exist "!REPO_DIR!\docs\Install_Morbis_Ext.bat" (
+    copy /Y "!REPO_DIR!\docs\Install_Morbis_Ext.bat" "!TOOL_DIR!\morbis-utilitas.bat" >nul 2>&1
+)
 
 echo.
 echo ===== VERSI TERPASANG =====

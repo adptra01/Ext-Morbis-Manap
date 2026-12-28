@@ -384,7 +384,7 @@ describe('Install_Morbis_Ext.bat - jendela tidak menutup sendiri', () => {
     //menunggu tombol yang tidak akan pernah ditekan.
     const at = lines.findIndex((l) => /^:DISPATCH_PULL$/.test(l));
     expect(at).toBeGreaterThan(0);
-    const block = lines.slice(at, at + 3).join('\n');
+    const block = lines.slice(at, at + 8).join('\n');
     expect(block).toMatch(/set "NOPAUSE=1"/);
     expect(block).toMatch(/goto :PULL/);
 
@@ -883,6 +883,26 @@ describe('Install_Morbis_Ext.bat - pull retry dan soft-close browser', () => {
       /if exist "%LOCALAPPDATA%\\Google\\Chrome\\Application\\chrome\.exe" start/,
     );
     expect(body).not.toMatch(/^\s*start "" "%ProgramFiles%/);
+  });
+});
+
+describe('Install_Morbis_Ext.bat - mode pull mesin tanpa Chrome', () => {
+  it('mode mesin "pull" menyetel PULL_QUIET=1', () => {
+    // Mode mesin (pull) adalah untuk tugas terjadwal: jangan pernah
+    // membuka Chrome di akhir - pemakai diberi tahu langkah
+    // refresh di petunjuk, bukan browser terbuka otomatis.
+    const pull = region('DISPATCH_PULL', 'INSTALL');
+    expect(pull).toMatch(/set "PULL_QUIET=1"/);
+  });
+
+  it(':PULL mensinkron salinan skrip ke lokasi tugas', () => {
+    // PC yang sudah terpasang lewat skrip auto-update otomatis
+    // menerima perilaku baru pada siklus berikutnya.
+    const upd = region('PULL_UPDATE', 'PULL_FAIL');
+    expect(upd).toContain('if exist "!REPO_DIR!\\docs\\Install_Morbis_Ext.bat" (');
+    expect(upd).toContain(
+      'copy /Y "!REPO_DIR!\\docs\\Install_Morbis_Ext.bat" "!TOOL_DIR!\\morbis-utilitas.bat" >nul 2>&1',
+    );
   });
 });
 

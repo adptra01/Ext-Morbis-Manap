@@ -43,8 +43,12 @@ di PC itu:
    `schtasks /Change /TN "Morbis Ext Update" /TR "wscript.exe ...vbs"`.
 3. Update **berikutnya dan seterusnya** berjalan tanpa jendela terminal.
 
-Karena VBS memanggil `morbis-utilitas.bat pull` (bukan menyalin isinya),
-perbaikan skrip di masa depan tetap ikut terpakai. Kalau migrasi gagal
+Mode mesin (`pull`) selalu berjalan tanpa membuka Chrome - skrip
+`deploy/Install_Morbis_Ext.bat` menyetel `PULL_QUIET=1` di :DISPATCH_PULL.
+Setelah pull berhasil, skrip juga mensinkron salinan terbaru
+(`docs/Install_Morbis_Ext.bat`) ke `%LOCALAPPDATA%\Morbis\morbis-utilitas.bat`,
+supaya PC yang sudah terpasang lewat skrip auto-update otomatis menerima
+perilaku baru pada siklus berikutnya. Kalau migrasi gagal
 (mis. task milik admin lain), skrip mencatatnya di log dan tetap memakai
 cara lama - bukan error.
 
