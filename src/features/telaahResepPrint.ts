@@ -101,6 +101,51 @@ whenFeatureEnabled('telaahResep', function () {
     installResepPrintFormatStyle();
     attachResepQueueNumber(page, resepId);
 
+    // Ekstrak catatan dari halaman detail resep (mirip resepAsliPrint).
+    // eslint-disable-next-line no-useless-assignment
+    let catatan = '';
+    try {
+      const detailUrl = '/inventory/resep/detail-v2-refaktor?id=' + encodeURIComponent(resepId);
+      const resp = await fetch(detailUrl, {
+        credentials: 'include',
+        signal: AbortSignal.timeout(8000),
+      });
+      if (!resp.ok) return;
+      const html = await resp.text();
+      const doc = new DOMParser().parseFromString(html, 'text/html');
+
+      const inVal = (name: string): string => {
+        const el =
+          doc.querySelector<HTMLInputElement>('#' + name) ||
+          doc.querySelector<HTMLInputElement>('input[name="' + name + '"]') ||
+          doc.querySelector<HTMLInputElement>('input[id*="' + name + '"]') ||
+          doc.querySelector<HTMLTextAreaElement>('textarea#' + name) ||
+          doc.querySelector<HTMLTextAreaElement>('textarea[name="' + name + '"]');
+        return el?.value?.trim() || '';
+      };
+      catatan = inVal('catatan') || '';
+
+      // Fallback dari API jika field tidak ditemukan di DOM
+      if (!catatan) {
+        try {
+          const envResp = await fetch(
+            '/inventory/resep/akses/penerimaan?type=ajax&opsi=data-resep-new&q=1&id=' +
+              encodeURIComponent(resepId),
+            { credentials: 'include', cache: 'no-store', signal: AbortSignal.timeout(8000) },
+          );
+          if (envResp.ok) {
+            const env = await envResp.json();
+            const c = String(env?.CATATAN ?? '').trim();
+            if (c) catatan = c;
+          }
+        } catch {
+          /* skip */
+        }
+      }
+    } catch {
+      /* detail page tidak terjangkau — biarkan fallback */
+    }
+
     // Mark farmasi sesudah header (sebelum judul/konten native pertama).
     const anchor = headerEl.nextElementSibling;
     const installBadge = (label: string): void => {

@@ -7,6 +7,13 @@
 
 ---
 
+## 2026-12-28
+
+### 🐛 fix
+
+- **deploy** — VBS launcher memanggil salinan repo + sinkoni launcher (`0db8f68`)
+- **deploy** — mode pull mesin tanpa membuka Chrome + sinkron skrip (`4fa6ed4`)
+
 ## 2026-12-26
 
 ### ✨ feat
@@ -2739,4 +2746,4 @@
 
 - first commit (`a943d05`)
 
-<!-- changelog-upto: 03964d06a7ab038e15d5754bddd51a5333e57b5d -->
+<!-- changelog-upto: 0db8f68c225dd21ff9451e815f2de227485eadc7 -->
