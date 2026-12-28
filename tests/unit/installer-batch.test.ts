@@ -903,6 +903,8 @@ describe('Install_Morbis_Ext.bat - mode pull mesin tanpa Chrome', () => {
     expect(upd).toContain(
       'copy /Y "!REPO_DIR!\\docs\\Install_Morbis_Ext.bat" "!TOOL_DIR!\\morbis-utilitas.bat" >nul 2>&1',
     );
+    // Launcher VBS ikut diperbarui supaya tugas langsung memakai salinan repo.
+    expect(upd).toContain('call :WriteHiddenLauncher');
   });
 });
 

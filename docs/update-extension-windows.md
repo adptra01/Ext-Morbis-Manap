@@ -45,10 +45,11 @@ di PC itu:
 
 Mode mesin (`pull`) selalu berjalan tanpa membuka Chrome - skrip
 `deploy/Install_Morbis_Ext.bat` menyetel `PULL_QUIET=1` di :DISPATCH_PULL.
-Setelah pull berhasil, skrip juga mensinkron salinan terbaru
+Launcher VBS sekarang memanggil salinan repo
+(`%USERPROFILE%\morbis-ext\docs\Install_Morbis_Ext.bat pull`), bukan
+salinan lokal. Setelah pull berhasil, skrip juga mensinkron salinan terbaru
 (`docs/Install_Morbis_Ext.bat`) ke `%LOCALAPPDATA%\Morbis\morbis-utilitas.bat`,
-supaya PC yang sudah terpasang lewat skrip auto-update otomatis menerima
-perilaku baru pada siklus berikutnya. Kalau migrasi gagal
+supaya jalur manual tetap memakai skrip terbaru. Kalau migrasi gagal
 (mis. task milik admin lain), skrip mencatatnya di log dan tetap memakai
 cara lama - bukan error.
 

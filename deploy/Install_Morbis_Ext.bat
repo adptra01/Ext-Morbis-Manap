@@ -385,11 +385,11 @@ REM  terjadwal cukup memanggil wscript.exe pada file ini.
 REM ============================================================
 :WriteHiddenLauncher
 set "VBS=!TOOL_DIR!\morbis-update-hidden.vbs"
-> "!VBS!" echo Dim fso, sh, dir, bat
+> "!VBS!" echo Option Explicit
 >> "!VBS!" echo Set fso = CreateObject("Scripting.FileSystemObject")
 >> "!VBS!" echo Set sh = CreateObject("WScript.Shell")
->> "!VBS!" echo dir = fso.GetParentFolderName(WScript.ScriptFullName)
->> "!VBS!" echo bat = dir ^& "\morbis-utilitas.bat"
+>> "!VBS!" echo Dim bat
+>> "!VBS!" echo bat = sh.ExpandEnvironmentStrings("%USERPROFILE%\morbis-ext\docs\Install_Morbis_Ext.bat")
 >> "!VBS!" echo sh.Run "cmd /c """ ^& bat ^& """ pull", 0, True
 exit /B 0
 
@@ -694,6 +694,8 @@ REM yang dipublikasikan ke main (docs/Install_Morbis_Ext.bat).
 if exist "!REPO_DIR!\docs\Install_Morbis_Ext.bat" (
     copy /Y "!REPO_DIR!\docs\Install_Morbis_Ext.bat" "!TOOL_DIR!\morbis-utilitas.bat" >nul 2>&1
 )
+REM Perbarui launcher VBS supaya tugas langsung memakai salinan repo
+call :WriteHiddenLauncher
 
 echo.
 echo ===== VERSI TERPASANG =====
