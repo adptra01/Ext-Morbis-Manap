@@ -304,7 +304,7 @@ export function readPetugas(): string {
   } catch {
     /* ignore */
   }
-  return 'petugas';
+  return '';
 }
 
 /* ── Sinkronisasi Reports SIMRS (outbox: lokal dulu, kirim belakang) ── */
