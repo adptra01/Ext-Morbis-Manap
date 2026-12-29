@@ -384,7 +384,7 @@ var __morbis_feature = (() => {
       if (idUser) return `User #${idUser}`;
     } catch {
     }
-    return "petugas";
+    return "";
   }
 
   // src/features/shared/preOpStorage.ts
@@ -1368,6 +1368,29 @@ var __morbis_feature = (() => {
   function extractIdVisit() {
     return extractParam2("id_visit");
   }
+  function isBillingVerifPage() {
+    return window.location.pathname.includes("/billing/verifikasi-billing/index");
+  }
+  function isBillingPembayaranPage() {
+    return window.location.pathname.includes("/billing/pembayaran-new/index");
+  }
+  function isBillingFormPage() {
+    return isBillingVerifPage() || isBillingPembayaranPage();
+  }
+  function billingFallback() {
+    const val = (sel) => document.querySelector(sel)?.value?.trim() || "";
+    const digits = (v) => v.replace(/\D/g, "");
+    return {
+      norm: digits(
+        val("#norm") || val("#noRm") || val('input[name="noRm"]') || extractParam2("norm") || extractParam2("id_pasien") || ""
+      ),
+      idBilling: digits(
+        extractParam2("id_billing") || val('input[name="id_billing"]') || val("#id_billing") || ""
+      ),
+      idPasien: digits(extractParam2("id_pasien") || ""),
+      pasien: (extractParam2("pasien") || extractParam2("nama") || val("#pasien") || val("#nama") || "").trim()
+    };
+  }
   function extractIdKunjungan() {
     const fromUrl = extractParam2("id_kunjungan");
     if (fromUrl) return fromUrl;
@@ -1421,6 +1444,7 @@ var __morbis_feature = (() => {
   }
   function isTargetPage() {
     const url = window.location.href;
+    if (isBillingFormPage()) return !!extractIdVisit();
     const pattern1 = url.includes("/v2/m-klaim/detail-v2-refaktor");
     const pattern2 = url.includes("/admisi/pelaksanaan_pelayanan/rm-rawat-jalan-new") || url.includes("/admisi/pelaksanaan_pelayanan/rj");
     if (!pattern1 && !pattern2) return false;
@@ -1504,10 +1528,11 @@ var __morbis_feature = (() => {
   async function fetchBillingInfo() {
     const idVisit = extractParam2("id_visit");
     if (!idVisit) return null;
+    const fallback = billingFallback();
     const data = await getJson2(
       "/admisi/search?opsi=billing-edit&q=" + encodeURIComponent(idVisit)
     );
-    const norm = (document.querySelector("#norm")?.value || extractParam2("norm") || String(data && data.ID_PASIEN || "")).replace(/\D/g, "");
+    const norm = (document.querySelector("#norm")?.value || fallback.norm || String(data && data.ID_PASIEN || "")).replace(/\D/g, "");
     const row = norm ? await fetchVerified(idVisit, norm) : null;
     if (row && data && data.ID_BILLING && row.idBilling !== String(data.ID_BILLING)) return null;
     if (!data || !data.ID_BILLING) {
@@ -1515,8 +1540,8 @@ var __morbis_feature = (() => {
       return {
         ...row,
         idVisit,
-        idPasien: norm,
-        pasien: document.querySelector("#nama")?.value?.trim() || extractParam2("nama") || "",
+        idPasien: fallback.idPasien || norm,
+        pasien: document.querySelector("#nama")?.value?.trim() || fallback.pasien || "",
         editable: false
       };
     }
@@ -1524,8 +1549,8 @@ var __morbis_feature = (() => {
       idBilling: String(data.ID_BILLING),
       verified: row?.verified ?? false,
       idVisit,
-      idPasien: String(data.ID_PASIEN || ""),
-      pasien: String(data.NAMA_PAS || ""),
+      idPasien: String(data.ID_PASIEN || fallback.idPasien || ""),
+      pasien: String(data.NAMA_PAS || fallback.pasien || ""),
       editable: true
     };
   }
@@ -1557,10 +1582,11 @@ var __morbis_feature = (() => {
       s.append(b, document.createTextNode(v || "-"));
       infoEl.appendChild(s);
     };
-    add("Pasien", info?.pasien || "");
+    const fallback = billingFallback();
+    add("Pasien", info?.pasien || fallback.pasien || "");
     add(
       "RM",
-      document.querySelector("#norm")?.value?.trim() || extractParam2("norm") || ""
+      document.querySelector("#norm")?.value?.trim() || fallback.norm || info?.idPasien || ""
     );
     add("ID Visit", info?.idVisit || extractParam2("id_visit") || "");
     add("ID Billing", info?.idBilling || "");
@@ -1683,6 +1709,30 @@ var __morbis_feature = (() => {
   function billingNum(v) {
     return Number(String(v).replace(/[^\d.-]/g, "")) || 0;
   }
+  function triggerNativeVerify(panel) {
+    const save = document.getElementById("save");
+    if (!save) {
+      void verifFromPanel(panel);
+      return;
+    }
+    if (save.disabled) {
+      billingStatus(panel, "Tombol Simpan halaman sedang nonaktif.");
+      return;
+    }
+    if (billingBusy) return;
+    billingBusy = true;
+    billingStatus(panel, "Ikuti konfirmasi/validasi Simpan halaman native.");
+    try {
+      save.click();
+    } catch (e) {
+      billingBusy = false;
+      billingStatus(panel, "Verifikasi billing gagal: " + String(e));
+      return;
+    }
+    window.setTimeout(() => {
+      billingBusy = false;
+    }, 3e3);
+  }
   async function refreshBillingPanel(panel, group, infoEl) {
     const info = await fetchBillingInfo();
     billingPanelState = info;
@@ -1711,7 +1761,16 @@ var __morbis_feature = (() => {
         const current = billingPanelState;
         if (current) window.location.assign(billingEditUrl(current));
       });
-      button("\u2705 Verif Billing", "ext-bt-verif", () => void verifFromPanel(panel));
+      button("\u2705 Verif Billing", "ext-bt-verif", () => {
+        if (isBillingVerifPage()) triggerNativeVerify(panel);
+        else if (isBillingPembayaranPage()) {
+          const current = billingPanelState;
+          if (current) {
+            billingStatus(panel, "Membuka halaman verifikasi billing\u2026");
+            window.location.assign(billingVerifUrl(current));
+          }
+        } else void verifFromPanel(panel);
+      });
     } else {
       billingStatus(panel, "Billing sudah dibayar / tidak bisa diedit.");
     }
@@ -1736,12 +1795,12 @@ var __morbis_feature = (() => {
         }
       );
       const j = await r.json();
-      billingStatus(
-        panel,
-        String(
-          j.message ?? (String(j.status) === "1" ? "Batal verif berhasil." : "Batal verif gagal.")
-        )
-      );
+      const ok = String(j.status) === "1";
+      billingStatus(panel, String(j.message ?? (ok ? "Batal verif berhasil." : "Batal verif gagal.")));
+      if (ok && isBillingFormPage()) {
+        window.setTimeout(() => window.location.reload(), 1200);
+        return;
+      }
       await refreshBillingPanel(panel, group, infoEl);
     } catch (e) {
       billingStatus(panel, "Batal verif gagal: " + String(e));
@@ -1865,6 +1924,9 @@ Klaim: Rp ${new Intl.NumberFormat("id-ID").format(total)}`
       panel.style.display = "none";
     });
   }
+  function billingToolsEnabled() {
+    return !!g2.currentConfig?.features?.billingEditTools?.enabled && g2.ExtensionCore.isFeatureAllowed("billingEditTools");
+  }
   function anyFeatureEnabled() {
     const cfg = g2.currentConfig;
     if (!cfg?.extensionEnabled) return false;
@@ -1878,13 +1940,15 @@ Klaim: Rp ${new Intl.NumberFormat("id-ID").format(total)}`
     const loginPaths = ["/login", "/auth", "/signin", "/masuk", "/keluar", "/logout"];
     if (loginPaths.some((p) => window.location.pathname.toLowerCase().includes(p)) || document.querySelectorAll('input[type="password"]').length > 0)
       return;
+    const billingForm = isBillingFormPage();
+    if (billingForm && !billingToolsEnabled()) return;
     const bar = document.createElement("div");
     bar.dataset.toolbar = "true";
     const label = document.createElement("span");
     label.textContent = "Tools:";
     label.className = "ext-toolbar-label";
     bar.appendChild(label);
-    const shortcutOk = g2.currentConfig?.features?.shortcutButtons?.enabled && g2.ExtensionCore.isFeatureAllowed("shortcutButtons");
+    const shortcutOk = !billingForm && g2.currentConfig?.features?.shortcutButtons?.enabled && g2.ExtensionCore.isFeatureAllowed("shortcutButtons");
     if (shortcutOk) {
       if (g2.currentConfig?.extensionEnabled)
         bar.appendChild(createLink(mklaimBaseUrl(), BTN_STYLES.backMklaim, true));
@@ -1907,7 +1971,7 @@ Klaim: Rp ${new Intl.NumberFormat("id-ID").format(total)}`
       const tId = triageIgdUrl();
       if (tId) bar.appendChild(createLink(tId, BTN_STYLES.triageIgd));
     }
-    if (g2.currentConfig?.features?.batchDelete?.enabled && g2.ExtensionCore.isFeatureAllowed("batchDelete")) {
+    if (!billingForm && g2.currentConfig?.features?.batchDelete?.enabled && g2.ExtensionCore.isFeatureAllowed("batchDelete")) {
       bar.appendChild(
         createBtn(
           "Hapus Dokumen",
@@ -1918,7 +1982,7 @@ Klaim: Rp ${new Intl.NumberFormat("id-ID").format(total)}`
         )
       );
     }
-    if (g2.currentConfig?.features?.batchUpload?.enabled && g2.ExtensionCore.isFeatureAllowed("batchUpload")) {
+    if (!billingForm && g2.currentConfig?.features?.batchUpload?.enabled && g2.ExtensionCore.isFeatureAllowed("batchUpload")) {
       bar.appendChild(
         createBtn(
           "Upload Dokumen Ulang",
@@ -1929,8 +1993,15 @@ Klaim: Rp ${new Intl.NumberFormat("id-ID").format(total)}`
         )
       );
     }
-    if (g2.currentConfig?.features?.billingEditTools?.enabled && g2.ExtensionCore.isFeatureAllowed("billingEditTools")) {
+    if (billingToolsEnabled()) {
       mountBillingTools(bar);
+    }
+    if (billingForm) {
+      const form = document.getElementById("formPembayaran");
+      const host = form?.parentElement;
+      if (form && host) host.insertBefore(bar, form);
+      else document.body.prepend(bar);
+      return;
     }
     const selectors = [
       ".form-horizontal",

@@ -11,6 +11,8 @@
 
 ### 🐛 fix
 
+- **resumeHistory** — readPetugas fallback jadi string kosong (bukan 'petugas') + test lolos (`c18a1ed`)
+- **telaahResepPrint** — ekstraksi data catatan dari detail resep + fallback API (`8232c0b`)
 - **deploy** — VBS launcher memanggil salinan repo + sinkoni launcher (`0db8f68`)
 - **deploy** — mode pull mesin tanpa membuka Chrome + sinkron skrip (`4fa6ed4`)
 
@@ -2746,4 +2748,4 @@
 
 - first commit (`a943d05`)
 
-<!-- changelog-upto: 0db8f68c225dd21ff9451e815f2de227485eadc7 -->
+<!-- changelog-upto: c18a1ed4496efa5e0ad7e17ec3d0883955cbc945 -->

@@ -56,6 +56,7 @@ async function compileFeatureFiles() {
 
   const tsFiles = [
     'fixJasaPelayanan.ts',
+    'billingEditFix.ts',
     'shared/cookieFilterStorage.ts',
     'filterPersistence.ts',
     'doctorFilterPersistence.ts',

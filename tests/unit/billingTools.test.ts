@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   composeLayanan,
   parseBillingRow,
+  stripEditPrefix,
   tarifRowFields,
 } from '../../src/features/shared/billingTools.js';
 
@@ -45,6 +46,15 @@ describe('toolbar — parseBillingRow', () => {
       idBilling: '324924',
       verified: false,
     });
+  });
+});
+
+describe('billing-edit — stripEditPrefix', () => {
+  it('membuang satu atau berulang prefix edit_', () => {
+    expect(stripEditPrefix('edit_2035347')).toBe('2035347');
+    expect(stripEditPrefix('edit_edit_edit_2035347')).toBe('2035347');
+    expect(stripEditPrefix('2035347')).toBe('2035347');
+    expect(stripEditPrefix('')).toBe('');
   });
 });
 

@@ -24645,7 +24645,7 @@ var __morbis_feature = (() => {
       if (idUser) return `User #${idUser}`;
     } catch {
     }
-    return "petugas";
+    return "";
   }
   var REPORTS_API_PATH = "/api/reports/resume-history";
   function resolveReportsBase() {

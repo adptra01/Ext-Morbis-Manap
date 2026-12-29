@@ -75,6 +75,13 @@ async function initExtension(): Promise<void> {
     document.documentElement.removeAttribute('data-ext-fix-jasa');
   }
 
+  const beCfg = cfg?.features?.billingEditTools;
+  if (beCfg?.enabled && window.ExtensionCore.isFeatureAllowed('billingEditTools')) {
+    document.documentElement.setAttribute('data-ext-billing-edit-fix', '1');
+  } else {
+    document.documentElement.removeAttribute('data-ext-billing-edit-fix');
+  }
+
   const consulCfg = cfg?.features?.consultationEnhancer;
   if (consulCfg?.enabled && window.ExtensionCore.isFeatureAllowed('consultationEnhancer')) {
     document.documentElement.setAttribute('data-ext-consul-enhancer', '1');

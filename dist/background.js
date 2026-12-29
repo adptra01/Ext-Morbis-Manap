@@ -1073,7 +1073,7 @@ var __morbis_bg = (() => {
         enabled: true,
         allowedRoles: ["casemix", "kasir", "admin"],
         name: "Batal Verif & Edit Billing",
-        description: "Di detail M-KLAIM: batal verifikasi billing, edit billing, dan verifikasi ulang tanpa cari pasien manual"
+        description: "Di detail M-KLAIM & verifikasi billing: batal verifikasi billing, edit billing, dan verifikasi ulang tanpa cari pasien manual"
       },
       mKlaimMarks: {
         enabled: true,

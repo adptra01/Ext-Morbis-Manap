@@ -99,6 +99,49 @@ function extractIdVisit(): string | null {
   return extractParam('id_visit');
 }
 
+/** Halaman verifikasi billing native: sumber form pembayaran #formPembayaran. */
+function isBillingVerifPage(): boolean {
+  return window.location.pathname.includes('/billing/verifikasi-billing/index');
+}
+
+/** Halaman pembayaran billing native (form pembayaran umum/asuransi). */
+function isBillingPembayaranPage(): boolean {
+  return window.location.pathname.includes('/billing/pembayaran-new/index');
+}
+
+/** Halaman form billing native yang memakai #formPembayaran. */
+function isBillingFormPage(): boolean {
+  return isBillingVerifPage() || isBillingPembayaranPage();
+}
+
+/** Identitas billing dari URL/DOM halaman billing (fallback endpoint edit). */
+function billingFallback(): { norm: string; idBilling: string; idPasien: string; pasien: string } {
+  const val = (sel: string): string =>
+    document.querySelector<HTMLInputElement>(sel)?.value?.trim() || '';
+  const digits = (v: string): string => v.replace(/\D/g, '');
+  return {
+    norm: digits(
+      val('#norm') ||
+        val('#noRm') ||
+        val('input[name="noRm"]') ||
+        extractParam('norm') ||
+        extractParam('id_pasien') ||
+        '',
+    ),
+    idBilling: digits(
+      extractParam('id_billing') || val('input[name="id_billing"]') || val('#id_billing') || '',
+    ),
+    idPasien: digits(extractParam('id_pasien') || ''),
+    pasien: (
+      extractParam('pasien') ||
+      extractParam('nama') ||
+      val('#pasien') ||
+      val('#nama') ||
+      ''
+    ).trim(),
+  };
+}
+
 function extractIdKunjungan(): string | null {
   const fromUrl = extractParam('id_kunjungan');
   if (fromUrl) return fromUrl;
@@ -167,6 +210,9 @@ function mklaimBaseUrl(): string {
 
 function isTargetPage(): boolean {
   const url = window.location.href;
+  // Halaman verifikasi/pembayaran billing: billingEditTools (edit/batal verif)
+  // ikut hadir di sini agar tidak perlu balik ke daftar/detail M-KLAIM.
+  if (isBillingFormPage()) return !!extractIdVisit();
   // Support both URL patterns:
   // - /v2/m-klaim/detail-v2-refaktor (casemix API pattern)
   // - /admisi/pelaksanaan_pelayanan (SIMRS refaktor pattern)
@@ -238,7 +284,7 @@ function createBtn(
   return btn;
 }
 
-/** --- Batal verif / edit billing langsung dari detail M-KLAIM --- */
+/** --- Batal verif / edit billing: detail M-KLAIM & verifikasi billing --- */
 
 import { parseBillingRow, type BillingRowInfo } from './shared/billingTools.js';
 
@@ -296,14 +342,16 @@ async function fetchVerified(idVisit: string, norm: string): Promise<BillingRowI
 async function fetchBillingInfo(): Promise<BillingInfo | null> {
   const idVisit = extractParam('id_visit');
   if (!idVisit) return null;
+  const fallback = billingFallback();
   const data = await getJson<BillingEditData | false>(
     '/admisi/search?opsi=billing-edit&q=' + encodeURIComponent(idVisit),
   );
-  // no_Rm di tabel verifikasi adalah NORM tampilan (#norm), BUKAN ID_PASIEN
-  // internal dari endpoint billing-edit. Pakai NORM halaman dulu.
+  // no_Rm di tabel verifikasi adalah NORM tampilan (#norm / #noRm), BUKAN
+  // ID_PASIEN internal dari endpoint billing-edit. Pakai NORM halaman dulu,
+  // lalu URL untuk halaman verifikasi/pembayaran billing.
   const norm = (
     document.querySelector<HTMLInputElement>('#norm')?.value ||
-    extractParam('norm') ||
+    fallback.norm ||
     String((data && data.ID_PASIEN) || '')
   ).replace(/\D/g, '');
   const row = norm ? await fetchVerified(idVisit, norm) : null;
@@ -316,11 +364,9 @@ async function fetchBillingInfo(): Promise<BillingInfo | null> {
     return {
       ...row,
       idVisit,
-      idPasien: norm,
+      idPasien: fallback.idPasien || norm,
       pasien:
-        document.querySelector<HTMLInputElement>('#nama')?.value?.trim() ||
-        extractParam('nama') ||
-        '',
+        document.querySelector<HTMLInputElement>('#nama')?.value?.trim() || fallback.pasien || '',
       editable: false,
     };
   }
@@ -328,8 +374,8 @@ async function fetchBillingInfo(): Promise<BillingInfo | null> {
     idBilling: String(data.ID_BILLING),
     verified: row?.verified ?? false,
     idVisit,
-    idPasien: String(data.ID_PASIEN || ''),
-    pasien: String(data.NAMA_PAS || ''),
+    idPasien: String(data.ID_PASIEN || fallback.idPasien || ''),
+    pasien: String(data.NAMA_PAS || fallback.pasien || ''),
     editable: true,
   };
 }
@@ -390,10 +436,14 @@ function renderPanelInfo(infoEl: HTMLElement, info: BillingInfo | null): void {
     s.append(b, document.createTextNode(v || '-'));
     infoEl.appendChild(s);
   };
-  add('Pasien', info?.pasien || '');
+  const fallback = billingFallback();
+  add('Pasien', info?.pasien || fallback.pasien || '');
   add(
     'RM',
-    document.querySelector<HTMLInputElement>('#norm')?.value?.trim() || extractParam('norm') || '',
+    document.querySelector<HTMLInputElement>('#norm')?.value?.trim() ||
+      fallback.norm ||
+      info?.idPasien ||
+      '',
   );
   add('ID Visit', info?.idVisit || extractParam('id_visit') || '');
   add('ID Billing', info?.idBilling || '');
@@ -551,6 +601,38 @@ function billingNum(v: string): number {
   return Number(String(v).replace(/[^\d.-]/g, '')) || 0;
 }
 
+/**
+ * Verifikasi di halaman verifikasi-billing native: jalankan tombol Simpan
+ * asli agar validasi & alur AJAX halaman tetap sama (bukan iframe halaman
+ * yang sama). Dialog konfirmasi & validasi adalah milik halaman native.
+ * Fallback ke iframe bila #save tidak ada.
+ */
+function triggerNativeVerify(panel: HTMLElement): void {
+  const save = document.getElementById('save') as HTMLInputElement | null;
+  if (!save) {
+    void verifFromPanel(panel);
+    return;
+  }
+  if (save.disabled) {
+    billingStatus(panel, 'Tombol Simpan halaman sedang nonaktif.');
+    return;
+  }
+  if (billingBusy) return;
+  billingBusy = true;
+  billingStatus(panel, 'Ikuti konfirmasi/validasi Simpan halaman native.');
+  try {
+    save.click();
+  } catch (e) {
+    billingBusy = false;
+    billingStatus(panel, 'Verifikasi billing gagal: ' + String(e));
+    return;
+  }
+  // Native #save punya loader + konfirmasi/reload sendiri; lepas guard beberapa detik.
+  window.setTimeout(() => {
+    billingBusy = false;
+  }, 3000);
+}
+
 async function refreshBillingPanel(
   panel: HTMLElement,
   group: HTMLElement,
@@ -585,7 +667,18 @@ async function refreshBillingPanel(
       const current = billingPanelState;
       if (current) window.location.assign(billingEditUrl(current));
     });
-    button('✅ Verif Billing', 'ext-bt-verif', () => void verifFromPanel(panel));
+    button('✅ Verif Billing', 'ext-bt-verif', () => {
+      if (isBillingVerifPage()) triggerNativeVerify(panel);
+      else if (isBillingPembayaranPage()) {
+        // Di halaman pembayaran jangan klik #save native (itu menyimpan
+        // pembayaran, bukan verifikasi). Buka form verifikasi native.
+        const current = billingPanelState;
+        if (current) {
+          billingStatus(panel, 'Membuka halaman verifikasi billing…');
+          window.location.assign(billingVerifUrl(current));
+        }
+      } else void verifFromPanel(panel);
+    });
   } else {
     billingStatus(panel, 'Billing sudah dibayar / tidak bisa diedit.');
   }
@@ -615,12 +708,17 @@ async function batalVerifFromPanel(
       },
     );
     const j = (await r.json()) as { status?: string; message?: string };
+    const ok = String(j.status) === '1';
     billingStatus(
       panel,
-      String(
-        j.message ?? (String(j.status) === '1' ? 'Batal verif berhasil.' : 'Batal verif gagal.'),
-      ),
+      String(j.message ?? (ok ? 'Batal verif berhasil.' : 'Batal verif gagal.')),
     );
+    if (ok && isBillingFormPage()) {
+      // Halaman billing native memegang state form sendiri → reload agar
+      // tombol/field mengikuti status verifikasi terbaru.
+      window.setTimeout(() => window.location.reload(), 1200);
+      return;
+    }
     await refreshBillingPanel(panel, group, infoEl);
   } catch (e) {
     billingStatus(panel, 'Batal verif gagal: ' + String(e));
@@ -763,6 +861,13 @@ function mountBillingTools(bar: HTMLElement): void {
   });
 }
 
+function billingToolsEnabled(): boolean {
+  return (
+    !!g.currentConfig?.features?.billingEditTools?.enabled &&
+    g.ExtensionCore.isFeatureAllowed('billingEditTools')
+  );
+}
+
 function anyFeatureEnabled(): boolean {
   const cfg = g.currentConfig;
   if (!cfg?.extensionEnabled) return false;
@@ -781,6 +886,11 @@ function renderToolbar(): void {
   )
     return;
 
+  const billingForm = isBillingFormPage();
+  // Halaman billing native hanya menampilkan billingEditTools (bukan
+  // shortcut M-KLAIM/batch yang pola URL-nya memang bukan halaman ini).
+  if (billingForm && !billingToolsEnabled()) return;
+
   const bar = document.createElement('div');
   bar.dataset.toolbar = 'true';
 
@@ -790,6 +900,7 @@ function renderToolbar(): void {
   bar.appendChild(label);
 
   const shortcutOk =
+    !billingForm &&
     g.currentConfig?.features?.shortcutButtons?.enabled &&
     g.ExtensionCore.isFeatureAllowed('shortcutButtons');
 
@@ -821,6 +932,7 @@ function renderToolbar(): void {
   }
 
   if (
+    !billingForm &&
     g.currentConfig?.features?.batchDelete?.enabled &&
     g.ExtensionCore.isFeatureAllowed('batchDelete')
   ) {
@@ -835,6 +947,7 @@ function renderToolbar(): void {
     );
   }
   if (
+    !billingForm &&
     g.currentConfig?.features?.batchUpload?.enabled &&
     g.ExtensionCore.isFeatureAllowed('batchUpload')
   ) {
@@ -849,11 +962,18 @@ function renderToolbar(): void {
     );
   }
 
-  if (
-    g.currentConfig?.features?.billingEditTools?.enabled &&
-    g.ExtensionCore.isFeatureAllowed('billingEditTools')
-  ) {
+  if (billingToolsEnabled()) {
     mountBillingTools(bar);
+  }
+
+  if (billingForm) {
+    // Tempel di atas #formPembayaran (bukan di dalam form) supaya toolbar
+    // tidak ikut struktur field native.
+    const form = document.getElementById('formPembayaran');
+    const host = form?.parentElement;
+    if (form && host) host.insertBefore(bar, form);
+    else document.body.prepend(bar);
+    return;
   }
 
   const selectors = [

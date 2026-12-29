@@ -470,7 +470,11 @@ var META = {
 	},
 	billingEditTools: {
 		category: "mklaim",
-		urlPatterns: KLAIM_DETAIL
+		urlPatterns: [
+			...KLAIM_DETAIL,
+			"/billing/verifikasi-billing/index",
+			"/billing/pembayaran-new/index"
+		]
 	},
 	fetchWatchdog: {
 		category: "mklaim",
@@ -2164,7 +2168,7 @@ var FALLBACK_FEATURES = [
 	{
 		key: "billingEditTools",
 		name: "Batal Verif & Edit Billing",
-		desc: "Batal verif, edit billing & verifikasi ulang langsung dari detail M-KLAIM",
+		desc: "Batal verif, edit billing & verifikasi ulang di detail M-KLAIM / verifikasi billing",
 		roles: [
 			"casemix",
 			"kasir",

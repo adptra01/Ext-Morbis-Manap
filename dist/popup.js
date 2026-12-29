@@ -185,7 +185,11 @@ var META = {
 	},
 	billingEditTools: {
 		category: "mklaim",
-		urlPatterns: KLAIM_DETAIL
+		urlPatterns: [
+			...KLAIM_DETAIL,
+			"/billing/verifikasi-billing/index",
+			"/billing/pembayaran-new/index"
+		]
 	},
 	fetchWatchdog: {
 		category: "mklaim",

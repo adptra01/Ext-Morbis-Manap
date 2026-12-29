@@ -403,7 +403,7 @@ const DEFAULT_CONFIG: ExtensionConfig = {
       allowedRoles: ['casemix', 'kasir', 'admin'],
       name: 'Batal Verif & Edit Billing',
       description:
-        'Di detail M-KLAIM: batal verifikasi billing, edit billing, dan verifikasi ulang tanpa cari pasien manual',
+        'Di detail M-KLAIM & verifikasi billing: batal verifikasi billing, edit billing, dan verifikasi ulang tanpa cari pasien manual',
     },
     mKlaimMarks: {
       enabled: true,

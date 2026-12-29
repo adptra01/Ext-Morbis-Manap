@@ -76,6 +76,8 @@ var __morbis_feature = (() => {
     if (document.documentElement.getAttribute("data-ext-antrian-tools") !== "1") return;
     if (window.__extAntrianToolsLoaded) return;
     window.__extAntrianToolsLoaded = true;
+    window.__extApmBridgeHooked = false;
+    let apmBridgeLastClick = 0;
     function onlyDigits(s) {
       return String(s || "").replace(/\D/g, "");
     }
@@ -539,10 +541,22 @@ var __morbis_feature = (() => {
         ui.querySelectorAll(".ext-m-card-bridge[data-bridge-url]").forEach(
           (btn) => {
             btn.addEventListener("click", (ev) => {
+              const now = Date.now();
+              if (__extApmBridgeHooked && now - apmBridgeLastClick < 2e3) {
+                extLog("mesin_bridge_ignored_dup", false, {
+                  url: btn.getAttribute("data-bridge-url")
+                });
+                return;
+              }
               const url = btn.getAttribute("data-bridge-url");
               if (!url || !isAllowedFarmasiBase(url)) return;
               ev.preventDefault();
               ev.stopPropagation();
+              __extApmBridgeHooked = true;
+              apmBridgeLastClick = now;
+              setTimeout(() => {
+                __extApmBridgeHooked = false;
+              }, 2e3);
               const opened = window.open(url, APM_WINDOW_NAME);
               if (!opened) {
                 let toast = document.getElementById("ext-apm-toast");
@@ -554,6 +568,7 @@ var __morbis_feature = (() => {
                 }
                 toast.textContent = "Tab baru terblokir browser. Ketuk kartu sekali lagi.";
                 window.setTimeout(() => toast?.remove(), 4e3);
+                __extApmBridgeHooked = false;
                 extLog("mesin_bridge_blocked", false, { url });
                 return;
               }

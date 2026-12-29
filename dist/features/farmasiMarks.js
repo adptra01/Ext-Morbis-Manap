@@ -318,7 +318,7 @@ var __morbis_feature = (() => {
       if (idUser) return `User #${idUser}`;
     } catch {
     }
-    return "petugas";
+    return "";
   }
 
   // src/features/shared/preOpStorage.ts

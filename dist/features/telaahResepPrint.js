@@ -716,6 +716,37 @@ var __morbis_feature = (() => {
       kop.replaceWith(headerEl);
       installResepPrintFormatStyle();
       attachResepQueueNumber(page, resepId);
+      let catatan = "";
+      try {
+        const detailUrl = "/inventory/resep/detail-v2-refaktor?id=" + encodeURIComponent(resepId);
+        const resp = await fetch(detailUrl, {
+          credentials: "include",
+          signal: AbortSignal.timeout(8e3)
+        });
+        if (!resp.ok) return;
+        const html = await resp.text();
+        const doc = new DOMParser().parseFromString(html, "text/html");
+        const inVal = (name) => {
+          const el = doc.querySelector("#" + name) || doc.querySelector('input[name="' + name + '"]') || doc.querySelector('input[id*="' + name + '"]') || doc.querySelector("textarea#" + name) || doc.querySelector('textarea[name="' + name + '"]');
+          return el?.value?.trim() || "";
+        };
+        catatan = inVal("catatan") || "";
+        if (!catatan) {
+          try {
+            const envResp = await fetch(
+              "/inventory/resep/akses/penerimaan?type=ajax&opsi=data-resep-new&q=1&id=" + encodeURIComponent(resepId),
+              { credentials: "include", cache: "no-store", signal: AbortSignal.timeout(8e3) }
+            );
+            if (envResp.ok) {
+              const env = await envResp.json();
+              const c = String(env?.CATATAN ?? "").trim();
+              if (c) catatan = c;
+            }
+          } catch {
+          }
+        }
+      } catch {
+      }
       const anchor = headerEl.nextElementSibling;
       const installBadge = (label) => {
         try {

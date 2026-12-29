@@ -53,7 +53,14 @@ const META: Record<string, FeatureMeta> = {
     category: 'mklaim',
     urlPatterns: ['/billing/pembayaran-new/billing-verifikasi'],
   },
-  billingEditTools: { category: 'mklaim', urlPatterns: KLAIM_DETAIL },
+  billingEditTools: {
+    category: 'mklaim',
+    urlPatterns: [
+      ...KLAIM_DETAIL,
+      '/billing/verifikasi-billing/index',
+      '/billing/pembayaran-new/index',
+    ],
+  },
   fetchWatchdog: { category: 'mklaim', urlPatterns: [] },
   fontInterGlobal: { category: 'mklaim', urlPatterns: [] },
 

@@ -200,7 +200,7 @@ const FALLBACK_FEATURES: FeatureConfig[] = [
   {
     key: 'billingEditTools',
     name: 'Batal Verif & Edit Billing',
-    desc: 'Batal verif, edit billing & verifikasi ulang langsung dari detail M-KLAIM',
+    desc: 'Batal verif, edit billing & verifikasi ulang di detail M-KLAIM / verifikasi billing',
     roles: ['casemix', 'kasir', 'admin'],
   },
   {

@@ -6,6 +6,11 @@ export interface BillingRowInfo {
   verified: boolean;
 }
 
+/** Buang prefix `edit_` berulang pada hidden id_detail (bug hitungTotal native). */
+export function stripEditPrefix(value: string): string {
+  return String(value ?? '').replace(/^(?:edit_)+/, '');
+}
+
 /**
  * Ambil id_billing dari onclick baris (detail_billing / verifikasi — argumen
  * ke-3), dan status verifikasi dari tombol di BARIS YANG SAMA.
