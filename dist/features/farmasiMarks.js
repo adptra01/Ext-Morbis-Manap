@@ -2629,7 +2629,7 @@ var __morbis_feature = (() => {
       host = document.querySelector(".halaman") || document.querySelector(".page") || document.body || null;
     } catch {
     }
-    if (!host || !isPrintRoot(host) || host.getAttribute("ext-salinan-proc")) return;
+    if (!host || !host.classList.contains("halaman") && !host.classList.contains("page") || host.getAttribute("ext-salinan-proc")) return;
     host.setAttribute("ext-salinan-proc", "1");
     let parsed;
     try {
@@ -2657,7 +2657,7 @@ var __morbis_feature = (() => {
       }
     };
     const host = hostNow();
-    if (!host || !isPrintRoot(host)) return;
+    if (!host || !host.classList.contains("halaman") && !host.classList.contains("page")) return;
     const idResepInput = host.querySelector('#id_resep, input[name="id_resep"]');
     const markIds = normalizeResepPrintIds([resepId, idResepInput?.value?.trim() ?? ""]);
     const markLabelPromise = startResepPrintMarkLabel(markIds);

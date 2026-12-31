@@ -2332,7 +2332,12 @@ function runSalinanPrint(): void {
   }
   // Hanya root cetak yang boleh diproses/ditandai: body-only (halaman native lain)
   // harus benar-benar no-op, termasuk tanpa marker `ext-salinan-proc` di body.
-  if (!host || !isPrintRoot(host) || host.getAttribute('ext-salinan-proc')) return;
+  if (
+    !host ||
+    (!host.classList.contains('halaman') && !host.classList.contains('page')) ||
+    host.getAttribute('ext-salinan-proc')
+  )
+    return;
   host.setAttribute('ext-salinan-proc', '1');
 
   // Samakan dengan halaman copy resep bila daftar obat native terbaca;
@@ -2375,7 +2380,7 @@ function runSalinanHeaderOnly(resepId: string, gen: number): void {
   const host = hostNow();
   // Header global hanya untuk root cetak: CSS header di-scope ke `.halaman`/`.page`,
   // jadi host body-only akan mendapat header tanpa styling. Jangan sentuh halaman native.
-  if (!host || !isPrintRoot(host)) return;
+  if (!host || (!host.classList.contains('halaman') && !host.classList.contains('page'))) return;
 
   const idResepInput = host.querySelector<HTMLInputElement>('#id_resep, input[name="id_resep"]');
   const markIds = normalizeResepPrintIds([resepId, idResepInput?.value?.trim() ?? '']);

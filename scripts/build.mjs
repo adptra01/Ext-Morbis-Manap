@@ -101,6 +101,7 @@ async function compileFeatureFiles() {
     'mKlaimPartial.ts',
     'mKlaimMarks.ts',
     'mKlaimVerifLog.ts',
+    'mKlaimSatusehatMonitor.ts',
     'mKlaimLaporanLinks.ts',
     'mKlaimBulkVerif.ts',
     'mKlaimPrint.ts',

@@ -460,6 +460,10 @@ var META = {
 		category: "mklaim",
 		urlPatterns: KLAIM_DETAIL
 	},
+	satusehatKlaimMonitor: {
+		category: "mklaim",
+		urlPatterns: KLAIM_DETAIL
+	},
 	laporanLinks: {
 		category: "mklaim",
 		urlPatterns: KLAIM_LIST

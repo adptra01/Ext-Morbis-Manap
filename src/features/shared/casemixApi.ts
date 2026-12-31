@@ -606,3 +606,59 @@ export async function fetchResumeCentral(
   if (!j?.ok || !Array.isArray(j.data)) return [];
   return j.data;
 }
+
+/* ── Monitoring keselarasan RME – SATUSEHAT – E-Klaim ── */
+
+export interface SatusehatMonitorComponent {
+  name: string;
+  subtitle?: string;
+  status: 'sesuai' | 'tidak_sesuai' | 'belum_tersedia';
+  rme?: { value?: string; detail?: string };
+  satusehat?: { value?: string; detail?: string; updated_at?: string | null };
+  eklaim?: { value?: string; detail?: string };
+  note?: string;
+}
+
+export interface SatusehatMonitorPayload {
+  ok: boolean;
+  id_visit: string;
+  sep?: string | null;
+  norm?: string | null;
+  generated_at?: string;
+  summary?: {
+    overall: 'sesuai' | 'belum_sesuai' | 'belum_lengkap';
+    matched: number;
+    mismatch: number;
+    unknown: number;
+    total: number;
+    ready_for_claim: boolean;
+  };
+  sources?: {
+    rme?: { available?: boolean; label?: string; last_at?: string | null; note?: string };
+    satusehat?: { available?: boolean; label?: string; last_at?: string | null };
+    eklaim?: {
+      available?: boolean;
+      label?: string;
+      last_at?: string | null;
+      keterangan?: string;
+      user?: string;
+    };
+  };
+  components?: SatusehatMonitorComponent[];
+  logs?: Array<{ at?: string | null; title?: string; detail?: string; status?: string }>;
+}
+
+export async function fetchSatusehatMonitoring(
+  args: { id_visit: string; sep?: string; norm?: string },
+  fetcher: typeof fetch = fetch,
+): Promise<SatusehatMonitorPayload | null> {
+  const id = String(args.id_visit || '').trim();
+  if (!id) return null;
+  const params = new URLSearchParams({ id_visit: id });
+  if (args.sep) params.set('sep', String(args.sep).trim());
+  if (args.norm) params.set('norm', String(args.norm).trim());
+  return getJson<SatusehatMonitorPayload>(
+    '/api/casemix/satusehat-monitoring?' + params.toString(),
+    fetcher,
+  );
+}

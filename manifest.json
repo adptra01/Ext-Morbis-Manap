@@ -73,6 +73,7 @@
         "features/mKlaimPartial.js",
         "features/mKlaimMarks.js",
         "features/mKlaimVerifLog.js",
+        "features/mKlaimSatusehatMonitor.js",
         "features/mKlaimLaporanLinks.js",
         "features/mKlaimBulkVerif.js",
         "features/mKlaimPrint.js",

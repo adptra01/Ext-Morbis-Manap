@@ -386,10 +386,9 @@ REM ============================================================
 :WriteHiddenLauncher
 set "VBS=!TOOL_DIR!\morbis-update-hidden.vbs"
 > "!VBS!" echo Option Explicit
->> "!VBS!" echo Set fso = CreateObject("Scripting.FileSystemObject")
+>> "!VBS!" echo Dim sh, bat
 >> "!VBS!" echo Set sh = CreateObject("WScript.Shell")
->> "!VBS!" echo Dim bat
->> "!VBS!" echo bat = sh.ExpandEnvironmentStrings("%USERPROFILE%\morbis-ext\docs\Install_Morbis_Ext.bat")
+>> "!VBS!" echo bat = sh.ExpandEnvironmentStrings("%%USERPROFILE%%\morbis-ext\docs\Install_Morbis_Ext.bat")
 >> "!VBS!" echo sh.Run "cmd /c """ ^& bat ^& """ pull", 0, True
 exit /B 0
 

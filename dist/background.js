@@ -1087,6 +1087,12 @@ var __morbis_bg = (() => {
         name: "Verifikasi Klaim & Log Resume",
         description: "Simpan snapshot resume & catat ke riwayat log / Reports SIMRS saat klik verif berkas"
       },
+      satusehatKlaimMonitor: {
+        enabled: true,
+        allowedRoles: ["admin", "casemix"],
+        name: "Monitoring Keselarasan RME\u2013SATUSEHAT\u2013E-Klaim",
+        description: "Bandingkan RME terbaru, data SATUSEHAT diterima, dan E-Klaim setelah revisi sebelum klaim dilanjutkan"
+      },
       randomKodeGenerator: {
         enabled: true,
         allowedRoles: ["admin", "casemix"],

@@ -48,6 +48,7 @@ const META: Record<string, FeatureMeta> = {
   mKlaimPrint: { category: 'mklaim', urlPatterns: KLAIM_DETAIL },
   mKlaimMarks: { category: 'mklaim', urlPatterns: KLAIM_LIST },
   mKlaimVerifLog: { category: 'mklaim', urlPatterns: KLAIM_DETAIL },
+  satusehatKlaimMonitor: { category: 'mklaim', urlPatterns: KLAIM_DETAIL },
   laporanLinks: { category: 'mklaim', urlPatterns: KLAIM_LIST },
   billingFilterPersistence: {
     category: 'mklaim',

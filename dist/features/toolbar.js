@@ -1796,7 +1796,10 @@ var __morbis_feature = (() => {
       );
       const j = await r.json();
       const ok = String(j.status) === "1";
-      billingStatus(panel, String(j.message ?? (ok ? "Batal verif berhasil." : "Batal verif gagal.")));
+      billingStatus(
+        panel,
+        String(j.message ?? (ok ? "Batal verif berhasil." : "Batal verif gagal."))
+      );
       if (ok && isBillingFormPage()) {
         window.setTimeout(() => window.location.reload(), 1200);
         return;
