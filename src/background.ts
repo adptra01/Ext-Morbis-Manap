@@ -420,7 +420,7 @@ const DEFAULT_CONFIG: ExtensionConfig = {
         'Simpan snapshot resume & catat ke riwayat log / Reports SIMRS saat klik verif berkas',
     },
     satusehatKlaimMonitor: {
-      enabled: true,
+      enabled: false,
       allowedRoles: ['admin', 'casemix'],
       name: 'Monitoring Keselarasan RME–SATUSEHAT–E-Klaim',
       description:

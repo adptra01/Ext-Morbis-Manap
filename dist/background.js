@@ -1088,7 +1088,7 @@ var __morbis_bg = (() => {
         description: "Simpan snapshot resume & catat ke riwayat log / Reports SIMRS saat klik verif berkas"
       },
       satusehatKlaimMonitor: {
-        enabled: true,
+        enabled: false,
         allowedRoles: ["admin", "casemix"],
         name: "Monitoring Keselarasan RME\u2013SATUSEHAT\u2013E-Klaim",
         description: "Bandingkan RME terbaru, data SATUSEHAT diterima, dan E-Klaim setelah revisi sebelum klaim dilanjutkan"

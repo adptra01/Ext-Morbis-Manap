@@ -7,6 +7,18 @@
 
 ---
 
+## 2027-01-01
+
+### ✨ feat
+
+- **m-klaim** — monitoring keselarasan RME–SATUSEHAT–E-Klaim + fix farmasi print & updater VBS (`47f8e87`)
+
+## 2026-12-29
+
+### ✨ feat
+
+- **billing** — dukungan billingEditTools di verifikasi/pembayaran-native + fix prefix edit_ berulang (`1e87b80`)
+
 ## 2026-12-28
 
 ### 🐛 fix
@@ -2748,4 +2760,4 @@
 
 - first commit (`a943d05`)
 
-<!-- changelog-upto: c18a1ed4496efa5e0ad7e17ec3d0883955cbc945 -->
+<!-- changelog-upto: 47f8e87af1b75bebe5821e81e4e84a718ca1b155 -->

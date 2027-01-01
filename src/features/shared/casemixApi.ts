@@ -634,7 +634,14 @@ export interface SatusehatMonitorPayload {
     ready_for_claim: boolean;
   };
   sources?: {
-    rme?: { available?: boolean; label?: string; last_at?: string | null; note?: string };
+    rme?: {
+      available?: boolean;
+      label?: string;
+      last_at?: string | null;
+      note?: string;
+      diagnosis_count?: number;
+      resume_available?: boolean;
+    };
     satusehat?: { available?: boolean; label?: string; last_at?: string | null };
     eklaim?: {
       available?: boolean;

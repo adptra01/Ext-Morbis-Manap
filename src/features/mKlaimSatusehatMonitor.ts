@@ -9,7 +9,7 @@
 import { getMorbisGlobals } from './shared/types.js';
 import { whenFeatureEnabled } from './shared/featureGate.js';
 import { injectCSS } from '../shared/ui/index.js';
-import { ensureCasemixBase } from './shared/casemixApi.js';
+import { ensureCasemixBase, resolveCasemixBase } from './shared/casemixApi.js';
 import {
   fetchSatusehatMonitoring,
   type SatusehatMonitorPayload,
@@ -40,35 +40,44 @@ function getIdVisit(): string {
   }
 }
 
-function textFromSelectors(selectors: string[]): string {
-  for (const sel of selectors) {
-    const el = qs<HTMLElement>(sel);
-    const v = (el?.textContent || (el as HTMLInputElement | null)?.value || '').trim();
-    if (v) return v;
-  }
-  return '';
+function getPageContext() {
+  // Hanya id_visit yang dikirim ke API. sep/norm/nama SENGAJA tidak dibaca:
+  // API hanya meng-echo-nya, jadi mengirimnya hanya menambah jejak identifier
+  // pasien di URL/log jaringan (minimisasi PHI).
+  return { idVisit: getIdVisit() };
 }
 
-function getPageContext() {
-  const idVisit = getIdVisit();
-  const sep = textFromSelectors(['#no_sep', 'input[name="no_sep"]', '[data-sep]']);
-  const norm = textFromSelectors(['#norm', 'input[name="norm"]', '#no_rm', 'input[name="no_rm"]']);
-  const nama = textFromSelectors(['#nama', 'input[name="nama"]', '#nama_pasien', '.nama-pasien']);
-  return { idVisit, sep, norm, nama };
+/** Angka dari payload tak tervalidasi → string aman untuk HTML. */
+function n0(v: unknown): string {
+  return esc(String(Math.trunc(Number(v) || 0)));
+}
+
+function logStatusLabel(status?: string): string {
+  switch (status) {
+    case 'ok':
+      return 'Terkirim';
+    case 'error':
+      return 'Gagal';
+    case 'proses':
+      return 'Proses';
+    case 'skip':
+      return 'Dilewati';
+    case 'revisi':
+      return 'Revisi';
+    default:
+      return status || '-';
+  }
 }
 
 function statusPill(status: SatusehatMonitorComponent['status']): string {
-  if (status === 'sesuai') return '<span class="ssm-pill ssm-pill-ok"><b>✓</b> Sesuai</span>';
+  if (status === 'sesuai')
+    return '<span class="ssm-pill ssm-pill-ok"><b aria-hidden="true">✓</b> Sesuai</span>';
   if (status === 'tidak_sesuai')
-    return '<span class="ssm-pill ssm-pill-bad"><b>!</b> Tidak sesuai</span>';
-  return '<span class="ssm-pill ssm-pill-unk"><b>…</b> Belum tersedia</span>';
+    return '<span class="ssm-pill ssm-pill-bad"><b aria-hidden="true">!</b> Tidak sesuai</span>';
+  return '<span class="ssm-pill ssm-pill-unk"><b aria-hidden="true">…</b> Belum tersedia</span>';
 }
 
-function fmtSourceCell(v?: {
-  value?: string;
-  detail?: string;
-  updated_at?: string | null;
-}): string {
+function fmtSourceCell(v?: { value?: string; detail?: string }): string {
   const value = esc(v?.value || '-');
   const detail = esc(v?.detail || '');
   return `<strong>${value}</strong>${detail ? `<small>${detail}</small>` : ''}`;
@@ -108,21 +117,29 @@ function renderPanel(payload: SatusehatMonitorPayload | null, err?: string): str
         .slice(0, 8)
         .map(
           (l) => `<li>
-            <span class="ssm-log-dot ${esc(l.status || 'neutral')}"></span>
-            <time>${esc(l.at || '-')}</time>
+            <span class="ssm-log-dot ${esc(l.status || 'neutral')}" aria-hidden="true"></span>
+            <time translate="no">${esc(l.at || '-')}</time>
             <div><strong>${esc(l.title || '-')}</strong><small>${esc(l.detail || '')}</small></div>
-            <span class="ssm-pill ${l.status === 'ok' ? 'ssm-pill-ok' : l.status === 'error' ? 'ssm-pill-bad' : 'ssm-pill-unk'}">${esc(l.status || '-')}</span>
+            <span class="ssm-pill ${l.status === 'ok' ? 'ssm-pill-ok' : l.status === 'error' ? 'ssm-pill-bad' : 'ssm-pill-unk'}">${esc(logStatusLabel(l.status))}</span>
           </li>`,
         )
         .join('')
     : '<li class="ssm-log-empty">Belum ada log kirim/verifikasi untuk kunjungan ini.</li>';
 
+  const rmeLabel = !sources?.rme
+    ? 'Belum diketahui'
+    : sources.rme.available
+      ? sources.rme.last_at || 'Data tersedia'
+      : 'Belum terhubung';
   const ready = summary?.ready_for_claim;
   const actionNote = !payload
     ? 'Tidak dapat memuat data monitoring. Periksa koneksi ke Reports API.'
     : ready
       ? 'Semua komponen relevan sudah sesuai. Data siap dilanjutkan ke proses klaim (bukan jaminan klaim disetujui).'
-      : `Masih ada ${summary?.mismatch || 0} komponen tidak sesuai dan ${summary?.unknown || 0} komponen belum tersedia. Sinkronkan sebelum klaim dilanjutkan.`;
+      : !summary
+        ? 'Ringkasan monitoring belum tersedia. Klik Bandingkan Ulang untuk memuat ulang.'
+        : `Masih ada ${Number(summary.mismatch) || 0} komponen tidak sesuai dan ${Number(summary.unknown) || 0} komponen belum tersedia. Sinkronkan sebelum klaim dilanjutkan.`;
+  const reportsHref = resolveCasemixBase().replace(/\/+$/, '') + '/admin/satusehat-readiness';
 
   return `
   <div class="ssm-wrap card" id="${PANEL_ID}" data-id-visit="${esc(ctx.idVisit)}">
@@ -133,8 +150,8 @@ function renderPanel(payload: SatusehatMonitorPayload | null, err?: string): str
         <p class="ssm-sub">Bandingkan RME terbaru, data yang diterima SATUSEHAT, dan E-Klaim setelah revisi sebelum klaim dilanjutkan.</p>
       </div>
       <div class="ssm-head-actions">
-        <button type="button" class="ssm-btn ssm-btn-light" id="ssm-refresh">↻ Bandingkan Ulang</button>
-        <a class="ssm-btn ssm-btn-light" id="ssm-open-reports" href="#" target="_blank" rel="noopener">Buka Reports</a>
+        <button type="button" class="ssm-btn ssm-btn-light" id="ssm-refresh"><span aria-hidden="true">↻</span> Bandingkan Ulang</button>
+        <a class="ssm-btn ssm-btn-light" id="ssm-open-reports" href="${esc(reportsHref)}" target="_blank" rel="noopener">Buka Reports <span class="ssm-sr-only">(tab baru)</span></a>
       </div>
     </div>
 
@@ -144,41 +161,42 @@ function renderPanel(payload: SatusehatMonitorPayload | null, err?: string): str
         <div>
           <span class="ssm-label">Status keselarasan data</span>
           <div class="ssm-overall-title ${ov.cls}">${ov.text}</div>
-          <div class="ssm-overall-meta"><strong>${summary?.matched ?? 0}</strong> dari <strong>${summary?.total ?? 0}</strong> komponen sesuai
-            ${summary?.mismatch ? ` · <strong class="ssm-red">${summary.mismatch}</strong> perlu sinkronisasi` : ''}
-            ${summary?.unknown ? ` · <strong class="ssm-amber">${summary.unknown}</strong> belum tersedia` : ''}
+          <div class="ssm-overall-meta"><strong>${n0(summary?.matched)}</strong> dari <strong>${n0(summary?.total)}</strong> komponen sesuai
+            ${summary?.mismatch ? ` · <strong class="ssm-red">${n0(summary.mismatch)}</strong> perlu sinkronisasi` : ''}
+            ${summary?.unknown ? ` · <strong class="ssm-amber">${n0(summary.unknown)}</strong> belum tersedia` : ''}
           </div>
         </div>
       </div>
       <div class="ssm-metrics">
-        <div class="ssm-metric blue"><span class="ssm-metric-icon">▣</span><div><span>RME Terbaru</span><strong>${esc(sources?.rme?.last_at || 'Belum terhubung')}</strong><small>${esc(sources?.rme?.label || 'Sumber SIMRS/RME')}</small></div></div>
-        <div class="ssm-metric green"><span class="ssm-metric-icon">☁</span><div><span>SATUSEHAT Diterima</span><strong>${esc(sources?.satusehat?.last_at || 'Belum ada')}</strong><small>${esc(sources?.satusehat?.label || 'Status kirim SATUSEHAT')}</small></div></div>
-        <div class="ssm-metric purple"><span class="ssm-metric-icon">✓</span><div><span>E-Klaim Setelah Revisi</span><strong>${esc(sources?.eklaim?.last_at || 'Belum ada')}</strong><small>${esc(sources?.eklaim?.label || 'Revisi BPJS terakhir')}</small></div></div>
+        <div class="ssm-metric blue"><span class="ssm-metric-icon" aria-hidden="true">▣</span><div><span>RME Terbaru</span><strong translate="no">${esc(rmeLabel)}</strong><small>${esc(sources?.rme?.label || 'Sumber SIMRS/RME')}</small></div></div>
+        <div class="ssm-metric green"><span class="ssm-metric-icon" aria-hidden="true">☁</span><div><span>SATUSEHAT Diterima</span><strong translate="no">${esc(sources?.satusehat?.last_at || 'Belum ada')}</strong><small>${esc(sources?.satusehat?.label || 'Status kirim SATUSEHAT')}</small></div></div>
+        <div class="ssm-metric purple"><span class="ssm-metric-icon" aria-hidden="true">✓</span><div><span>E-Klaim Setelah Revisi</span><strong translate="no">${esc(sources?.eklaim?.last_at || 'Belum ada')}</strong><small>${esc(sources?.eklaim?.label || 'Revisi BPJS terakhir')}</small></div></div>
       </div>
     </div>
 
-    <div class="ssm-table-wrap">
+    <div class="ssm-table-wrap" tabindex="0" role="region" aria-label="Tabel perbandingan komponen">
       <table class="ssm-table">
+        <caption class="ssm-sr-only">Perbandingan RME terbaru, SATUSEHAT diterima, dan E-Klaim setelah revisi per komponen.</caption>
         <thead><tr>
-          <th>Komponen</th><th>RME Terbaru</th><th>SATUSEHAT Diterima</th><th>E-Klaim Setelah Revisi</th><th>Hasil</th>
+          <th scope="col">Komponen</th><th scope="col">RME Terbaru</th><th scope="col">SATUSEHAT Diterima</th><th scope="col">E-Klaim Setelah Revisi</th><th scope="col">Hasil</th>
         </tr></thead>
         <tbody>${rows}</tbody>
       </table>
-      <div class="ssm-note"><span class="ssm-info">i</span> Perbandingan memakai status/ketersediaan data yang tercatat. Status 100% hanya jika semua komponen relevan lolos pemeriksaan kesesuaian (bukan jaminan klaim disetujui BPJS).</div>
+      <div class="ssm-note"><span class="ssm-info" aria-hidden="true">i</span> Perbandingan memakai status/ketersediaan data yang tercatat. Status 100% hanya jika semua komponen relevan lolos pemeriksaan kesesuaian (bukan jaminan klaim disetujui BPJS).</div>
     </div>
 
     <div class="ssm-bottom">
       <div class="ssm-log card-like">
-        <div class="ssm-card-head"><span>Log Pengiriman & Verifikasi</span><small>ID Visit: ${esc(ctx.idVisit || '-')}</small></div>
+        <div class="ssm-card-head"><span>Log Pengiriman & Verifikasi</span><small>ID Visit: <span translate="no">${esc(ctx.idVisit || '-')}</span></small></div>
         <ol class="ssm-log-list">${logHtml}</ol>
       </div>
       <div class="ssm-ready card-like ${ready ? 'is-ready' : 'not-ready'}">
-        <div class="ssm-ready-icon">${ready ? '✓' : '!'}</div>
+        <div class="ssm-ready-icon" aria-hidden="true">${ready ? '✓' : '!'}</div>
         <div class="ssm-ready-title">Status sebelum klaim</div>
         <div class="ssm-ready-state">${ready ? 'Siap dilanjutkan' : 'Belum siap dilanjutkan'}</div>
         <p class="ssm-ready-desc">${esc(actionNote)}</p>
-        <div class="ssm-progress"><span style="width:${summary && summary.total ? Math.round((summary.matched / summary.total) * 100) : 0}%"></span></div>
-        <div class="ssm-progress-label"><span>Komponen sesuai</span><strong>${summary?.matched ?? 0} / ${summary?.total ?? 0}</strong></div>
+        <div class="ssm-progress"><span style="width:${summary && Number(summary.total) > 0 ? Math.round(((Number(summary.matched) || 0) / Number(summary.total)) * 100) : 0}%"></span></div>
+        <div class="ssm-progress-label"><span>Komponen sesuai</span><strong>${n0(summary?.matched)} / ${n0(summary?.total)}</strong></div>
       </div>
     </div>
   </div>`;
@@ -191,7 +209,7 @@ function ensureStyles() {
   #${PANEL_ID}{margin:14px 0;padding:16px 18px;border:1px solid #dce3ef;border-radius:10px;background:#fff;box-shadow:0 2px 6px rgba(19,37,80,.04);font-size:13px;color:#15213a}
   #${PANEL_ID} .ssm-head{display:flex;justify-content:space-between;gap:16px;align-items:flex-start;margin-bottom:14px;flex-wrap:wrap}
   #${PANEL_ID} .ssm-eyebrow{margin:0 0 4px;color:#2468d8;font-size:10px;font-weight:800;letter-spacing:1px}
-  #${PANEL_ID} .ssm-title{margin:0;color:#10205d;font-size:20px;line-height:1.25}
+  #${PANEL_ID} .ssm-title{margin:0;color:#10205d;font-size:20px;line-height:1.25;text-wrap:balance}
   #${PANEL_ID} .ssm-sub{margin:6px 0 0;color:#66738b;font-size:12px}
   #${PANEL_ID} .ssm-head-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
   #${PANEL_ID} .ssm-btn{display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border-radius:7px;border:1px solid #ccd6e5;background:#fff;color:#40506d;font-size:12px;font-weight:700;cursor:pointer;text-decoration:none}
@@ -215,15 +233,16 @@ function ensureStyles() {
   #${PANEL_ID} .ssm-metric.green{background:#e7f8ef;border-color:#c5eed8}
   #${PANEL_ID} .ssm-metric.purple{background:#f3efff;border-color:#ded2ff}
   #${PANEL_ID} .ssm-metric-icon{font-size:20px;line-height:1}
-  #${PANEL_ID} .ssm-metric span{display:block;font-size:11px;font-weight:700;color:#34415d;margin-bottom:4px}
+  #${PANEL_ID} .ssm-metric>div>span{display:block;font-size:11px;font-weight:700;color:#34415d;margin-bottom:4px}
   #${PANEL_ID} .ssm-metric strong{display:block;font-size:12px;color:#17264a}
-  #${PANEL_ID} .ssm-metric small{display:block;font-size:10px;color:#75819a;margin-top:3px}
+  #${PANEL_ID} .ssm-metric small{display:block;font-size:10px;color:#55667f;margin-top:3px}
   #${PANEL_ID} .ssm-table-wrap{overflow-x:auto;border:1px solid #e7ebf2;border-radius:8px}
+  #${PANEL_ID} .ssm-table-wrap:focus-visible{outline:2px solid #2468d8;outline-offset:2px}
   #${PANEL_ID} .ssm-table{width:100%;border-collapse:collapse;min-width:760px}
   #${PANEL_ID} .ssm-table th{background:#f0f3f9;color:#384762;font-size:11px;font-weight:800;padding:10px 12px;border-bottom:1px solid #dce3ef;text-align:left}
   #${PANEL_ID} .ssm-table td{padding:10px 12px;border-bottom:1px solid #e7ebf2;vertical-align:middle;font-size:12px}
   #${PANEL_ID} .ssm-table td strong{display:block;color:#25334f}
-  #${PANEL_ID} .ssm-table td small{display:block;color:#78849a;font-size:10px;margin-top:3px}
+  #${PANEL_ID} .ssm-table td small{display:block;color:#5b6880;font-size:10px;margin-top:3px}
   #${PANEL_ID} .ssm-row-bad{background:#fff1f1}
   #${PANEL_ID} .ssm-row-bad td strong{color:#a61e27}
   #${PANEL_ID} .ssm-pill{display:inline-flex;align-items:center;gap:5px;padding:4px 9px;border-radius:20px;font-size:10px;font-weight:800;white-space:nowrap}
@@ -243,7 +262,7 @@ function ensureStyles() {
   #${PANEL_ID} .ssm-log-dot.ok{background:#079b5a} #${PANEL_ID} .ssm-log-dot.error{background:#d92d36} #${PANEL_ID} .ssm-log-dot.revisi{background:#2468d8}
   #${PANEL_ID} .ssm-log-list time{color:#66738b;white-space:nowrap}
   #${PANEL_ID} .ssm-log-list strong{display:block;color:#25334f}
-  #${PANEL_ID} .ssm-log-list small{display:block;color:#78849a;margin-top:2px}
+  #${PANEL_ID} .ssm-log-list small{display:block;color:#5b6880;margin-top:2px}
   #${PANEL_ID} .ssm-log-empty{padding:14px 12px;color:#66738b}
   #${PANEL_ID} .ssm-ready{padding:18px 16px;text-align:center}
   #${PANEL_ID} .ssm-ready-icon{width:38px;height:38px;border-radius:50%;margin:0 auto 10px;display:grid;place-items:center;background:#e99519;color:#fff;font-size:20px;font-weight:800}
@@ -256,43 +275,81 @@ function ensureStyles() {
   #${PANEL_ID} .ssm-progress span{display:block;height:100%;background:linear-gradient(90deg,#2fbf7a,#079b5a)}
   #${PANEL_ID} .ssm-progress-label{display:flex;justify-content:space-between;margin-top:8px;font-size:11px;color:#52617a}
   #${PANEL_ID} .ssm-empty{padding:18px;text-align:center;color:#66738b}
+  #${PANEL_ID} .ssm-sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+  #${PANEL_ID} .ssm-btn{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+  #${PANEL_ID} .ssm-btn:focus-visible{outline:2px solid #2468d8;outline-offset:2px}
+  #${PANEL_ID} .ssm-metric>div{min-width:0}
+  #${PANEL_ID} .ssm-table td small,#${PANEL_ID} .ssm-table td strong,#${PANEL_ID} .ssm-metric strong,#${PANEL_ID} .ssm-log-list small{overflow-wrap:anywhere}
+  #${PANEL_ID} .ssm-overall-meta,#${PANEL_ID} .ssm-metric strong,#${PANEL_ID} .ssm-progress-label,#${PANEL_ID} .ssm-log-list time{font-variant-numeric:tabular-nums}
   @media (max-width: 1100px){#${PANEL_ID} .ssm-summary,#${PANEL_ID} .ssm-bottom{grid-template-columns:1fr}#${PANEL_ID} .ssm-overall{border-right:0;border-bottom:1px solid #e7ebf2;padding:0 0 12px}}
-  @media (max-width: 800px){#${PANEL_ID} .ssm-metrics{grid-template-columns:1fr}#${PANEL_ID} .ssm-log-list li{grid-template-columns:14px 1fr;grid-auto-rows:auto}#${PANEL_ID} .ssm-log-list time{grid-column:2}}
+  @media (max-width: 800px){#${PANEL_ID} .ssm-metrics{grid-template-columns:1fr}#${PANEL_ID} .ssm-log-list li{grid-template-columns:14px 1fr;grid-auto-rows:auto}#${PANEL_ID} .ssm-log-list time{grid-column:2}#${PANEL_ID} .ssm-log-list li>div{grid-column:2}}
   `,
   );
 }
 
-async function loadAndRender(container: HTMLElement): Promise<void> {
-  const ctx = getPageContext();
-  if (!ctx.idVisit) {
-    container.innerHTML = renderPanel(null, 'ID visit tidak ditemukan di halaman ini.');
-    return;
+function contentTarget(container: HTMLElement): HTMLElement {
+  let el = container.querySelector<HTMLElement>('.ssm-content');
+  if (!el) {
+    el = document.createElement('div');
+    el.className = 'ssm-content';
+    container.appendChild(el);
   }
-  container.innerHTML = '<div class="ssm-empty">Memuat monitoring keselarasan data…</div>';
-  try {
-    const base = await ensureCasemixBase();
-    void base; // ensure base resolved/cached for getJson
-    const payload = await fetchSatusehatMonitoring({
-      id_visit: ctx.idVisit,
-      sep: ctx.sep,
-      norm: ctx.norm,
-    });
-    container.innerHTML = renderPanel(
-      payload,
-      payload ? undefined : 'API Reports tidak merespons / belum terhubung.',
-    );
-  } catch (e) {
-    container.innerHTML = renderPanel(null, e instanceof Error ? e.message : 'Gagal memuat data.');
-  }
-  wireActions(container);
+  return el;
 }
 
-function wireActions(container: HTMLElement): void {
-  const refresh = container.querySelector<HTMLButtonElement>('#ssm-refresh');
+async function loadAndRender(
+  container: HTMLElement,
+  opts?: { restoreFocus?: boolean },
+): Promise<void> {
+  const target = contentTarget(container);
+  const setLive = (msg: string): void => {
+    const live = container.querySelector(`#${PANEL_ID}-live`);
+    if (live) live.textContent = msg;
+  };
+  const ctx = getPageContext();
+  if (!ctx.idVisit) {
+    const msg =
+      'ID visit tidak ditemukan di halaman ini. Buka halaman ini dari daftar klaim M-KLAIM, lalu coba lagi.';
+    target.innerHTML = renderPanel(null, msg);
+    setLive(msg);
+    wireActions(target, container);
+    return;
+  }
+  container.setAttribute('aria-busy', 'true');
+  setLive('Memuat monitoring keselarasan data…');
+  target.innerHTML = '<div class="ssm-empty">Memuat monitoring keselarasan data…</div>';
+  try {
+    await ensureCasemixBase();
+    // Hanya id_visit: sep/norm tidak dikirim (minimisasi identifier di URL).
+    const payload = await fetchSatusehatMonitoring({ id_visit: ctx.idVisit });
+    const effective = payload && payload.ok === false ? null : payload;
+    target.innerHTML = renderPanel(
+      effective,
+      effective ? undefined : 'API Reports tidak merespons / belum terhubung.',
+    );
+    setLive(
+      effective
+        ? `Data monitoring dimuat. ${Number(effective.summary?.matched) || 0} dari ${Number(effective.summary?.total) || 0} komponen sesuai.`
+        : 'Data monitoring belum tersedia. Periksa koneksi ke Reports API.',
+    );
+  } catch (e) {
+    target.innerHTML = renderPanel(null, e instanceof Error ? e.message : 'Gagal memuat data.');
+    setLive('Gagal memuat data monitoring.');
+  } finally {
+    container.removeAttribute('aria-busy');
+  }
+  wireActions(target, container);
+  if (opts?.restoreFocus) {
+    target.querySelector<HTMLButtonElement>('#ssm-refresh')?.focus();
+  }
+}
+
+function wireActions(content: HTMLElement, root: HTMLElement): void {
+  const refresh = content.querySelector<HTMLButtonElement>('#ssm-refresh');
   refresh?.addEventListener('click', () => {
-    void loadAndRender(container);
+    void loadAndRender(root, { restoreFocus: true });
   });
-  const open = container.querySelector<HTMLAnchorElement>('#ssm-open-reports');
+  const open = content.querySelector<HTMLAnchorElement>('#ssm-open-reports');
   if (open) {
     void ensureCasemixBase()
       .then((base) => {
@@ -300,7 +357,8 @@ function wireActions(container: HTMLElement): void {
         open.href = b + '/admin/satusehat-readiness';
       })
       .catch(() => {
-        open.href = '#';
+        // Gagal resolve base: pertahankan href awal (resolveCasemixBase sinkron)
+        // — jangan jadikan link mati "#".
       });
   }
 }
@@ -322,8 +380,14 @@ function findAnchor(): HTMLElement | null {
   return document.body;
 }
 
+let mountStarted = false;
+
 function mount(): void {
-  if (document.getElementById(PANEL_ID)) return;
+  // start() bisa dipanggil dua jalur (featureModules loop + whenFeatureEnabled);
+  // flag modul mencegah mount ganda sebelum render async selesai.
+  if (mountStarted) return;
+  mountStarted = true;
+  if (document.getElementById(PANEL_ID + '-container')) return;
   const idVisit = getIdVisit();
   if (!idVisit) return;
   ensureStyles();
@@ -332,6 +396,16 @@ function mount(): void {
 
   const container = document.createElement('div');
   container.id = PANEL_ID + '-container';
+  // Live region PERSISTEN di luar konten yang di-render ulang, agar
+  // pengumuman loading/selesai terbaca screen reader dan tidak ikut terhapus.
+  const live = document.createElement('p');
+  live.className = 'ssm-sr-only';
+  live.id = PANEL_ID + '-live';
+  live.setAttribute('role', 'status');
+  container.appendChild(live);
+  const content = document.createElement('div');
+  content.className = 'ssm-content';
+  container.appendChild(content);
   // Place before anchor content or at top of anchor.
   if (anchor.id === 'ext-resume-history-root') {
     anchor.parentElement?.insertBefore(container, anchor);

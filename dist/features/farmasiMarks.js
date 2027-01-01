@@ -2629,7 +2629,8 @@ var __morbis_feature = (() => {
       host = document.querySelector(".halaman") || document.querySelector(".page") || document.body || null;
     } catch {
     }
-    if (!host || !host.classList.contains("halaman") && !host.classList.contains("page") || host.getAttribute("ext-salinan-proc")) return;
+    if (!host || !host.classList.contains("halaman") && !host.classList.contains("page") || host.getAttribute("ext-salinan-proc"))
+      return;
     host.setAttribute("ext-salinan-proc", "1");
     let parsed;
     try {
