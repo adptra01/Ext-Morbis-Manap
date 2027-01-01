@@ -11,6 +11,8 @@
 
 ### ✨ feat
 
+- add .ddev.site to CASEMIX_ALLOWED_HOSTS — enables extension base override for ddev development environment (`4f80563`)
+- **m-klaim** — panel monitoring SATUSEHAT — a11y & hardening, default OFF (`8c027a5`)
 - **m-klaim** — monitoring keselarasan RME–SATUSEHAT–E-Klaim + fix farmasi print & updater VBS (`47f8e87`)
 
 ## 2026-12-29
@@ -2760,4 +2762,4 @@
 
 - first commit (`a943d05`)
 
-<!-- changelog-upto: 47f8e87af1b75bebe5821e81e4e84a718ca1b155 -->
+<!-- changelog-upto: 40b8062d83bb5d01cf03b40c85050f0d162e53e5 -->

@@ -346,19 +346,28 @@ async function loadAndRender(
 
 function wireActions(content: HTMLElement, root: HTMLElement): void {
   const refresh = content.querySelector<HTMLButtonElement>('#ssm-refresh');
-  refresh?.addEventListener('click', () => {
+  refresh?.addEventListener('click', (e) => {
+    e.preventDefault();
     void loadAndRender(root, { restoreFocus: true });
   });
   const open = content.querySelector<HTMLAnchorElement>('#ssm-open-reports');
   if (open) {
+    // Pastikan link selalu target _blank tanpa memicu reload halaman saat href di-set async
+    open.target = '_blank';
+    open.rel = 'noopener';
     void ensureCasemixBase()
       .then((base) => {
         const b = base.replace(/\/+$/, '');
-        open.href = b + '/admin/satusehat-readiness';
+        // Only update href if it changes meaningfully; jangan geser ke '#' yang bisa cause reload.
+        if (open.href !== b + '/admin/satusehat-readiness') {
+          open.href = b + '/admin/satusehat-readiness';
+        }
       })
       .catch(() => {
-        // Gagal resolve base: pertahankan href awal (resolveCasemixBase sinkron)
-        // — jangan jadikan link mati "#".
+        // Jika gagal resolve base, pertahankan href awal tetap dengan _blank — jangan jadi '#'.
+        if (open.href.startsWith('#')) {
+          open.href = '';
+        }
       });
   }
 }
@@ -383,8 +392,8 @@ function findAnchor(): HTMLElement | null {
 let mountStarted = false;
 
 function mount(): void {
-  // start() bisa dipanggil dua jalur (featureModules loop + whenFeatureEnabled);
-  // flag modul mencegah mount ganda sebelum render async selesai.
+  // Guard: mencegah mount ganda terlepas dari jalur pemanggil (featureModules loop
+  // maupun whenFeatureEnabled). Flag ini hanya disetel sekali setelah mount dimulai.
   if (mountStarted) return;
   mountStarted = true;
   if (document.getElementById(PANEL_ID + '-container')) return;
