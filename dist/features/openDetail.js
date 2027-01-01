@@ -166,7 +166,8 @@ var __morbis_feature = (() => {
   var EXTENSION_UI_SELECTOR = [
     "[data-ext-ui]",
     '[id^="ext-"]',
-    '[id^="morbis-"]',
+    // Root React resumeTab — satu-satunya root ekstensi tanpa prefix ext-.
+    "#morbis-manap-root",
     ".ssm-wrap"
   ].join(",");
   function isExtensionUiElement(node) {

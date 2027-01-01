@@ -17,7 +17,7 @@
 
 ### 🐛 fix
 
-- **openDetail** — jangan bajak klik UI ekstensi — cegah reload panel monitoring (`e8b7f75`)
+- **openDetail** — jangan bajak klik UI ekstensi — cegah reload panel monitoring (`239073e`)
 - wireActions preventDefault + mount guard + link target _blank — avoid reload on refresh/reports click (`b084367`)
 
 ## 2026-12-29
@@ -2767,4 +2767,4 @@
 
 - first commit (`a943d05`)
 
-<!-- changelog-upto: e8b7f75847063961b8d0541e6849ab829d2d2def -->
+<!-- changelog-upto: 239073edc1dcf92c617ff720c7ee260b33356f36 -->

@@ -42,7 +42,7 @@ describe('EXTENSION_UI_SELECTOR', () => {
   it('mencakup penanda root ekstensi yang dipakai fitur', () => {
     expect(EXTENSION_UI_SELECTOR).toContain('[data-ext-ui]');
     expect(EXTENSION_UI_SELECTOR).toContain('[id^="ext-"]');
-    expect(EXTENSION_UI_SELECTOR).toContain('[id^="morbis-"]');
+    expect(EXTENSION_UI_SELECTOR).toContain('#morbis-manap-root');
     expect(EXTENSION_UI_SELECTOR).toContain('.ssm-wrap');
   });
 });
