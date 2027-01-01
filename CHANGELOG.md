@@ -26,7 +26,7 @@
 
 ### 🎨 style
 
-- **m-klaim** — hapus ikon/emoji di panel monitoring per kunjungan (`f9e98eb`)
+- **m-klaim** — hapus ikon/emoji di panel monitoring per kunjungan (`4123102`)
 
 ## 2026-12-29
 
@@ -2775,4 +2775,4 @@
 
 - first commit (`a943d05`)
 
-<!-- changelog-upto: f9e98eb61787d08c6649ad55e6ebccc573521667 -->
+<!-- changelog-upto: 4123102259e6ac9c680baa13db04c0f25f459ef5 -->

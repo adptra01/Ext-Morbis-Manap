@@ -60,7 +60,6 @@ import {
 import {
   installFarmasiMarkPrintBadge,
   removeFarmasiMarkPrintBadge,
-  resolveFarmasiMarkLabel,
   resolveFarmasiMarkLabelForIds,
   resolveFarmasiMarkLabelForPrint,
 } from './shared/farmasiPrintMark.js';
@@ -308,10 +307,11 @@ export function cachedPasienInfo(
 export function outboxStatusTitle(status: FarmasiOutboxStatus | null, marked = false): string {
   if (status === 'pending') {
     return marked
-      ? 'Belum disinkronkan — klik tombol "Sinkron Penanda" untuk kirim ke server'
-      : 'Belum disinkronkan (pembatalan penanda) — klik tombol "Sinkron Penanda" untuk kirim ke server';
+      ? 'Belum disinkronkan ke server — akan dicoba otomatis (atau pakai Sinkron Penanda Farmasi)'
+      : 'Belum disinkronkan (pembatalan penanda) — akan dicoba otomatis (atau pakai Sinkron Penanda Farmasi)';
   }
-  if (status === 'failed') return 'Gagal sinkron — klik tombol "Sinkron Penanda" untuk coba ulang';
+  if (status === 'failed')
+    return 'Gagal sinkron ke server — akan dicoba ulang otomatis (atau pakai Sinkron Penanda Farmasi)';
   if (marked) return 'Sudah disinkronkan';
   return '';
 }
@@ -328,10 +328,13 @@ export function isCopyResepPrintPage(pathname: string): boolean {
   return pathname.includes('/all-cetak/resep/cetak-copy-resep');
 }
 
-/** ID_RESEP dari query halaman copy resep (`?id=<ID_RESEP>`); kosong bila tak ada. */
+/** ID_RESEP dari query halaman copy resep. Terima `id` (utama), lalu
+ *  `id_resep`/`penjualan` sebagai fallback agar mark tetap terbaca walau
+ *  URL cetak memakai nama param yang berbeda. */
 export function parseCopyResepId(search: string): string {
   try {
-    return (new URLSearchParams(search).get('id') ?? '').trim();
+    const params = new URLSearchParams(search);
+    return (params.get('id') || params.get('id_resep') || params.get('penjualan') || '').trim();
   } catch {
     return '';
   }
@@ -407,17 +410,21 @@ function el(tag: string, css?: string, text?: string): HTMLElement {
   return node;
 }
 
-/** ID_RESEP: #id_resep → input[name=nomor_resep]/[name=id_resep] → query ?id=. */
+/** ID_RESEP: #id_resep → input[name=nomor_resep]/[name=id_resep] → query
+ *  ?id= / ?id_resep= / ?penjualan=. */
 function resolveResepId(): string {
   try {
     const val = (sel: string): string =>
       document.querySelector<HTMLInputElement>(sel)?.value?.trim() || '';
     const search = typeof location !== 'undefined' ? location.search : '';
+    const q = new URLSearchParams(search);
     return pickResepId([
       val('#id_resep'),
       val('input[name="nomor_resep"]'),
       val('input[name="id_resep"]'),
-      new URLSearchParams(search).get('id'),
+      q.get('id'),
+      q.get('id_resep'),
+      q.get('penjualan'),
     ]);
   } catch {
     return '';
@@ -814,11 +821,27 @@ function onWindowResize(): void {
   if (isPopoverOpen()) positionPopover();
 }
 
-/** Jaringan kembali online: cukup tegaskan status dari isi outbox.
- *  JANGAN auto-flush farmasi — sinkron hanya lewat tombol/manual/background bertahap. */
+/** Pemicu flush best-effort ke service worker (durable outbox tetap sumber
+ *  kebenaran; alarm heartbeat tetap jadi jaring pengaman). */
+function requestFarmasiFlush(): void {
+  try {
+    const rt = (
+      globalThis as {
+        chrome?: { runtime?: { sendMessage?: (m: unknown) => unknown | Promise<unknown> } };
+      }
+    ).chrome?.runtime;
+    const r = rt?.sendMessage?.({ type: 'MARKS_FLUSH', mode: 'farmasi', limit: 20 });
+    void (r as Promise<unknown> | undefined)?.catch?.(() => {});
+  } catch {
+    /* best-effort: heartbeat/background akan menyusul */
+  }
+}
+
+/** Jaringan kembali online: segarkan status lalu picu flush best-effort. */
 function onWindowOnline(): void {
   const resepId = resolveResepId();
   if (resepId) void refreshOutboxStatus(resepId);
+  requestFarmasiFlush();
 }
 
 /* ── Info pasien best-effort untuk payload outbox ───────────────────────── */
@@ -1048,10 +1071,13 @@ function choose(clicked: FarmasiSlug): void {
 
     if (!started || gen !== runGen) return;
 
-    // Lokal-saja: JANGAN flush otomatis saat klik. Data tetap di outbox
-    // (chrome.storage.local, tahan browser/PC mati) sampai user menekan
-    // tombol "Sinkron Penanda" atau sinkron latar belakang bertahap.
-    if (!enqueueFailed) await refreshOutboxStatus(resepId);
+    // Antrean sudah durable di outbox. Picu flush best-effort sekarang agar
+    // mark cepat sampai ke server; bila gagal/offline, heartbeat/alarm akan
+    // menyusul tanpa menghapus antrean.
+    if (!enqueueFailed) {
+      requestFarmasiFlush();
+      await refreshOutboxStatus(resepId);
+    }
     if (!started || gen !== runGen) return;
 
     // Info pasien best-effort di latar: timeout 5 dtk + cache di fetchPasienInfo.
@@ -2167,7 +2193,10 @@ async function runCopyPrintRebuild(
   const initialHost = hostNow();
   if (!initialHost || !isPrintRoot(initialHost)) return false;
 
-  const markIds = normalizeResepPrintIds([resepId]);
+  const idResepInput = hostNow()?.querySelector<HTMLInputElement>(
+    '#id_resep, input[name="id_resep"]',
+  );
+  const markIds = normalizeResepPrintIds([resepId, idResepInput?.value?.trim() ?? '']);
   const markLabelPromise = startResepPrintMarkLabel(markIds);
   const detail = await fetchCopyDetailData(resepId);
   if (!started || gen !== runGen) return false;
@@ -2330,22 +2359,24 @@ function runSalinanPrint(): void {
   } catch {
     /* query tak terbaca — host tetap null */
   }
-  // Hanya root cetak yang boleh diproses/ditandai: body-only (halaman native lain)
-  // harus benar-benar no-op, termasuk tanpa marker `ext-salinan-proc` di body.
-  if (
-    !host ||
-    (!host.classList.contains('halaman') && !host.classList.contains('page')) ||
-    host.getAttribute('ext-salinan-proc')
-  )
+  const hostEl = host as HTMLElement | null;
+  if (!hostEl || hostEl.getAttribute('ext-salinan-proc')) return;
+  const isPrintRootHost = hostEl.classList.contains('halaman') || hostEl.classList.contains('page');
+  if (!isPrintRootHost) {
+    // Struktur tak dikenali: jangan rebuild layout, tapi tetap coba pasang badge mark
+    // (salinan sering dibuka dengan struktur root berbeda-beda).
+    hostEl.setAttribute('ext-salinan-proc', '1');
+    runCopyPrintBadgeOnly();
     return;
-  host.setAttribute('ext-salinan-proc', '1');
+  }
+  hostEl.setAttribute('ext-salinan-proc', '1');
 
   // Samakan dengan halaman copy resep bila daftar obat native terbaca;
   // kalau tidak, minimal header + metadata global di atas body native.
   let parsed: CopyParsedPage | null;
   try {
     // Salinan: daftar obat asli halaman (urutan & kemunculan dipertahankan).
-    parsed = parseCopyPage(host, false);
+    parsed = parseCopyPage(hostEl, false);
   } catch {
     parsed = null;
   }
@@ -2515,7 +2546,7 @@ function runCopyPrint(): void {
  */
 function runCopyPrintBadgeOnly(): void {
   const gen = runGen;
-  let resepId = '';
+  let resepId: string;
   try {
     resepId = parseCopyResepId(typeof location !== 'undefined' ? location.search : '');
   } catch {
@@ -2545,10 +2576,14 @@ function runCopyPrintBadgeOnly(): void {
       return null;
     }
   };
+  const idResepInput = document.querySelector<HTMLInputElement>(
+    '#id_resep, input[name="id_resep"]',
+  );
+  const markIds = normalizeResepPrintIds([resepId, idResepInput?.value?.trim() ?? '']);
   const installLocal = (): void => {
     if (!started || gen !== runGen) return;
     try {
-      const label = resolveFarmasiMarkLabel(resepId);
+      const label = resolveFarmasiMarkLabelForIds(markIds);
       if (!label) return;
       const host = hostNow();
       if (host) installFarmasiMarkPrintBadge(host, label);
@@ -2569,7 +2604,7 @@ function runCopyPrintBadgeOnly(): void {
   // Label '' dari resolver berarti pusat SUKSES menyatakan tidak ada mark
   // (resolver mengembalikan label lokal user bila ada). Badge cermin basi yang
   // terlanjur dipasang lokal (mis. di-unmark di PC lain) harus dilepas.
-  void resolveFarmasiMarkLabelForPrint([resepId], { timeoutMs: 3000 })
+  void resolveFarmasiMarkLabelForPrint(markIds, { timeoutMs: 3000 })
     .then((label) => {
       if (!started || gen !== runGen) return;
       const host = hostNow();
@@ -2583,7 +2618,7 @@ function runCopyPrintBadgeOnly(): void {
   const onBeforePrint = (): void => {
     if (!started || gen !== runGen) return;
     try {
-      const label = resolveFarmasiMarkLabelForIds([resepId]);
+      const label = resolveFarmasiMarkLabelForIds(markIds);
       const host = hostNow();
       if (!host) return;
       if (label) installFarmasiMarkPrintBadge(host, label);
@@ -2644,6 +2679,9 @@ function start(): void {
       if (resepId) void refreshOutboxStatus(resepId);
     });
   }
+
+  // Dorong flush best-effort saat halaman detail dibuka (membantu antrean lama).
+  requestFarmasiFlush();
 
   // Observer: pulihkan badge setelah renderActionBar menimpa innerHTML bar.
   // Target awal dipersempit retargetObserver(): fieldset bila sudah ada,

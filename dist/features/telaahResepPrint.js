@@ -691,31 +691,34 @@ var __morbis_feature = (() => {
       const resepId = params.get("id_resep") || params.get("id") || params.get("penjualan") || idResepInput?.value?.trim() || "";
       const markIds = normalizeResepPrintIds([resepId, idResepInput?.value?.trim() ?? ""]);
       const kop = page.querySelector(".kop") || page.querySelector("#head-cetak-logo");
-      if (!kop) return;
       page.setAttribute(PAGE_GUARD, "1");
       const markLabelPromise = startResepPrintMarkLabel(markIds);
-      let logoSrc = "/assets/images/logo/Kota Jambi.png";
-      let hospitalName = "RSUD H. ABDUL MANAP";
-      let subHtml = "Jl. Sk. Rd. Syahbudin, Mayang Mangurai, Alam Barajo, Kota Jambi<br/>Telp: (0741) 5910190";
-      const img = kop.querySelector("img") || document.querySelector("#logo img");
-      logoSrc = img?.getAttribute("src") || logoSrc;
-      const namaEl = kop.querySelector(".nama") || kop.querySelector("b");
-      hospitalName = (namaEl ? resepPrintTxt(namaEl) : "") || hospitalName;
-      const alamatLines = Array.from(kop.querySelectorAll(".alamat")).map((el) => resepPrintTxt(el)).filter(Boolean);
-      if (alamatLines.length) {
-        subHtml = alamatLines.map(escHtml).join("<br/>");
-      } else {
-        const tmp2 = document.createElement("div");
-        tmp2.innerHTML = kop.innerHTML.replace(/<br\s*\/?>/gi, "\n");
-        const lines = (tmp2.textContent || "").split("\n").map((l) => l.trim()).filter(Boolean).filter((l) => l !== hospitalName);
-        if (lines.length) subHtml = lines.map(escHtml).join("<br/>");
+      let headerEl = null;
+      if (kop) {
+        let logoSrc = "/assets/images/logo/Kota Jambi.png";
+        let hospitalName = "RSUD H. ABDUL MANAP";
+        let subHtml = "Jl. Sk. Rd. Syahbudin, Mayang Mangurai, Alam Barajo, Kota Jambi<br/>Telp: (0741) 5910190";
+        const img = kop.querySelector("img") || document.querySelector("#logo img");
+        logoSrc = img?.getAttribute("src") || logoSrc;
+        const namaEl = kop.querySelector(".nama") || kop.querySelector("b");
+        hospitalName = (namaEl ? resepPrintTxt(namaEl) : "") || hospitalName;
+        const alamatLines = Array.from(kop.querySelectorAll(".alamat")).map((el) => resepPrintTxt(el)).filter(Boolean);
+        if (alamatLines.length) {
+          subHtml = alamatLines.map(escHtml).join("<br/>");
+        } else {
+          const tmp2 = document.createElement("div");
+          tmp2.innerHTML = kop.innerHTML.replace(/<br\s*\/?>/gi, "\n");
+          const lines = (tmp2.textContent || "").split("\n").map((l) => l.trim()).filter(Boolean).filter((l) => l !== hospitalName);
+          if (lines.length) subHtml = lines.map(escHtml).join("<br/>");
+        }
+        const tmp = document.createElement("div");
+        tmp.innerHTML = buildResepPrintHeader({ logoSrc, hospitalName, subHtml });
+        headerEl = tmp.firstElementChild;
+        if (headerEl) {
+          kop.replaceWith(headerEl);
+          installResepPrintFormatStyle();
+        }
       }
-      const tmp = document.createElement("div");
-      tmp.innerHTML = buildResepPrintHeader({ logoSrc, hospitalName, subHtml });
-      const headerEl = tmp.firstElementChild;
-      if (!headerEl) return;
-      kop.replaceWith(headerEl);
-      installResepPrintFormatStyle();
       attachResepQueueNumber(page, resepId);
       let catatan = "";
       try {
@@ -724,31 +727,32 @@ var __morbis_feature = (() => {
           credentials: "include",
           signal: AbortSignal.timeout(8e3)
         });
-        if (!resp.ok) return;
-        const html = await resp.text();
-        const doc = new DOMParser().parseFromString(html, "text/html");
-        const inVal = (name) => {
-          const el = doc.querySelector("#" + name) || doc.querySelector('input[name="' + name + '"]') || doc.querySelector('input[id*="' + name + '"]') || doc.querySelector("textarea#" + name) || doc.querySelector('textarea[name="' + name + '"]');
-          return el?.value?.trim() || "";
-        };
-        catatan = inVal("catatan") || "";
-        if (!catatan) {
-          try {
-            const envResp = await fetch(
-              "/inventory/resep/akses/penerimaan?type=ajax&opsi=data-resep-new&q=1&id=" + encodeURIComponent(resepId),
-              { credentials: "include", cache: "no-store", signal: AbortSignal.timeout(8e3) }
-            );
-            if (envResp.ok) {
-              const env = await envResp.json();
-              const c = String(env?.CATATAN ?? "").trim();
-              if (c) catatan = c;
+        if (resp.ok) {
+          const html = await resp.text();
+          const doc = new DOMParser().parseFromString(html, "text/html");
+          const inVal = (name) => {
+            const el = doc.querySelector("#" + name) || doc.querySelector('input[name="' + name + '"]') || doc.querySelector('input[id*="' + name + '"]') || doc.querySelector("textarea#" + name) || doc.querySelector('textarea[name="' + name + '"]');
+            return el?.value?.trim() || "";
+          };
+          catatan = inVal("catatan") || "";
+          if (!catatan) {
+            try {
+              const envResp = await fetch(
+                "/inventory/resep/akses/penerimaan?type=ajax&opsi=data-resep-new&q=1&id=" + encodeURIComponent(resepId),
+                { credentials: "include", cache: "no-store", signal: AbortSignal.timeout(8e3) }
+              );
+              if (envResp.ok) {
+                const env = await envResp.json();
+                const c = String(env?.CATATAN ?? "").trim();
+                if (c) catatan = c;
+              }
+            } catch {
             }
-          } catch {
           }
         }
       } catch {
       }
-      const anchor = headerEl.nextElementSibling;
+      const anchor = headerEl?.nextElementSibling ?? page.firstElementChild;
       const installBadge = (label) => {
         try {
           if (label) installFarmasiMarkPrintBadge(page, label, anchor);

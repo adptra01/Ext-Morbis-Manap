@@ -1706,7 +1706,7 @@ var __morbis_bg = (() => {
   chrome.runtime.onInstalled.addListener(function() {
     createBaseAlarms();
     scheduleDailyAlarm();
-    void flushMarkOutbox(Date.now(), { onlyFarmasi: false }).catch(() => {
+    void flushMarkOutbox(Date.now()).catch(() => {
     });
     void maybeRunDailyCatchUp();
     log.log("Alarms registered (heartbeat, state-sync, daily 09:00)");
@@ -1714,7 +1714,7 @@ var __morbis_bg = (() => {
   chrome.runtime.onStartup.addListener(function() {
     createBaseAlarms();
     scheduleDailyAlarm();
-    void flushMarkOutbox(Date.now(), { onlyFarmasi: false }).catch(() => {
+    void flushMarkOutbox(Date.now()).catch(() => {
     });
     void maybeRunDailyCatchUp();
   });

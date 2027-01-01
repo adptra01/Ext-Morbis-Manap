@@ -353,6 +353,12 @@ describe('farmasiMarks — halaman cetak copy resep', () => {
     expect(parseCopyResepId('?visit=123')).toBe('');
   });
 
+  it('ID_RESEP copy resep fallback ke id_resep/penjualan bila id kosong', () => {
+    expect(parseCopyResepId('?id_resep=555')).toBe('555');
+    expect(parseCopyResepId('?penjualan=777')).toBe('777');
+    expect(parseCopyResepId('?id=1&id_resep=2')).toBe('1');
+  });
+
   it('pathname salinan resep dikenali persis, cetak-resep-asli bukan', () => {
     expect(isSalinanResepPrintPage('/inventory/print/cetak-resep')).toBe(true);
     expect(isSalinanResepPrintPage('/inventory/print/cetak-resep/')).toBe(true);

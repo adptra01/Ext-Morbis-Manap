@@ -59,46 +59,48 @@ whenFeatureEnabled('telaahResep', function () {
 
     // Data header diambil dari kop native (logo, nama RS, baris alamat) —
     // formatnya global, isinya mengikuti halaman asli.
-    // Kontrak halaman ini HANYA mengganti blok kop: bila kop native tidak
-    // ada, jangan menambah header baru — halaman native dibiarkan utuh.
+    // Kontrak halaman ini: ganti blok kop bila ada; bila tidak ada, jangan
+    // ubah layout native tapi tetap tampilkan mark farmasi (bug: mark hilang).
     const kop = page.querySelector('.kop') || page.querySelector('#head-cetak-logo');
-    if (!kop) return;
-    // Guard baru setelah kop dipastikan ada: kalau kop muncul belakangan,
-    // percobaan berikutnya masih boleh memproses halaman.
     page.setAttribute(PAGE_GUARD, '1');
     const markLabelPromise = startResepPrintMarkLabel(markIds);
-    let logoSrc = '/assets/images/logo/Kota Jambi.png';
-    let hospitalName = 'RSUD H. ABDUL MANAP';
-    let subHtml =
-      'Jl. Sk. Rd. Syahbudin, Mayang Mangurai, Alam Barajo, Kota Jambi<br/>Telp: (0741) 5910190';
-    const img = kop.querySelector('img') || document.querySelector('#logo img');
-    logoSrc = img?.getAttribute('src') || logoSrc;
-    const namaEl = kop.querySelector('.nama') || kop.querySelector('b');
-    hospitalName = (namaEl ? resepPrintTxt(namaEl) : '') || hospitalName;
-    const alamatLines = Array.from(kop.querySelectorAll('.alamat'))
-      .map((el) => resepPrintTxt(el))
-      .filter(Boolean);
-    if (alamatLines.length) {
-      subHtml = alamatLines.map(escHtml).join('<br/>');
-    } else {
-      // Markup lama: nama RS di <b>, alamat/kontak dipisah <br>.
+
+    let headerEl: Element | null = null;
+    if (kop) {
+      let logoSrc = '/assets/images/logo/Kota Jambi.png';
+      let hospitalName = 'RSUD H. ABDUL MANAP';
+      let subHtml =
+        'Jl. Sk. Rd. Syahbudin, Mayang Mangurai, Alam Barajo, Kota Jambi<br/>Telp: (0741) 5910190';
+      const img = kop.querySelector('img') || document.querySelector('#logo img');
+      logoSrc = img?.getAttribute('src') || logoSrc;
+      const namaEl = kop.querySelector('.nama') || kop.querySelector('b');
+      hospitalName = (namaEl ? resepPrintTxt(namaEl) : '') || hospitalName;
+      const alamatLines = Array.from(kop.querySelectorAll('.alamat'))
+        .map((el) => resepPrintTxt(el))
+        .filter(Boolean);
+      if (alamatLines.length) {
+        subHtml = alamatLines.map(escHtml).join('<br/>');
+      } else {
+        // Markup lama: nama RS di <b>, alamat/kontak dipisah <br>.
+        const tmp = document.createElement('div');
+        tmp.innerHTML = kop.innerHTML.replace(/<br\s*\/?>/gi, '\n');
+        const lines = (tmp.textContent || '')
+          .split('\n')
+          .map((l) => l.trim())
+          .filter(Boolean)
+          .filter((l) => l !== hospitalName);
+        if (lines.length) subHtml = lines.map(escHtml).join('<br/>');
+      }
+
       const tmp = document.createElement('div');
-      tmp.innerHTML = kop.innerHTML.replace(/<br\s*\/?>/gi, '\n');
-      const lines = (tmp.textContent || '')
-        .split('\n')
-        .map((l) => l.trim())
-        .filter(Boolean)
-        .filter((l) => l !== hospitalName);
-      if (lines.length) subHtml = lines.map(escHtml).join('<br/>');
+      tmp.innerHTML = buildResepPrintHeader({ logoSrc, hospitalName, subHtml });
+      headerEl = tmp.firstElementChild;
+      if (headerEl) {
+        kop.replaceWith(headerEl);
+        installResepPrintFormatStyle();
+      }
     }
 
-    const tmp = document.createElement('div');
-    tmp.innerHTML = buildResepPrintHeader({ logoSrc, hospitalName, subHtml });
-    const headerEl = tmp.firstElementChild;
-    if (!headerEl) return;
-    kop.replaceWith(headerEl);
-
-    installResepPrintFormatStyle();
     attachResepQueueNumber(page, resepId);
 
     // Ekstrak catatan dari halaman detail resep (mirip resepAsliPrint).
@@ -110,44 +112,45 @@ whenFeatureEnabled('telaahResep', function () {
         credentials: 'include',
         signal: AbortSignal.timeout(8000),
       });
-      if (!resp.ok) return;
-      const html = await resp.text();
-      const doc = new DOMParser().parseFromString(html, 'text/html');
+      if (resp.ok) {
+        const html = await resp.text();
+        const doc = new DOMParser().parseFromString(html, 'text/html');
 
-      const inVal = (name: string): string => {
-        const el =
-          doc.querySelector<HTMLInputElement>('#' + name) ||
-          doc.querySelector<HTMLInputElement>('input[name="' + name + '"]') ||
-          doc.querySelector<HTMLInputElement>('input[id*="' + name + '"]') ||
-          doc.querySelector<HTMLTextAreaElement>('textarea#' + name) ||
-          doc.querySelector<HTMLTextAreaElement>('textarea[name="' + name + '"]');
-        return el?.value?.trim() || '';
-      };
-      catatan = inVal('catatan') || '';
+        const inVal = (name: string): string => {
+          const el =
+            doc.querySelector<HTMLInputElement>('#' + name) ||
+            doc.querySelector<HTMLInputElement>('input[name="' + name + '"]') ||
+            doc.querySelector<HTMLInputElement>('input[id*="' + name + '"]') ||
+            doc.querySelector<HTMLTextAreaElement>('textarea#' + name) ||
+            doc.querySelector<HTMLTextAreaElement>('textarea[name="' + name + '"]');
+          return el?.value?.trim() || '';
+        };
+        catatan = inVal('catatan') || '';
 
-      // Fallback dari API jika field tidak ditemukan di DOM
-      if (!catatan) {
-        try {
-          const envResp = await fetch(
-            '/inventory/resep/akses/penerimaan?type=ajax&opsi=data-resep-new&q=1&id=' +
-              encodeURIComponent(resepId),
-            { credentials: 'include', cache: 'no-store', signal: AbortSignal.timeout(8000) },
-          );
-          if (envResp.ok) {
-            const env = await envResp.json();
-            const c = String(env?.CATATAN ?? '').trim();
-            if (c) catatan = c;
+        // Fallback dari API jika field tidak ditemukan di DOM
+        if (!catatan) {
+          try {
+            const envResp = await fetch(
+              '/inventory/resep/akses/penerimaan?type=ajax&opsi=data-resep-new&q=1&id=' +
+                encodeURIComponent(resepId),
+              { credentials: 'include', cache: 'no-store', signal: AbortSignal.timeout(8000) },
+            );
+            if (envResp.ok) {
+              const env = await envResp.json();
+              const c = String(env?.CATATAN ?? '').trim();
+              if (c) catatan = c;
+            }
+          } catch {
+            /* skip */
           }
-        } catch {
-          /* skip */
         }
       }
     } catch {
       /* detail page tidak terjangkau — biarkan fallback */
     }
 
-    // Mark farmasi sesudah header (sebelum judul/konten native pertama).
-    const anchor = headerEl.nextElementSibling;
+    // Mark farmasi sesudah header (atau di awal root bila header native tak ada).
+    const anchor = headerEl?.nextElementSibling ?? page.firstElementChild;
     const installBadge = (label: string): void => {
       try {
         if (label) installFarmasiMarkPrintBadge(page, label, anchor);

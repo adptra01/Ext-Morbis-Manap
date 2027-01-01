@@ -818,9 +818,6 @@ var __morbis_feature = (() => {
     }
     return pickFarmasiMarkLabel(hits);
   }
-  function resolveFarmasiMarkLabel(resepId, s) {
-    return resolveFarmasiMarkLabelForIds(resepId, s);
-  }
   function withAbortSignal(fetcher, signal) {
     return async (input, init) => {
       const outer = init?.signal ?? null;
@@ -1245,9 +1242,10 @@ var __morbis_feature = (() => {
   }
   function outboxStatusTitle(status, marked = false) {
     if (status === "pending") {
-      return marked ? 'Belum disinkronkan \u2014 klik tombol "Sinkron Penanda" untuk kirim ke server' : 'Belum disinkronkan (pembatalan penanda) \u2014 klik tombol "Sinkron Penanda" untuk kirim ke server';
+      return marked ? "Belum disinkronkan ke server \u2014 akan dicoba otomatis (atau pakai Sinkron Penanda Farmasi)" : "Belum disinkronkan (pembatalan penanda) \u2014 akan dicoba otomatis (atau pakai Sinkron Penanda Farmasi)";
     }
-    if (status === "failed") return 'Gagal sinkron \u2014 klik tombol "Sinkron Penanda" untuk coba ulang';
+    if (status === "failed")
+      return "Gagal sinkron ke server \u2014 akan dicoba ulang otomatis (atau pakai Sinkron Penanda Farmasi)";
     if (marked) return "Sudah disinkronkan";
     return "";
   }
@@ -1261,7 +1259,8 @@ var __morbis_feature = (() => {
   }
   function parseCopyResepId(search) {
     try {
-      return (new URLSearchParams(search).get("id") ?? "").trim();
+      const params = new URLSearchParams(search);
+      return (params.get("id") || params.get("id_resep") || params.get("penjualan") || "").trim();
     } catch {
       return "";
     }
@@ -1315,11 +1314,14 @@ var __morbis_feature = (() => {
     try {
       const val = (sel) => document.querySelector(sel)?.value?.trim() || "";
       const search = typeof location !== "undefined" ? location.search : "";
+      const q = new URLSearchParams(search);
       return pickResepId([
         val("#id_resep"),
         val('input[name="nomor_resep"]'),
         val('input[name="id_resep"]'),
-        new URLSearchParams(search).get("id")
+        q.get("id"),
+        q.get("id_resep"),
+        q.get("penjualan")
       ]);
     } catch {
       return "";
@@ -1640,9 +1642,19 @@ var __morbis_feature = (() => {
   function onWindowResize() {
     if (isPopoverOpen()) positionPopover();
   }
+  function requestFarmasiFlush() {
+    try {
+      const rt = globalThis.chrome?.runtime;
+      const r = rt?.sendMessage?.({ type: "MARKS_FLUSH", mode: "farmasi", limit: 20 });
+      void r?.catch?.(() => {
+      });
+    } catch {
+    }
+  }
   function onWindowOnline() {
     const resepId = resolveResepId();
     if (resepId) void refreshOutboxStatus(resepId);
+    requestFarmasiFlush();
   }
   function pickStr(env, ...keys) {
     for (const k of keys) {
@@ -1813,7 +1825,10 @@ var __morbis_feature = (() => {
         paintAll();
       }
       if (!started || gen !== runGen) return;
-      if (!enqueueFailed) await refreshOutboxStatus(resepId);
+      if (!enqueueFailed) {
+        requestFarmasiFlush();
+        await refreshOutboxStatus(resepId);
+      }
       if (!started || gen !== runGen) return;
       try {
         const info = await fetchPasienInfo(resepId);
@@ -2505,7 +2520,8 @@ var __morbis_feature = (() => {
     };
     const initialHost = hostNow();
     if (!initialHost || !isPrintRoot(initialHost)) return false;
-    const markIds = normalizeResepPrintIds([resepId]);
+    const idResepInput = hostNow()?.querySelector('#id_resep, input[name="id_resep"]');
+    const markIds = normalizeResepPrintIds([resepId, idResepInput?.value?.trim() ?? ""]);
     const markLabelPromise = startResepPrintMarkLabel(markIds);
     const detail = await fetchCopyDetailData(resepId);
     if (!started || gen !== runGen) return false;
@@ -2630,12 +2646,18 @@ var __morbis_feature = (() => {
       host = document.querySelector(".halaman") || document.querySelector(".page") || document.body || null;
     } catch {
     }
-    if (!host || !host.classList.contains("halaman") && !host.classList.contains("page") || host.getAttribute("ext-salinan-proc"))
+    const hostEl = host;
+    if (!hostEl || hostEl.getAttribute("ext-salinan-proc")) return;
+    const isPrintRootHost = hostEl.classList.contains("halaman") || hostEl.classList.contains("page");
+    if (!isPrintRootHost) {
+      hostEl.setAttribute("ext-salinan-proc", "1");
+      runCopyPrintBadgeOnly();
       return;
-    host.setAttribute("ext-salinan-proc", "1");
+    }
+    hostEl.setAttribute("ext-salinan-proc", "1");
     let parsed;
     try {
-      parsed = parseCopyPage(host, false);
+      parsed = parseCopyPage(hostEl, false);
     } catch {
       parsed = null;
     }
@@ -2756,7 +2778,7 @@ var __morbis_feature = (() => {
   }
   function runCopyPrintBadgeOnly() {
     const gen = runGen;
-    let resepId = "";
+    let resepId;
     try {
       resepId = parseCopyResepId(typeof location !== "undefined" ? location.search : "");
     } catch {
@@ -2777,10 +2799,12 @@ var __morbis_feature = (() => {
         return null;
       }
     };
+    const idResepInput = document.querySelector('#id_resep, input[name="id_resep"]');
+    const markIds = normalizeResepPrintIds([resepId, idResepInput?.value?.trim() ?? ""]);
     const installLocal = () => {
       if (!started || gen !== runGen) return;
       try {
-        const label = resolveFarmasiMarkLabel(resepId);
+        const label = resolveFarmasiMarkLabelForIds(markIds);
         if (!label) return;
         const host = hostNow();
         if (host) installFarmasiMarkPrintBadge(host, label);
@@ -2793,7 +2817,7 @@ var __morbis_feature = (() => {
     } catch {
       installLocal();
     }
-    void resolveFarmasiMarkLabelForPrint([resepId], { timeoutMs: 3e3 }).then((label) => {
+    void resolveFarmasiMarkLabelForPrint(markIds, { timeoutMs: 3e3 }).then((label) => {
       if (!started || gen !== runGen) return;
       const host = hostNow();
       if (!host) return;
@@ -2803,7 +2827,7 @@ var __morbis_feature = (() => {
     const onBeforePrint = () => {
       if (!started || gen !== runGen) return;
       try {
-        const label = resolveFarmasiMarkLabelForIds([resepId]);
+        const label = resolveFarmasiMarkLabelForIds(markIds);
         const host = hostNow();
         if (!host) return;
         if (label) installFarmasiMarkPrintBadge(host, label);
@@ -2850,6 +2874,7 @@ var __morbis_feature = (() => {
         if (resepId) void refreshOutboxStatus(resepId);
       });
     }
+    requestFarmasiFlush();
     try {
       if (typeof MutationObserver !== "undefined" && document.body) {
         observer = new MutationObserver(() => scheduleObservePaint(gen));

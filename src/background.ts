@@ -1178,8 +1178,8 @@ async function ensureAlarms(): Promise<void> {
 chrome.runtime.onInstalled.addListener(function () {
   createBaseAlarms();
   scheduleDailyAlarm();
-  // Kirim antrean non-farmasi (m-klaim) sisa. Farmasi lokal-saja: menunggu tombol Sinkron.
-  void flushMarkOutbox(Date.now(), { onlyFarmasi: false }).catch(() => {});
+  // Kirim antrean mark tersisa (non-farmasi + farmasi) setelah install/update.
+  void flushMarkOutbox(Date.now()).catch(() => {});
   void maybeRunDailyCatchUp();
   log.log('Alarms registered (heartbeat, state-sync, daily 09:00)');
 });
@@ -1187,7 +1187,8 @@ chrome.runtime.onInstalled.addListener(function () {
 chrome.runtime.onStartup.addListener(function () {
   createBaseAlarms();
   scheduleDailyAlarm();
-  void flushMarkOutbox(Date.now(), { onlyFarmasi: false }).catch(() => {});
+  // Kirim antrean mark tersisa (non-farmasi + farmasi) setelah browser start.
+  void flushMarkOutbox(Date.now()).catch(() => {});
   void maybeRunDailyCatchUp();
 });
 
