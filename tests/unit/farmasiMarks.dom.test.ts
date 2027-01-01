@@ -910,7 +910,7 @@ describe('farmasiMarks DOM — Copy Resep', () => {
     expect(document.querySelector('.t-meds')).toBeNull();
   });
 
-  it('salinan resep tanpa root cetak (body-only) → header TIDAK disuntik, body native utuh', async () => {
+  it('salinan resep tanpa root cetak (body-only) → header TIDAK disuntik, konten native utuh, mark fallback tetap dicoba', async () => {
     document.body.innerHTML =
       '<center>SALINAN RESEP</center>' +
       '<div class="head-nota"><table>' +
@@ -923,10 +923,11 @@ describe('farmasiMarks DOM — Copy Resep', () => {
 
     // Beri kesempatan alur async (resolusi label mark) berjalan sebelum menegaskan.
     await new Promise((r) => setTimeout(r, 0));
+    // Tidak ada rebuild header/layout.
     expect(document.querySelector('.t-head')).toBeNull();
+    // Tanpa mark tersimpan, badge tidak boleh muncul.
     expect(document.querySelector('.ext-farmasi-mark-wrap')).toBeNull();
-    // Body-only benar-benar no-op: marker `ext-salinan-proc` tidak menempel di body.
-    expect(document.body.hasAttribute('ext-salinan-proc')).toBe(false);
+    // Fallback mark diproses (marker boleh ada), tapi konten native tetap utuh.
     expect(document.querySelector('center')?.textContent).toBe('SALINAN RESEP');
     expect(document.querySelector('.head-nota')?.textContent).toContain('PASIEN UJI');
   });

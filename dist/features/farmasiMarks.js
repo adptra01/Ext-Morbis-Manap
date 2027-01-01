@@ -1293,6 +1293,8 @@ var __morbis_feature = (() => {
   }
   var ROW_ID = "ext-farmasi-mark-row";
   var BTN_ID = "ext-farmasi-mark-btn";
+  var SYNC_BTN_ID = "ext-farmasi-mark-sync-btn";
+  var SYNC_STATUS_ID = "ext-farmasi-mark-sync-status";
   var POP_ID = "ext-farmasi-mark-popover";
   var BADGE_ID = "ext-farmasi-mark-badge";
   var LOCAL_BADGE_ID = "ext-farmasi-mark-local-badge";
@@ -1370,6 +1372,17 @@ var __morbis_feature = (() => {
     #${BTN_ID}.active {
       background:#dc2626 !important;border-color:#dc2626 !important;color:#fff !important;
       box-shadow:0 2px 6px rgba(220,38,38,.35);
+    }
+    #${SYNC_BTN_ID} {
+      display:inline-flex;align-items:center;gap:4px;margin:2px 6px 2px 0;
+      padding:6px 10px;font-size:12px;font-weight:600;line-height:1.4;
+      color:#0f766e;background:#f0fdfa;border:1px solid #99f6e4;border-radius:6px;
+      cursor:pointer;user-select:none;
+    }
+    #${SYNC_BTN_ID}:hover { background:#ccfbf1; }
+    #${SYNC_BTN_ID}[disabled] { opacity:.7;cursor:wait; }
+    #${SYNC_STATUS_ID} {
+      font-size:12px;color:#475569;margin-left:2px;white-space:nowrap;
     }
     /* Status antrean kirim: putus-putus = belum masuk antrean, merah = gagal. */
     #${BTN_ID}[${OUTBOX_ATTR}="pending"] { border-style:dashed; }
@@ -1665,6 +1678,36 @@ var __morbis_feature = (() => {
     } catch {
     }
   }
+  async function runManualFarmasiSync() {
+    const btn = document.getElementById(SYNC_BTN_ID);
+    const status = document.getElementById(SYNC_STATUS_ID);
+    if (!btn || btn.dataset.syncing === "1") return;
+    btn.dataset.syncing = "1";
+    btn.disabled = true;
+    if (status) status.textContent = "Menyinkronkan...";
+    try {
+      const rt = globalThis.chrome?.runtime;
+      const res = await rt?.sendMessage?.({
+        type: "MARKS_FLUSH",
+        mode: "farmasi",
+        limit: 50
+      });
+      if (status) {
+        if (res?.ok) {
+          status.textContent = `Sinkron: terkirim ${res.sent ?? 0}, gagal ${res.failed ?? 0}, sisa ${res.pending ?? 0}`;
+        } else {
+          status.textContent = `Gagal sinkron: ${res?.error || "tidak ada respons"}`;
+        }
+      }
+    } catch (e) {
+      if (status) status.textContent = `Gagal sinkron: ${e instanceof Error ? e.message : "error"}`;
+    } finally {
+      btn.dataset.syncing = "";
+      btn.disabled = false;
+      const resepId = resolveResepId();
+      if (resepId) void refreshOutboxStatus(resepId);
+    }
+  }
   function onWindowOnline() {
     const resepId = resolveResepId();
     if (resepId) void refreshOutboxStatus(resepId);
@@ -1942,6 +1985,21 @@ var __morbis_feature = (() => {
       else openPopover();
     });
     row.appendChild(btn);
+    const syncBtn = document.createElement("button");
+    syncBtn.id = SYNC_BTN_ID;
+    syncBtn.type = "button";
+    syncBtn.className = "btn ext-farmasi-mark-sync-btn";
+    syncBtn.textContent = "\u21BB Sinkron Penanda";
+    syncBtn.title = "Kirim antrean penanda farmasi ke server sekarang";
+    syncBtn.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      void runManualFarmasiSync();
+    });
+    row.appendChild(syncBtn);
+    const syncStatus = document.createElement("span");
+    syncStatus.id = SYNC_STATUS_ID;
+    row.appendChild(syncStatus);
     host.appendChild(row);
     if (!document.getElementById(POP_ID)) {
       document.body?.appendChild(buildPopover());

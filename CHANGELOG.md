@@ -17,6 +17,8 @@
 
 ### 🐛 fix
 
+- **casemix-api** — fallback base RS sekunder saat base default gagal (`bce4403`)
+- **farmasi-marks** — sinkron outbox lebih andal + mark tampil di print salinan/copy (`08774d0`)
 - **openDetail** — jangan bajak klik UI ekstensi — cegah reload panel monitoring (`239073e`)
 - wireActions preventDefault + mount guard + link target _blank — avoid reload on refresh/reports click (`b084367`)
 
@@ -2775,4 +2777,4 @@
 
 - first commit (`a943d05`)
 
-<!-- changelog-upto: 4123102259e6ac9c680baa13db04c0f25f459ef5 -->
+<!-- changelog-upto: bce44030ae21549a54acb7d6f1fc99c577c12063 -->
