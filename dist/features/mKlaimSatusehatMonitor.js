@@ -303,11 +303,9 @@ var __morbis_feature = (() => {
     }
   }
   function statusPill(status) {
-    if (status === "sesuai")
-      return '<span class="ssm-pill ssm-pill-ok"><b aria-hidden="true">\u2713</b> Sesuai</span>';
-    if (status === "tidak_sesuai")
-      return '<span class="ssm-pill ssm-pill-bad"><b aria-hidden="true">!</b> Tidak sesuai</span>';
-    return '<span class="ssm-pill ssm-pill-unk"><b aria-hidden="true">\u2026</b> Belum tersedia</span>';
+    if (status === "sesuai") return '<span class="ssm-pill ssm-pill-ok">Sesuai</span>';
+    if (status === "tidak_sesuai") return '<span class="ssm-pill ssm-pill-bad">Tidak sesuai</span>';
+    return '<span class="ssm-pill ssm-pill-unk">Belum tersedia</span>';
   }
   function fmtSourceCell(v) {
     const value = esc(v?.value || "-");
@@ -315,9 +313,9 @@ var __morbis_feature = (() => {
     return `<strong>${value}</strong>${detail ? `<small>${detail}</small>` : ""}`;
   }
   function overallLabel(overall) {
-    if (overall === "sesuai") return { text: "Sesuai", cls: "ok", icon: "\u2713" };
-    if (overall === "belum_sesuai") return { text: "Belum Sesuai", cls: "bad", icon: "!" };
-    return { text: "Belum Lengkap", cls: "warn", icon: "!" };
+    if (overall === "sesuai") return { text: "Sesuai", cls: "ok" };
+    if (overall === "belum_sesuai") return { text: "Belum Sesuai", cls: "bad" };
+    return { text: "Belum Lengkap", cls: "warn" };
   }
   function renderPanel(payload, err) {
     const ctx = getPageContext();
@@ -338,7 +336,6 @@ var __morbis_feature = (() => {
     }).join("") : `<tr><td colspan="5" class="ssm-empty">${err ? esc(err) : "Data monitoring belum tersedia."}</td></tr>`;
     const logHtml = logs.length ? logs.slice(0, 8).map(
       (l) => `<li>
-            <span class="ssm-log-dot ${esc(l.status || "neutral")}" aria-hidden="true"></span>
             <time translate="no">${esc(l.at || "-")}</time>
             <div><strong>${esc(l.title || "-")}</strong><small>${esc(l.detail || "")}</small></div>
             <span class="ssm-pill ${l.status === "ok" ? "ssm-pill-ok" : l.status === "error" ? "ssm-pill-bad" : "ssm-pill-unk"}">${esc(logStatusLabel(l.status))}</span>
@@ -357,14 +354,13 @@ var __morbis_feature = (() => {
         <p class="ssm-sub">Bandingkan RME terbaru, data yang diterima SATUSEHAT, dan E-Klaim setelah revisi sebelum klaim dilanjutkan.</p>
       </div>
       <div class="ssm-head-actions">
-        <button type="button" class="ssm-btn ssm-btn-light" id="ssm-refresh"><span aria-hidden="true">\u21BB</span> Bandingkan Ulang</button>
+        <button type="button" class="ssm-btn ssm-btn-light" id="ssm-refresh">Bandingkan Ulang</button>
         <a class="ssm-btn ssm-btn-light" id="ssm-open-reports" href="${esc(reportsHref)}" target="_blank" rel="noopener">Buka Reports <span class="ssm-sr-only">(tab baru)</span></a>
       </div>
     </div>
 
     <div class="ssm-summary">
       <div class="ssm-overall">
-        <div class="ssm-overall-icon ${ov.cls}" aria-hidden="true">${ov.icon}</div>
         <div>
           <span class="ssm-label">Status keselarasan data</span>
           <div class="ssm-overall-title ${ov.cls}">${ov.text}</div>
@@ -375,9 +371,9 @@ var __morbis_feature = (() => {
         </div>
       </div>
       <div class="ssm-metrics">
-        <div class="ssm-metric blue"><span class="ssm-metric-icon" aria-hidden="true">\u25A3</span><div><span>RME Terbaru</span><strong translate="no">${esc(rmeLabel)}</strong><small>${esc(sources?.rme?.label || "Sumber SIMRS/RME")}</small></div></div>
-        <div class="ssm-metric green"><span class="ssm-metric-icon" aria-hidden="true">\u2601</span><div><span>SATUSEHAT Diterima</span><strong translate="no">${esc(sources?.satusehat?.last_at || "Belum ada")}</strong><small>${esc(sources?.satusehat?.label || "Status kirim SATUSEHAT")}</small></div></div>
-        <div class="ssm-metric purple"><span class="ssm-metric-icon" aria-hidden="true">\u2713</span><div><span>E-Klaim Setelah Revisi</span><strong translate="no">${esc(sources?.eklaim?.last_at || "Belum ada")}</strong><small>${esc(sources?.eklaim?.label || "Revisi BPJS terakhir")}</small></div></div>
+        <div class="ssm-metric blue"><div><span>RME Terbaru</span><strong translate="no">${esc(rmeLabel)}</strong><small>${esc(sources?.rme?.label || "Sumber SIMRS/RME")}</small></div></div>
+        <div class="ssm-metric green"><div><span>SATUSEHAT Diterima</span><strong translate="no">${esc(sources?.satusehat?.last_at || "Belum ada")}</strong><small>${esc(sources?.satusehat?.label || "Status kirim SATUSEHAT")}</small></div></div>
+        <div class="ssm-metric purple"><div><span>E-Klaim Setelah Revisi</span><strong translate="no">${esc(sources?.eklaim?.last_at || "Belum ada")}</strong><small>${esc(sources?.eklaim?.label || "Revisi BPJS terakhir")}</small></div></div>
       </div>
     </div>
 
@@ -389,7 +385,7 @@ var __morbis_feature = (() => {
         </tr></thead>
         <tbody>${rows}</tbody>
       </table>
-      <div class="ssm-note"><span class="ssm-info" aria-hidden="true">i</span> Perbandingan memakai status/ketersediaan data yang tercatat. Status 100% hanya jika semua komponen relevan lolos pemeriksaan kesesuaian (bukan jaminan klaim disetujui BPJS).</div>
+      <div class="ssm-note">Perbandingan memakai status/ketersediaan data yang tercatat. Status 100% hanya jika semua komponen relevan lolos pemeriksaan kesesuaian (bukan jaminan klaim disetujui BPJS).</div>
     </div>
 
     <div class="ssm-bottom">
@@ -398,7 +394,6 @@ var __morbis_feature = (() => {
         <ol class="ssm-log-list">${logHtml}</ol>
       </div>
       <div class="ssm-ready card-like ${ready ? "is-ready" : "not-ready"}">
-        <div class="ssm-ready-icon" aria-hidden="true">${ready ? "\u2713" : "!"}</div>
         <div class="ssm-ready-title">Status sebelum klaim</div>
         <div class="ssm-ready-state">${ready ? "Siap dilanjutkan" : "Belum siap dilanjutkan"}</div>
         <p class="ssm-ready-desc">${esc(actionNote)}</p>
@@ -421,11 +416,7 @@ var __morbis_feature = (() => {
   #${PANEL_ID} .ssm-btn{display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border-radius:7px;border:1px solid #ccd6e5;background:#fff;color:#40506d;font-size:12px;font-weight:700;cursor:pointer;text-decoration:none}
   #${PANEL_ID} .ssm-btn:hover{filter:brightness(.97)}
   #${PANEL_ID} .ssm-summary{display:grid;grid-template-columns:minmax(240px,.9fr) minmax(0,2.1fr);gap:14px;padding:12px 0;border-top:1px solid #e7ebf2;border-bottom:1px solid #e7ebf2;margin-bottom:14px}
-  #${PANEL_ID} .ssm-overall{display:flex;gap:12px;align-items:center;padding-right:14px;border-right:1px solid #e7ebf2}
-  #${PANEL_ID} .ssm-overall-icon{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;color:#fff;font-size:22px;font-weight:800;flex:0 0 42px}
-  #${PANEL_ID} .ssm-overall-icon.warn{background:#e99519;box-shadow:0 0 0 4px #fff4df}
-  #${PANEL_ID} .ssm-overall-icon.bad{background:#d92d36;box-shadow:0 0 0 4px #ffe8e8}
-  #${PANEL_ID} .ssm-overall-icon.ok{background:#079b5a;box-shadow:0 0 0 4px #e7f8ef}
+  #${PANEL_ID} .ssm-overall{padding-right:14px;border-right:1px solid #e7ebf2}
   #${PANEL_ID} .ssm-label{display:block;color:#66738b;font-size:11px;margin-bottom:4px}
   #${PANEL_ID} .ssm-overall-title{font-size:20px;font-weight:800;margin-bottom:4px}
   #${PANEL_ID} .ssm-overall-title.warn{color:#b45309}
@@ -438,7 +429,6 @@ var __morbis_feature = (() => {
   #${PANEL_ID} .ssm-metric.blue{background:#edf4ff;border-color:#cfe0ff}
   #${PANEL_ID} .ssm-metric.green{background:#e7f8ef;border-color:#c5eed8}
   #${PANEL_ID} .ssm-metric.purple{background:#f3efff;border-color:#ded2ff}
-  #${PANEL_ID} .ssm-metric-icon{font-size:20px;line-height:1}
   #${PANEL_ID} .ssm-metric>div>span{display:block;font-size:11px;font-weight:700;color:#34415d;margin-bottom:4px}
   #${PANEL_ID} .ssm-metric strong{display:block;font-size:12px;color:#17264a}
   #${PANEL_ID} .ssm-metric small{display:block;font-size:10px;color:#55667f;margin-top:3px}
@@ -455,24 +445,19 @@ var __morbis_feature = (() => {
   #${PANEL_ID} .ssm-pill-ok{color:#087846;background:#def7e9}
   #${PANEL_ID} .ssm-pill-bad{color:#b4232b;background:#ffe1e2}
   #${PANEL_ID} .ssm-pill-unk{color:#52617a;background:#edf1f6}
-  #${PANEL_ID} .ssm-note{display:flex;gap:8px;align-items:center;padding:10px 12px;background:#fbfcfe;border-top:1px solid #e7ebf2;color:#66738b;font-size:10px}
-  #${PANEL_ID} .ssm-info{width:16px;height:16px;border-radius:50%;background:#5483c9;color:#fff;display:grid;place-items:center;font-weight:800;font-size:10px;flex:0 0 16px}
+  #${PANEL_ID} .ssm-note{padding:10px 12px;background:#fbfcfe;border-top:1px solid #e7ebf2;color:#66738b;font-size:10px;line-height:1.5}
   #${PANEL_ID} .ssm-bottom{display:grid;grid-template-columns:minmax(0,2fr) minmax(260px,.9fr);gap:14px;margin-top:14px}
   #${PANEL_ID} .card-like{border:1px solid #e7ebf2;border-radius:8px;background:#fff}
   #${PANEL_ID} .ssm-card-head{display:flex;justify-content:space-between;gap:10px;padding:10px 12px;border-bottom:1px solid #e7ebf2;font-weight:700;color:#18284c}
   #${PANEL_ID} .ssm-card-head small{color:#66738b;font-weight:500}
   #${PANEL_ID} .ssm-log-list{list-style:none;margin:0;padding:0}
-  #${PANEL_ID} .ssm-log-list li{display:grid;grid-template-columns:14px 150px minmax(0,1fr) auto;gap:10px;align-items:start;padding:10px 12px;border-bottom:1px solid #eef2f6;font-size:11px}
+  #${PANEL_ID} .ssm-log-list li{display:grid;grid-template-columns:150px minmax(0,1fr) auto;gap:10px;align-items:start;padding:10px 12px;border-bottom:1px solid #eef2f6;font-size:11px}
   #${PANEL_ID} .ssm-log-list li:last-child{border-bottom:0}
-  #${PANEL_ID} .ssm-log-dot{width:9px;height:9px;border-radius:50%;background:#94a3b8;margin-top:4px}
-  #${PANEL_ID} .ssm-log-dot.ok{background:#079b5a} #${PANEL_ID} .ssm-log-dot.error{background:#d92d36} #${PANEL_ID} .ssm-log-dot.revisi{background:#2468d8}
   #${PANEL_ID} .ssm-log-list time{color:#66738b;white-space:nowrap}
   #${PANEL_ID} .ssm-log-list strong{display:block;color:#25334f}
   #${PANEL_ID} .ssm-log-list small{display:block;color:#5b6880;margin-top:2px}
   #${PANEL_ID} .ssm-log-empty{padding:14px 12px;color:#66738b}
   #${PANEL_ID} .ssm-ready{padding:18px 16px;text-align:center}
-  #${PANEL_ID} .ssm-ready-icon{width:38px;height:38px;border-radius:50%;margin:0 auto 10px;display:grid;place-items:center;background:#e99519;color:#fff;font-size:20px;font-weight:800}
-  #${PANEL_ID} .ssm-ready.is-ready .ssm-ready-icon{background:#079b5a}
   #${PANEL_ID} .ssm-ready-title{font-size:14px;font-weight:800;color:#18284c}
   #${PANEL_ID} .ssm-ready-state{font-size:18px;font-weight:800;margin:6px 0;color:#c22c2c}
   #${PANEL_ID} .ssm-ready.is-ready .ssm-ready-state{color:#087846}
@@ -488,7 +473,7 @@ var __morbis_feature = (() => {
   #${PANEL_ID} .ssm-table td small,#${PANEL_ID} .ssm-table td strong,#${PANEL_ID} .ssm-metric strong,#${PANEL_ID} .ssm-log-list small{overflow-wrap:anywhere}
   #${PANEL_ID} .ssm-overall-meta,#${PANEL_ID} .ssm-metric strong,#${PANEL_ID} .ssm-progress-label,#${PANEL_ID} .ssm-log-list time{font-variant-numeric:tabular-nums}
   @media (max-width: 1100px){#${PANEL_ID} .ssm-summary,#${PANEL_ID} .ssm-bottom{grid-template-columns:1fr}#${PANEL_ID} .ssm-overall{border-right:0;border-bottom:1px solid #e7ebf2;padding:0 0 12px}}
-  @media (max-width: 800px){#${PANEL_ID} .ssm-metrics{grid-template-columns:1fr}#${PANEL_ID} .ssm-log-list li{grid-template-columns:14px 1fr;grid-auto-rows:auto}#${PANEL_ID} .ssm-log-list time{grid-column:2}#${PANEL_ID} .ssm-log-list li>div{grid-column:2}}
+  @media (max-width: 800px){#${PANEL_ID} .ssm-metrics{grid-template-columns:1fr}#${PANEL_ID} .ssm-log-list li{grid-template-columns:1fr;gap:4px}#${PANEL_ID} .ssm-log-list time,#${PANEL_ID} .ssm-log-list li>div,#${PANEL_ID} .ssm-log-list .ssm-pill{grid-column:1}#${PANEL_ID} .ssm-log-list .ssm-pill{justify-self:start;margin-top:2px}}
   `
     );
   }

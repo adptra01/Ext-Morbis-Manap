@@ -20,6 +20,14 @@
 - **openDetail** — jangan bajak klik UI ekstensi — cegah reload panel monitoring (`239073e`)
 - wireActions preventDefault + mount guard + link target _blank — avoid reload on refresh/reports click (`b084367`)
 
+### ♻️ refactor
+
+- **openDetail** — persempit guard morbis ke #morbis-manap-root (`8149a5a`)
+
+### 🎨 style
+
+- **m-klaim** — hapus ikon/emoji di panel monitoring per kunjungan (`f9e98eb`)
+
 ## 2026-12-29
 
 ### ✨ feat
@@ -2767,4 +2775,4 @@
 
 - first commit (`a943d05`)
 
-<!-- changelog-upto: 239073edc1dcf92c617ff720c7ee260b33356f36 -->
+<!-- changelog-upto: f9e98eb61787d08c6649ad55e6ebccc573521667 -->
