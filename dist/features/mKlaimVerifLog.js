@@ -36,6 +36,7 @@ var __morbis_feature = (() => {
   var BASE_OVERRIDE_KEY = "ext-farmasi-app-base";
   var CASEMIX_ALLOWED_HOSTS = [
     "dev.rsudkotajambi.id",
+    ".ddev.site",
     "103.147.236.138",
     "192.168.8.4",
     "localhost",

@@ -1,5 +1,31 @@
 "use strict";
 var __morbis_feature = (() => {
+  var __defProp = Object.defineProperty;
+  var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
+  var __getOwnPropNames = Object.getOwnPropertyNames;
+  var __hasOwnProp = Object.prototype.hasOwnProperty;
+  var __export = (target, all) => {
+    for (var name in all)
+      __defProp(target, name, { get: all[name], enumerable: true });
+  };
+  var __copyProps = (to, from, except, desc) => {
+    if (from && typeof from === "object" || typeof from === "function") {
+      for (let key of __getOwnPropNames(from))
+        if (!__hasOwnProp.call(to, key) && key !== except)
+          __defProp(to, key, { get: () => from[key], enumerable: !(desc = __getOwnPropDesc(from, key)) || desc.enumerable });
+    }
+    return to;
+  };
+  var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
+
+  // src/features/openDetail.ts
+  var openDetail_exports = {};
+  __export(openDetail_exports, {
+    EXTENSION_UI_SELECTOR: () => EXTENSION_UI_SELECTOR,
+    handleDetailClick: () => handleDetailClick,
+    isExtensionUiElement: () => isExtensionUiElement
+  });
+
   // src/features/shared/types.ts
   function getMorbisGlobals() {
     return window;
@@ -137,6 +163,17 @@ var __morbis_feature = (() => {
   function isModifiedEvent(element) {
     return element.dataset.detailModified === "true";
   }
+  var EXTENSION_UI_SELECTOR = [
+    "[data-ext-ui]",
+    '[id^="ext-"]',
+    '[id^="morbis-"]',
+    ".ssm-wrap"
+  ].join(",");
+  function isExtensionUiElement(node) {
+    const el = node;
+    if (!el || typeof el.closest !== "function") return false;
+    return el.closest(EXTENSION_UI_SELECTOR) !== null;
+  }
   function getFeatureConfig() {
     return g.currentConfig?.features?.openDetailInNewTab;
   }
@@ -180,6 +217,7 @@ var __morbis_feature = (() => {
       if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || e.button !== 0) return;
     }
     if (!isFeatureActive()) return;
+    if (isExtensionUiElement(e.target)) return;
     const trigger = findDetailTrigger(e.target);
     if (!trigger) return;
     const id = extractIdFromElement(trigger);
@@ -197,6 +235,7 @@ var __morbis_feature = (() => {
     openDetailUrl(id);
   }
   function overrideDetailButton(btn) {
+    if (isExtensionUiElement(btn)) return;
     if (isModifiedEvent(btn)) return;
     const id = extractIdFromElement(btn);
     if (!id) {
@@ -368,4 +407,5 @@ var __morbis_feature = (() => {
   } else {
     console.warn("[OpenDetail] featureModules not defined, module registration skipped");
   }
+  return __toCommonJS(openDetail_exports);
 })();

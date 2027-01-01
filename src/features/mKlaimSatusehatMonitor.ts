@@ -142,7 +142,7 @@ function renderPanel(payload: SatusehatMonitorPayload | null, err?: string): str
   const reportsHref = resolveCasemixBase().replace(/\/+$/, '') + '/admin/satusehat-readiness';
 
   return `
-  <div class="ssm-wrap card" id="${PANEL_ID}" data-id-visit="${esc(ctx.idVisit)}">
+  <div class="ssm-wrap card" id="${PANEL_ID}" data-ext-ui="satusehat-monitor" data-id-visit="${esc(ctx.idVisit)}">
     <div class="ssm-head">
       <div>
         <p class="ssm-eyebrow">MONITORING PER KUNJUNGAN</p>
@@ -405,6 +405,9 @@ function mount(): void {
 
   const container = document.createElement('div');
   container.id = PANEL_ID + '-container';
+  // Penanda kontrak agar fitur lain (openDetail dll) tidak menganggap panel
+  // ini kontrol native MORBIS dan mencegat kliknya.
+  container.setAttribute('data-ext-ui', 'satusehat-monitor-root');
   // Live region PERSISTEN di luar konten yang di-render ulang, agar
   // pengumuman loading/selesai terbaca screen reader dan tidak ikut terhapus.
   const live = document.createElement('p');

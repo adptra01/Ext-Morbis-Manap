@@ -73,6 +73,7 @@ var __morbis_feature = (() => {
   var CENTRAL_TIMEOUT_MS = 25e3;
   var CASEMIX_ALLOWED_HOSTS = [
     "dev.rsudkotajambi.id",
+    ".ddev.site",
     "103.147.236.138",
     "192.168.8.4",
     "localhost",
@@ -348,7 +349,7 @@ var __morbis_feature = (() => {
     const actionNote = !payload ? "Tidak dapat memuat data monitoring. Periksa koneksi ke Reports API." : ready ? "Semua komponen relevan sudah sesuai. Data siap dilanjutkan ke proses klaim (bukan jaminan klaim disetujui)." : !summary ? "Ringkasan monitoring belum tersedia. Klik Bandingkan Ulang untuk memuat ulang." : `Masih ada ${Number(summary.mismatch) || 0} komponen tidak sesuai dan ${Number(summary.unknown) || 0} komponen belum tersedia. Sinkronkan sebelum klaim dilanjutkan.`;
     const reportsHref = resolveCasemixBase().replace(/\/+$/, "") + "/admin/satusehat-readiness";
     return `
-  <div class="ssm-wrap card" id="${PANEL_ID}" data-id-visit="${esc(ctx.idVisit)}">
+  <div class="ssm-wrap card" id="${PANEL_ID}" data-ext-ui="satusehat-monitor" data-id-visit="${esc(ctx.idVisit)}">
     <div class="ssm-head">
       <div>
         <p class="ssm-eyebrow">MONITORING PER KUNJUNGAN</p>
@@ -541,15 +542,23 @@ var __morbis_feature = (() => {
   }
   function wireActions(content, root) {
     const refresh = content.querySelector("#ssm-refresh");
-    refresh?.addEventListener("click", () => {
+    refresh?.addEventListener("click", (e) => {
+      e.preventDefault();
       void loadAndRender(root, { restoreFocus: true });
     });
     const open = content.querySelector("#ssm-open-reports");
     if (open) {
+      open.target = "_blank";
+      open.rel = "noopener";
       void ensureCasemixBase().then((base) => {
         const b = base.replace(/\/+$/, "");
-        open.href = b + "/admin/satusehat-readiness";
+        if (open.href !== b + "/admin/satusehat-readiness") {
+          open.href = b + "/admin/satusehat-readiness";
+        }
       }).catch(() => {
+        if (open.href.startsWith("#")) {
+          open.href = "";
+        }
       });
     }
   }
@@ -580,6 +589,7 @@ var __morbis_feature = (() => {
     if (!anchor) return;
     const container = document.createElement("div");
     container.id = PANEL_ID + "-container";
+    container.setAttribute("data-ext-ui", "satusehat-monitor-root");
     const live = document.createElement("p");
     live.className = "ssm-sr-only";
     live.id = PANEL_ID + "-live";

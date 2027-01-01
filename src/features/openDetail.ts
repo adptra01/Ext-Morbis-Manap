@@ -199,6 +199,32 @@ function isModifiedEvent(element: HTMLElement): boolean {
   return element.dataset.detailModified === 'true';
 }
 
+/**
+ * Penanda UI milik EKSTENSI (panel, modal, root React). openDetail hanya boleh
+ * mencegat kontrol detail ASLI MORBIS.
+ *
+ * KASUS BUG: panel monitoring SATUSEHAT (#ext-satusehat-monitor) membawa
+ * atribut `data-id-visit` untuk keperluannya sendiri. Selektor `[data-id-visit]`
+ * di buttonSelectors membuat openDetail mengira panel itu tombol detail native:
+ * panel di-override (ditempel data-detail-modified + listener capture) dan
+ * SETIAP klik di dalamnya dinavigasikan ke URL detail (mode default same-tab →
+ * window.location.href), sehingga halaman reload penuh. Guard ini memutus
+ * rantai itu baik di jalur klik global maupun jalur override per-elemen.
+ */
+export const EXTENSION_UI_SELECTOR = [
+  '[data-ext-ui]',
+  '[id^="ext-"]',
+  '[id^="morbis-"]',
+  '.ssm-wrap',
+].join(',');
+
+/** True bila node adalah / berada di dalam UI yang diinjeksikan ekstensi. */
+export function isExtensionUiElement(node: EventTarget | Element | null | undefined): boolean {
+  const el = node as Element | null;
+  if (!el || typeof el.closest !== 'function') return false;
+  return el.closest(EXTENSION_UI_SELECTOR) !== null;
+}
+
 function getFeatureConfig(): { enabled?: boolean; mode?: string } | undefined {
   return g.currentConfig?.features?.openDetailInNewTab;
 }
@@ -245,7 +271,7 @@ function findDetailTrigger(target: EventTarget | null): HTMLElement | null {
   return null;
 }
 
-function handleDetailClick(e: Event): void {
+export function handleDetailClick(e: Event): void {
   const eventId = _getEventId(e);
   if (_handledEvents.has(eventId)) return;
 
@@ -254,6 +280,10 @@ function handleDetailClick(e: Event): void {
     if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || e.button !== 0) return;
   }
   if (!isFeatureActive()) return;
+
+  // Jangan pernah cegat klik yang terjadi di dalam UI ekstensi sendiri
+  // (panel monitoring, modal, toolbar) — klik di sana ditangani fitur terkait.
+  if (isExtensionUiElement(e.target as Element | null)) return;
 
   const trigger = findDetailTrigger(e.target);
   if (!trigger) return;
@@ -276,6 +306,10 @@ function handleDetailClick(e: Event): void {
 }
 
 function overrideDetailButton(btn: HTMLElement): void {
+  // Jangan override elemen milik ekstensi. Atribut seperti data-id-visit di
+  // panel ekstensi bisa memicu false-positive dan listener navigasi yang
+  // me-reload halaman saat panel diklik.
+  if (isExtensionUiElement(btn)) return;
   if (isModifiedEvent(btn)) return;
 
   const id = extractIdFromElement(btn);

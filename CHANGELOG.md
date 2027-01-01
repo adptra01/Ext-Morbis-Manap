@@ -15,6 +15,11 @@
 - **m-klaim** — panel monitoring SATUSEHAT — a11y & hardening, default OFF (`8c027a5`)
 - **m-klaim** — monitoring keselarasan RME–SATUSEHAT–E-Klaim + fix farmasi print & updater VBS (`47f8e87`)
 
+### 🐛 fix
+
+- **openDetail** — jangan bajak klik UI ekstensi — cegah reload panel monitoring (`e8b7f75`)
+- wireActions preventDefault + mount guard + link target _blank — avoid reload on refresh/reports click (`b084367`)
+
 ## 2026-12-29
 
 ### ✨ feat
@@ -2762,4 +2767,4 @@
 
 - first commit (`a943d05`)
 
-<!-- changelog-upto: 40b8062d83bb5d01cf03b40c85050f0d162e53e5 -->
+<!-- changelog-upto: e8b7f75847063961b8d0541e6849ab829d2d2def -->
