@@ -33,6 +33,7 @@ export const CENTRAL_TIMEOUT_MS = 25000;
 // diabaikan saat PC RS memakainya.
 const CASEMIX_ALLOWED_HOSTS = [
   'dev.rsudkotajambi.id',
+  '.ddev.site',
   '103.147.236.138',
   '192.168.8.4',
   'localhost',
