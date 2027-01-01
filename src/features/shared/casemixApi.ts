@@ -279,6 +279,23 @@ export async function requestCentral(
   const looksBroken = !res || res.status === 404;
   if (!looksBroken) return res; // server menjawab jujur (500/dll) — jangan tutupi
   const ov = readOverrideBase();
+  // Tanpa override eksplisit: coba kandidat fallback RS lain yang dikenal
+  // (sinkron dengan fallback farmasiQueueSync) sebelum menyerah.
+  if (!ov && !pinnedFallbackBase) {
+    for (const alt of ['http://103.147.236.138/rs', CASEMIX_BASE_FALLBACK]) {
+      if (alt === first) continue;
+      if (casemixTransportBlockReason(alt)) continue;
+      if (!(await isCasemixBaseAlive(alt, fetcher))) continue;
+      try {
+        const { signal: _droppedAlt, ...retryInitAlt } = init;
+        void _droppedAlt;
+        return await fetchTimeout(alt + path, retryInitAlt, fetcher);
+      } catch {
+        /* coba kandidat berikutnya */
+      }
+    }
+    return res ?? null;
+  }
   if (!ov || pinnedFallbackBase) return res ?? null;
   if (casemixTransportBlockReason(CASEMIX_BASE_FALLBACK)) return res ?? null;
   if (!(await isCasemixBaseAlive(CASEMIX_BASE_FALLBACK, fetcher))) return res ?? null;

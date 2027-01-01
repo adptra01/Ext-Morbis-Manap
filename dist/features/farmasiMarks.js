@@ -256,6 +256,20 @@ var __morbis_feature = (() => {
     const looksBroken = !res || res.status === 404;
     if (!looksBroken) return res;
     const ov = readOverrideBase();
+    if (!ov && !pinnedFallbackBase) {
+      for (const alt of ["http://103.147.236.138/rs", CASEMIX_BASE_FALLBACK]) {
+        if (alt === first) continue;
+        if (casemixTransportBlockReason(alt)) continue;
+        if (!await isCasemixBaseAlive(alt, fetcher)) continue;
+        try {
+          const { signal: _droppedAlt, ...retryInitAlt } = init;
+          void _droppedAlt;
+          return await fetchTimeout(alt + path, retryInitAlt, fetcher);
+        } catch {
+        }
+      }
+      return res ?? null;
+    }
     if (!ov || pinnedFallbackBase) return res ?? null;
     if (casemixTransportBlockReason(CASEMIX_BASE_FALLBACK)) return res ?? null;
     if (!await isCasemixBaseAlive(CASEMIX_BASE_FALLBACK, fetcher)) return res ?? null;
@@ -2520,7 +2534,9 @@ var __morbis_feature = (() => {
     };
     const initialHost = hostNow();
     if (!initialHost || !isPrintRoot(initialHost)) return false;
-    const idResepInput = hostNow()?.querySelector('#id_resep, input[name="id_resep"]');
+    const idResepInput = hostNow()?.querySelector(
+      '#id_resep, input[name="id_resep"]'
+    );
     const markIds = normalizeResepPrintIds([resepId, idResepInput?.value?.trim() ?? ""]);
     const markLabelPromise = startResepPrintMarkLabel(markIds);
     const detail = await fetchCopyDetailData(resepId);
@@ -2799,7 +2815,9 @@ var __morbis_feature = (() => {
         return null;
       }
     };
-    const idResepInput = document.querySelector('#id_resep, input[name="id_resep"]');
+    const idResepInput = document.querySelector(
+      '#id_resep, input[name="id_resep"]'
+    );
     const markIds = normalizeResepPrintIds([resepId, idResepInput?.value?.trim() ?? ""]);
     const installLocal = () => {
       if (!started || gen !== runGen) return;
