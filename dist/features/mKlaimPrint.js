@@ -148,6 +148,212 @@ var __morbis_feature = (() => {
     });
   }
 
+  // src/features/shared/casemixApi.ts
+  var CASEMIX_BASE_FALLBACK = "http://dev.rsudkotajambi.id/rs";
+  var BASE_OVERRIDE_KEY = "ext-farmasi-app-base";
+  var CENTRAL_TIMEOUT_MS = 25e3;
+  var CASEMIX_ALLOWED_HOSTS = [
+    "dev.rsudkotajambi.id",
+    ".ddev.site",
+    "103.147.236.138",
+    "192.168.8.4",
+    "localhost",
+    "127.0.0.1"
+  ];
+  var CASEMIX_ALLOWED_SUFFIX = ".rsudkotajambi.id";
+  var CASEMIX_HTTPS_REQUIRED = true;
+  var CASEMIX_HTTP_ALLOWED_HOSTS = [
+    "dev.rsudkotajambi.id",
+    "103.147.236.138",
+    "192.168.8.4",
+    "localhost",
+    "127.0.0.1"
+  ];
+  var CASEMIX_HTTPS_LOCK_REASON = "Fitur nonaktif: server Reports menggunakan HTTP (belum mendukung HTTPS)";
+  function casemixTransportBlockReason(baseUrl) {
+    if (!CASEMIX_HTTPS_REQUIRED) return null;
+    try {
+      const u = new URL(baseUrl ?? resolveCasemixBase());
+      if (u.protocol === "https:") return null;
+      const h = u.hostname.toLowerCase();
+      if (CASEMIX_HTTP_ALLOWED_HOSTS.includes(h)) return null;
+      return CASEMIX_HTTPS_LOCK_REASON;
+    } catch {
+      return CASEMIX_HTTPS_LOCK_REASON;
+    }
+  }
+  function isAllowedCasemixBase(url) {
+    try {
+      const u = new URL(url);
+      if (u.protocol !== "http:" && u.protocol !== "https:") return false;
+      const h = u.hostname.toLowerCase();
+      if (CASEMIX_ALLOWED_HOSTS.includes(h)) return true;
+      return h.endsWith(CASEMIX_ALLOWED_SUFFIX);
+    } catch {
+      return false;
+    }
+  }
+  function resolveCasemixBase() {
+    try {
+      const ov = localStorage.getItem(BASE_OVERRIDE_KEY);
+      if (ov && isAllowedCasemixBase(ov)) {
+        const clean2 = ov.replace(/\/+$/, "");
+        mirrorBaseOverride(clean2);
+        return clean2;
+      }
+    } catch {
+    }
+    return CASEMIX_BASE_FALLBACK;
+  }
+  function mirrorBaseOverride(value) {
+    try {
+      const local = globalThis.chrome?.storage?.local;
+      if (local) void local.set({ [BASE_OVERRIDE_KEY]: value });
+    } catch {
+    }
+  }
+  async function resolveCasemixBaseForBackground() {
+    try {
+      const local = globalThis.chrome?.storage?.local;
+      if (local) {
+        const raw = await local.get(BASE_OVERRIDE_KEY);
+        const ov = raw?.[BASE_OVERRIDE_KEY];
+        if (typeof ov === "string" && isAllowedCasemixBase(ov)) return ov.replace(/\/+$/, "");
+      }
+    } catch {
+    }
+    return CASEMIX_BASE_FALLBACK;
+  }
+  function readOverrideBase() {
+    try {
+      const ov = localStorage.getItem(BASE_OVERRIDE_KEY);
+      if (ov && isAllowedCasemixBase(ov)) {
+        const b = ov.replace(/\/+$/, "");
+        return b === CASEMIX_BASE_FALLBACK ? null : b;
+      }
+    } catch {
+    }
+    return null;
+  }
+  function effectiveCasemixBase() {
+    if (pinnedFallbackBase) return CASEMIX_BASE_FALLBACK;
+    return resolveCasemixBase();
+  }
+  var pinnedFallbackBase = false;
+  async function isCasemixBaseAlive(base, fetcher = fetch, timeoutMs = 8e3) {
+    if (casemixTransportBlockReason(base)) return false;
+    try {
+      const ctrl = new AbortController();
+      const t = globalThis.setTimeout(() => ctrl.abort(), timeoutMs);
+      try {
+        const res = await fetcher(base + "/api/casemix/pre-op/list?ids=", {
+          cache: "no-store",
+          credentials: "omit",
+          headers: { Accept: "application/json" },
+          signal: ctrl.signal
+        });
+        if (!res.ok) return false;
+        const j = await res.json();
+        return j?.ok === true;
+      } finally {
+        globalThis.clearTimeout(t);
+      }
+    } catch {
+      return false;
+    }
+  }
+  async function requestCentral(path, init, fetcher = fetch) {
+    const hasPageStorage = (() => {
+      try {
+        return typeof localStorage !== "undefined";
+      } catch {
+        return false;
+      }
+    })();
+    const first = hasPageStorage ? effectiveCasemixBase() : pinnedFallbackBase ? CASEMIX_BASE_FALLBACK : await resolveCasemixBaseForBackground();
+    const locked = casemixTransportBlockReason(first);
+    if (locked) {
+      console.warn("[casemixApi]", locked, "\u2014 request dilewati:", path);
+      return null;
+    }
+    let res;
+    try {
+      res = await fetchTimeout(first + path, init, fetcher);
+    } catch {
+      res = null;
+    }
+    if (res && res.ok) return res;
+    const looksBroken = !res || res.status === 404;
+    if (!looksBroken) return res;
+    const ov = readOverrideBase();
+    if (!ov && !pinnedFallbackBase) {
+      for (const alt of ["http://103.147.236.138/rs", CASEMIX_BASE_FALLBACK]) {
+        if (alt === first) continue;
+        if (casemixTransportBlockReason(alt)) continue;
+        if (!await isCasemixBaseAlive(alt, fetcher)) continue;
+        try {
+          const { signal: _droppedAlt, ...retryInitAlt } = init;
+          void _droppedAlt;
+          return await fetchTimeout(alt + path, retryInitAlt, fetcher);
+        } catch {
+        }
+      }
+      return res ?? null;
+    }
+    if (!ov || pinnedFallbackBase) return res ?? null;
+    if (casemixTransportBlockReason(CASEMIX_BASE_FALLBACK)) return res ?? null;
+    if (!await isCasemixBaseAlive(CASEMIX_BASE_FALLBACK, fetcher)) return res ?? null;
+    pinnedFallbackBase = true;
+    console.warn("[casemixApi] base override tak terjangkau, pakai fallback sesi ini:", ov);
+    try {
+      const { signal: _dropped, ...retryInit } = init;
+      void _dropped;
+      return await fetchTimeout(CASEMIX_BASE_FALLBACK + path, retryInit, fetcher);
+    } catch {
+      return null;
+    }
+  }
+  async function fetchTimeout(url, init, fetcher = fetch) {
+    const ctrl = new AbortController();
+    const t = globalThis.setTimeout(() => ctrl.abort(), CENTRAL_TIMEOUT_MS);
+    try {
+      return await fetcher(url, { ...init, signal: ctrl.signal });
+    } finally {
+      globalThis.clearTimeout(t);
+    }
+  }
+  async function postJsonCentral(path, payload, fetcher = fetch) {
+    if (casemixTransportBlockReason()) return { status: null, json: null };
+    try {
+      const res = await requestCentral(
+        path,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Accept: "application/json" },
+          body: JSON.stringify(payload),
+          keepalive: true,
+          credentials: "omit"
+        },
+        fetcher
+      );
+      if (!res) return { status: null, json: null };
+      const json = await res.json().catch(() => null);
+      return { status: res.status, json };
+    } catch {
+      return { status: null, json: null };
+    }
+  }
+  async function createKlaimDossierSnapshot(args, fetcher = fetch) {
+    const id = String(args.id_visit || "").trim();
+    if (!id) return null;
+    const { json } = await postJsonCentral("/api/casemix/klaim-dossier/snapshot", {
+      id_visit: id,
+      ...args.request_id ? { request_id: args.request_id } : {},
+      ...args.created_by ? { created_by: args.created_by } : {}
+    }, fetcher);
+    return json;
+  }
+
   // src/features/mKlaimPrint.ts
   var g = getMorbisGlobals();
   var REMOVE = [
@@ -4360,6 +4566,45 @@ ${kop(m.code)}
       return false;
     }
   }
+  function getIdVisitForDossier() {
+    return new URLSearchParams(window.location.search).get("id_visit") || "";
+  }
+  async function handleMklaimSnapshot() {
+    const idVisit = getIdVisitForDossier();
+    const btn = document.getElementById("ext-mklaim-snapshot-btn");
+    if (!idVisit) {
+      window.alert("ID visit tidak ditemukan di URL.");
+      return;
+    }
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = "Menyimpan snapshot\u2026";
+      btn.style.opacity = "0.7";
+    }
+    try {
+      const requestId = `mklaim-${idVisit}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      const createdBy = document.querySelector('[name="user"], #user, .user-name')?.textContent?.trim() || "";
+      const res = await createKlaimDossierSnapshot({ id_visit: idVisit, request_id: requestId, created_by: createdBy || void 0 });
+      if (!res) {
+        window.alert("Gagal menghubungi server snapshot dossier. Cek koneksi/base URL Reports.");
+        return;
+      }
+      if (!res.ok) {
+        const reason = res.code === "NOT_VERIFIED" ? "Klaim belum terverifikasi di Oracle (FLAG_VERIF_CASEMIX belum Y). Snapshot tidak disimpan." : res.message || res.code || "unknown";
+        window.alert("Snapshot gagal: " + reason);
+        return;
+      }
+      const meta = res.snapshot;
+      const ver = meta?.version ? `v${meta.version}` : "";
+      window.alert(`Snapshot dossier tersimpan ${ver}${res.deduped ? " (sudah ada/dedup)" : ""}.`);
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = "Snapshot Dossier API";
+        btn.style.opacity = "1";
+      }
+    }
+  }
   async function handleMklaimPrint() {
     const btn = document.getElementById("ext-mklaim-print-btn");
     const original = btn?.textContent || "Cetak Rapi M-KLAIM";
@@ -4425,7 +4670,7 @@ ${kop(m.code)}
     ).find((d) => d.querySelector("button"));
     return bar || document.getElementById("SCETAK") || document.body;
   }
-  var BUILD_TAG = "v2";
+  var BUILD_TAG = "v3";
   function renderMklaimPrintButton() {
     if (!window.location.pathname.includes("/v2/m-klaim/detail-v2-refaktor")) return;
     const old = document.getElementById("ext-mklaim-print-btn");
@@ -4449,6 +4694,27 @@ ${kop(m.code)}
         btn.textContent = "Cetak Rapi M-KLAIM";
       });
     });
+    const oldSnap = document.getElementById("ext-mklaim-snapshot-btn");
+    oldSnap?.remove();
+    const snap = document.createElement("button");
+    snap.id = "ext-mklaim-snapshot-btn";
+    snap.dataset.extBuild = BUILD_TAG;
+    snap.type = "button";
+    snap.className = "btn btn-default btn-sm";
+    snap.style.cssText = "margin-left:8px;background:#334155;border-color:#334155;color:#fff;font-weight:600;border-radius:4px;padding:5px 12px;cursor:pointer;white-space:nowrap;";
+    snap.textContent = "Snapshot Dossier API";
+    snap.title = "Simpan snapshot JSON dossier klaim ke Reports (append-only, butuh status terverifikasi)";
+    snap.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      void handleMklaimSnapshot().catch((err) => {
+        console.error("[mKlaimPrint] snapshot gagal:", err);
+        window.alert("Gagal menyimpan snapshot dossier.");
+        snap.disabled = false;
+        snap.textContent = "Snapshot Dossier API";
+      });
+    });
+    host.appendChild(snap);
     host.appendChild(btn);
   }
   window.extMklaimPrintNow = handleMklaimPrint;
@@ -4464,12 +4730,18 @@ ${kop(m.code)}
         else window.addEventListener("load", () => window.setTimeout(check, 500));
         const keepLast = () => {
           const btn = document.getElementById("ext-mklaim-print-btn");
-          if (btn?.dataset.extBuild !== BUILD_TAG) {
+          const snap = document.getElementById("ext-mklaim-snapshot-btn");
+          if (btn?.dataset.extBuild !== BUILD_TAG || snap?.dataset.extBuild !== BUILD_TAG) {
             renderMklaimPrintButton();
             return;
           }
-          if (btn.parentElement && btn.parentElement.lastElementChild !== btn) {
-            btn.parentElement.appendChild(btn);
+          if (btn.parentElement) {
+            if (snap && snap.parentElement === btn.parentElement && btn.previousElementSibling !== snap) {
+              btn.parentElement.insertBefore(snap, btn);
+            }
+            if (btn.parentElement.lastElementChild !== btn) {
+              btn.parentElement.appendChild(btn);
+            }
           }
         };
         const obs = new MutationObserver(() => keepLast());

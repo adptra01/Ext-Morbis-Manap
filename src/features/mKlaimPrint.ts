@@ -1,6 +1,7 @@
 import { getMorbisGlobals } from './shared/types.js';
 import { HOSPITAL_NAME } from './shared/config.js';
 import { installDossierHandlers, installImageTools } from './shared/printDossier.js';
+import { createKlaimDossierSnapshot } from './shared/casemixApi.js';
 
 const g = getMorbisGlobals();
 
@@ -5421,6 +5422,57 @@ function openDirectTab(html: string): boolean {
   }
 }
 
+function getIdVisitForDossier(): string {
+  return new URLSearchParams(window.location.search).get('id_visit') || '';
+}
+
+async function handleMklaimSnapshot(): Promise<void> {
+  const idVisit = getIdVisitForDossier();
+  const btn = document.getElementById('ext-mklaim-snapshot-btn') as HTMLButtonElement | null;
+  if (!idVisit) {
+    window.alert('ID visit tidak ditemukan di URL.');
+    return;
+  }
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = 'Menyimpan snapshot…';
+    btn.style.opacity = '0.7';
+  }
+  try {
+    const requestId = `mklaim-${idVisit}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const createdBy =
+      (
+        document.querySelector('[name="user"], #user, .user-name') as HTMLElement | null
+      )?.textContent?.trim() || '';
+    const res = await createKlaimDossierSnapshot({
+      id_visit: idVisit,
+      request_id: requestId,
+      created_by: createdBy || undefined,
+    });
+    if (!res) {
+      window.alert('Gagal menghubungi server snapshot dossier. Cek koneksi/base URL Reports.');
+      return;
+    }
+    if (!res.ok) {
+      const reason =
+        res.code === 'NOT_VERIFIED'
+          ? 'Klaim belum terverifikasi di Oracle (FLAG_VERIF_CASEMIX belum Y). Snapshot tidak disimpan.'
+          : res.message || res.code || 'unknown';
+      window.alert('Snapshot gagal: ' + reason);
+      return;
+    }
+    const meta = res.snapshot;
+    const ver = meta?.version ? `v${meta.version}` : '';
+    window.alert(`Snapshot dossier tersimpan ${ver}${res.deduped ? ' (sudah ada/dedup)' : ''}.`);
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = 'Snapshot Dossier API';
+      btn.style.opacity = '1';
+    }
+  }
+}
+
 async function handleMklaimPrint(): Promise<void> {
   const btn = document.getElementById('ext-mklaim-print-btn') as HTMLButtonElement | null;
   const original = btn?.textContent || 'Cetak Rapi M-KLAIM';
@@ -5499,7 +5551,7 @@ function anchorForButton(): HTMLElement | null {
 
 /** Penanda versi tombol — content script lama yang masih menempel di DOM
  *  diganti otomatis tanpa perlu hard-refresh. */
-const BUILD_TAG = 'v2';
+const BUILD_TAG = 'v3';
 
 function renderMklaimPrintButton(): void {
   if (!window.location.pathname.includes('/v2/m-klaim/detail-v2-refaktor')) return;
@@ -5526,8 +5578,34 @@ function renderMklaimPrintButton(): void {
       btn.textContent = 'Cetak Rapi M-KLAIM';
     });
   });
+
+  const oldSnap = document.getElementById('ext-mklaim-snapshot-btn') as HTMLButtonElement | null;
+  oldSnap?.remove();
+  const snap = document.createElement('button');
+  snap.id = 'ext-mklaim-snapshot-btn';
+  snap.dataset.extBuild = BUILD_TAG;
+  snap.type = 'button';
+  snap.className = 'btn btn-default btn-sm';
+  snap.style.cssText =
+    'margin-left:8px;background:#334155;border-color:#334155;color:#fff;font-weight:600;' +
+    'border-radius:4px;padding:5px 12px;cursor:pointer;white-space:nowrap;';
+  snap.textContent = 'Snapshot Dossier API';
+  snap.title =
+    'Simpan snapshot JSON dossier klaim ke Reports (append-only, butuh status terverifikasi)';
+  snap.addEventListener('click', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    void handleMklaimSnapshot().catch((err: unknown) => {
+      console.error('[mKlaimPrint] snapshot gagal:', err);
+      window.alert('Gagal menyimpan snapshot dossier.');
+      snap.disabled = false;
+      snap.textContent = 'Snapshot Dossier API';
+    });
+  });
+
   // Taruh PALING AKHIR di action bar bawah (gabung dengan Kembali,
   // Verif/Revisi bila ada, dan tombol mark) — bukan di depan tombol Print.
+  host.appendChild(snap);
   host.appendChild(btn);
 }
 
@@ -5547,15 +5625,23 @@ if (typeof g.featureModules !== 'undefined') {
       else window.addEventListener('load', () => window.setTimeout(check, 500));
       const keepLast = (): void => {
         const btn = document.getElementById('ext-mklaim-print-btn') as HTMLButtonElement | null;
-        if (btn?.dataset.extBuild !== BUILD_TAG) {
+        const snap = document.getElementById('ext-mklaim-snapshot-btn') as HTMLButtonElement | null;
+        if (btn?.dataset.extBuild !== BUILD_TAG || snap?.dataset.extBuild !== BUILD_TAG) {
           // Tombol lama/hilang → render ulang dengan handler versi ini.
           renderMklaimPrintButton();
           return;
         }
-        if (btn.parentElement && btn.parentElement.lastElementChild !== btn) {
-          // Tombol mark (Telaah/Partial/Labor/...) bisa ditambahkan belakangan
-          // — geser tombol cetak supaya tetap PALING AKHIR di action bar.
-          btn.parentElement.appendChild(btn);
+        if (btn.parentElement) {
+          if (
+            snap &&
+            snap.parentElement === btn.parentElement &&
+            btn.previousElementSibling !== snap
+          ) {
+            btn.parentElement.insertBefore(snap, btn);
+          }
+          if (btn.parentElement.lastElementChild !== btn) {
+            btn.parentElement.appendChild(btn);
+          }
         }
       };
       const obs = new MutationObserver(() => keepLast());

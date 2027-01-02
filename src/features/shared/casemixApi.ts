@@ -687,3 +687,121 @@ export async function fetchSatusehatMonitoring(
     fetcher,
   );
 }
+
+/* ── Klaim dossier (bridge Oracle -> JSON kanonik) ── */
+
+export interface KlaimDossierSection {
+  code: string;
+  title: string;
+  source_type: 'oracle' | 'file' | 'mixed' | 'unknown' | string;
+  mapped: boolean;
+  available: boolean;
+  data: Record<string, unknown>;
+}
+
+export interface KlaimDossierPayload {
+  ok: boolean;
+  code?: string;
+  message?: string;
+  id_visit?: string;
+  generated_at?: string;
+  verification?: {
+    eligible_for_snapshot?: boolean;
+    flag_verif_casemix?: string | null;
+    user_verif_casemix?: string | number | null;
+    checked_at?: string;
+  };
+  meta?: Record<string, unknown>;
+  sections?: KlaimDossierSection[];
+}
+
+export interface KlaimDossierSnapshotMeta {
+  id: number;
+  id_visit: string;
+  version: number;
+  request_id?: string | null;
+  snapshot_hash?: string;
+  verification_flag?: string | null;
+  verification_user?: string | null;
+  status?: string;
+  created_by?: string | null;
+  meta?: Record<string, unknown> | null;
+  created_at?: string | null;
+}
+
+export interface KlaimDossierSnapshotResponse {
+  ok: boolean;
+  deduped?: boolean;
+  code?: string;
+  message?: string;
+  snapshot?: KlaimDossierSnapshotMeta;
+  verification?: Record<string, unknown>;
+}
+
+export async function postJsonCentral<T>(
+  path: string,
+  payload: Record<string, unknown>,
+  fetcher: typeof fetch = fetch,
+): Promise<{ status: number | null; json: T | null }> {
+  if (casemixTransportBlockReason()) return { status: null, json: null };
+  try {
+    const res = await requestCentral(
+      path,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify(payload),
+        keepalive: true,
+        credentials: 'omit',
+      },
+      fetcher,
+    );
+    if (!res) return { status: null, json: null };
+    const json = (await res.json().catch(() => null)) as T | null;
+    return { status: res.status, json };
+  } catch {
+    return { status: null, json: null };
+  }
+}
+
+export async function fetchKlaimDossier(
+  idVisit: string,
+  fetcher: typeof fetch = fetch,
+): Promise<KlaimDossierPayload | null> {
+  const id = String(idVisit || '').trim();
+  if (!id) return null;
+  return getJson<KlaimDossierPayload>(
+    '/api/casemix/klaim-dossier?id_visit=' + encodeURIComponent(id),
+    fetcher,
+  );
+}
+
+export async function createKlaimDossierSnapshot(
+  args: { id_visit: string; request_id?: string; created_by?: string },
+  fetcher: typeof fetch = fetch,
+): Promise<KlaimDossierSnapshotResponse | null> {
+  const id = String(args.id_visit || '').trim();
+  if (!id) return null;
+  const { json } = await postJsonCentral<KlaimDossierSnapshotResponse>(
+    '/api/casemix/klaim-dossier/snapshot',
+    {
+      id_visit: id,
+      ...(args.request_id ? { request_id: args.request_id } : {}),
+      ...(args.created_by ? { created_by: args.created_by } : {}),
+    },
+    fetcher,
+  );
+  return json;
+}
+
+export async function fetchKlaimDossierSnapshots(
+  idVisit: string,
+  fetcher: typeof fetch = fetch,
+): Promise<{ ok: boolean; data?: KlaimDossierSnapshotMeta[] } | null> {
+  const id = String(idVisit || '').trim();
+  if (!id) return null;
+  return getJson<{ ok: boolean; data?: KlaimDossierSnapshotMeta[] }>(
+    '/api/casemix/klaim-dossier/snapshots?id_visit=' + encodeURIComponent(id),
+    fetcher,
+  );
+}
