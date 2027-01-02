@@ -1,0 +1,2 @@
+78f66960d5856e83edbfbc5febc7ac30fccd5aacdaa0dfd7bb8ab462294c91d5  morbis-v1.5.370.crx
+f6550833dafeaf93be08a405c4cc25eab320b2d19957921b49a1ef911f7dda11  morbis-v1.5.370.zip

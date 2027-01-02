@@ -1,0 +1,2 @@
+c52916d213dcb2411e191c4cb29effdde1ab99d1a5998ee27c9d2e5f0a6b4b3c  morbis-v1.5.435.crx
+e834ba1985ab309ef618c43359cdc7ee7bab3f0c5bb5fd4f49db60dbf670bc0d  morbis-v1.5.435.zip
