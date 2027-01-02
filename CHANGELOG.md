@@ -7,10 +7,17 @@
 
 ---
 
+## 2027-01-02
+
+### ✨ feat
+
+- **m-klaim** — tambah snapshot dossier klaim via API reports (`4ca635a`)
+
 ## 2027-01-01
 
 ### ✨ feat
 
+- **farmasi-marks** — tambah tombol Sinkron Penanda di halaman detail resep (`c242d59`)
 - add .ddev.site to CASEMIX_ALLOWED_HOSTS — enables extension base override for ddev development environment (`4f80563`)
 - **m-klaim** — panel monitoring SATUSEHAT — a11y & hardening, default OFF (`8c027a5`)
 - **m-klaim** — monitoring keselarasan RME–SATUSEHAT–E-Klaim + fix farmasi print & updater VBS (`47f8e87`)
@@ -2777,4 +2784,4 @@
 
 - first commit (`a943d05`)
 
-<!-- changelog-upto: bce44030ae21549a54acb7d6f1fc99c577c12063 -->
+<!-- changelog-upto: 4ca635a2c84f09c33233c8b45515620be16d8618 -->
