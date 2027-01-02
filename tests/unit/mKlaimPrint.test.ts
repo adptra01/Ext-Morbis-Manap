@@ -795,11 +795,12 @@ describe('mKlaimPrint — replikasi Section RM.00', () => {
     expect(src).toContain('chrome.runtime?.id');
     expect(src).toContain('Gagal membuka dossier: ${reason');
     // Tombol stale dari content script lama diganti otomatis.
-    expect(src).toContain("const BUILD_TAG = 'v2'");
+    expect(src).toContain("const BUILD_TAG = 'v3'");
     expect(src).toContain('old?.dataset.extBuild === BUILD_TAG');
     expect(src).toContain('btn.dataset.extBuild = BUILD_TAG');
     expect(src).toContain('old?.remove()');
     expect(src).toContain('btn?.dataset.extBuild !== BUILD_TAG');
+    expect(src).toContain("getElementById('ext-mklaim-snapshot-btn')");
     expect(src).toContain('new MutationObserver(() => keepLast())');
   });
 
